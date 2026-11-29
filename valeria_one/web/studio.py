@@ -23,7 +23,7 @@ from ..services import ai as AI
 from ..services import files as FL
 from ..services import projects as PR
 from ..services import studio as ST
-from . import (_Redirect, _ctx, _flash, _form, _go, _guard, _lang, _limit, _multi_form, _need, _own, render)
+from . import (_Redirect, _ctx, _sign_in, _flash, _form, _go, _guard, _lang, _limit, _multi_form, _need, _own, render)
 from .i18n import t, ui_lang
 
 router = APIRouter(include_in_schema=False)
@@ -1246,7 +1246,7 @@ async def studio_enter(request: Request):
         if not user or not U.membership(conn, user["id"], bid):
             return _go("/login")
     request.session.clear()
-    request.session.update(user_id=d["u"], business_id=d["b"])
+    _sign_in(request, d["u"], d["b"])
     return _go("/studio")
 
 

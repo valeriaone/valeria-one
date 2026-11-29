@@ -58,10 +58,12 @@ def authenticate(conn: Connection, email: str, password: str, now: datetime | No
         _verify(_DUMMY, password)
         return None
     if not _verify(u["password_hash"], password):
-        n = u["failed_attempts"] + 1
-        conn.execute(update(U).where(U.c.id == u["id"]).values(
-            failed_attempts=0 if n >= MAX_TRIES else n,
-            locked_until=now + timedelta(minutes=LOCK_MINUTES) if n >= MAX_TRIES else None))
+        # counted in the database itself, so guesses sent all at once still count one by one (voreview01)
+        n = conn.execute(update(U).where(U.c.id == u["id"]).values(failed_attempts=U.c.failed_attempts + 1)
+                         .returning(U.c.failed_attempts)).scalar()
+        if n >= MAX_TRIES:
+            conn.execute(update(U).where(U.c.id == u["id"]).values(failed_attempts=0,
+                                                                 locked_until=now + timedelta(minutes=LOCK_MINUTES)))
         return None
     conn.execute(update(U).where(U.c.id == u["id"]).values(failed_attempts=0, locked_until=None, last_login_at=now))
     return dict(u)
@@ -72,6 +74,13 @@ def _verify(h: str, pw: str) -> bool:
         return _ph.verify(h, pw or "")
     except (VerificationError, InvalidHashError):
         return False
+
+
+def stamp(user: dict | None) -> str:
+    """A sign-in belongs to the password it was made with (voreview01): change or reset the password and every
+    other signed-in browser is signed out. Derived from the password hash; the hash itself never leaves the server."""
+    from .. import crypto
+    return crypto.sha256("session:" + (user or {}).get("password_hash", ""))[:24] if user else ""
 
 
 def get(conn: Connection, user_id: UUID) -> dict | None:

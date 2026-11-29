@@ -95,6 +95,14 @@ def _flash(request: Request, key: str, kind: str = "ok", raw: str | None = None)
     request.session.setdefault("flash", []).append({"kind": kind, "key": key, "raw": raw})
 
 
+def _sign_in(request: Request, user_id, business_id) -> None:
+    """Every sign-in goes through here (voreview01): the session carries the password's stamp, so changing or
+    resetting the password signs out every other browser."""
+    with db.tx() as conn:
+        u = U.get(conn, UUID(str(user_id)))
+    request.session.update(user_id=str(user_id), business_id=str(business_id), pw=U.stamp(u))
+
+
 def _ctx(request: Request) -> dict:
     """The signed-in user's business, or a redirect to sign in."""
     bid = request.session.get("business_id")
@@ -108,7 +116,8 @@ def _ctx(request: Request) -> dict:
             raise _Redirect("/login") from None
         uid = request.session.get("user_id")
         user = U.get(conn, UUID(uid)) if uid else None
-        if uid and (not user or not U.membership(conn, user["id"], biz["id"])):
+        if uid and (not user or not U.membership(conn, user["id"], biz["id"])
+                    or not secrets.compare_digest(str(request.session.get("pw") or ""), U.stamp(user))):
             request.session.clear()
             raise _Redirect("/login")
         if not uid and not (biz["sandbox"] and biz["demo"] and config.SANDBOX()):   # demo visitors: public demos only
@@ -438,7 +447,7 @@ async def login(request: Request):
     if not pick:
         _flash(request, "bad_login", "warn")
         return _go("/login")
-    request.session.update(user_id=str(user["id"]), business_id=str(pick["id"]))
+    _sign_in(request, user["id"], pick["id"])
     return _go("/app")
 
 
@@ -572,7 +581,7 @@ async def reset_submit(request: Request, token: str):
     if not live:
         _flash(request, "password_changed")
         return _go("/login")
-    request.session.update(user_id=str(u["id"]), business_id=str(live[0]["id"]))
+    _sign_in(request, u["id"], live[0]["id"])
     _flash(request, "password_changed")
     return _go("/app")
 
@@ -596,6 +605,7 @@ async def new_password_save(request: Request):
     with db.tx() as conn:
         U.set_password(conn, ctx["user"]["id"], f.get("password", ""))
         log(conn, ctx["biz"]["id"], "user.password_set", ctx["actor"], ctx["user"]["id"])
+    _sign_in(request, ctx["user"]["id"], ctx["biz"]["id"])         # this browser stays in; every other one is signed out
     _flash(request, "password_changed")
     return _go("/studio" if getattr(request.state, "studio_biz", None) else "/app")
 
@@ -639,7 +649,7 @@ async def setup_submit(request: Request):
                             password=f.get("password", ""), business_name=f.get("business_name", ""),
                             country=f.get("country", ""), industry=f.get("industry", "generic"))
     request.session.clear()
-    request.session.update(user_id=str(user["id"]), business_id=str(biz["id"]))
+    _sign_in(request, user["id"], biz["id"])
     return _go("/app/start")
 
 
@@ -695,7 +705,7 @@ async def signup(request: Request):
             from ..services import ai as AIS
             AIS.save(conn, biz, "system", provider="demo", mode="auto")
     request.session.clear()
-    request.session.update(user_id=str(user["id"]), business_id=str(biz["id"]))
+    _sign_in(request, user["id"], biz["id"])
     return _go("/app" if sandbox else "/app/onboard")                  # setup28: Valeria asks what they have and sets it up
 
 
@@ -738,7 +748,7 @@ async def social_callback(request: Request, provider: str, code: str | None = No
             _flash(request, "business_paused" if mine else "bad_login", "warn")
             return _go("/login")
         request.session.clear()
-        request.session.update(user_id=str(user["id"]), business_id=str(live[0]["id"]))
+        _sign_in(request, user["id"], live[0]["id"])
         return _go("/app")
     if not I.signup_open():
         _flash(request, "signup_closed", "warn")
@@ -793,7 +803,7 @@ async def social_finish(request: Request):
         if ref_biz and ref_biz != biz["id"]:
             conn.execute(db.businesses.update().where(db.businesses.c.id == biz["id"]).values(referred_by=ref_biz))
     request.session.clear()
-    request.session.update(user_id=str(user["id"]), business_id=str(biz["id"]))
+    _sign_in(request, user["id"], biz["id"])
     _flash(request, "social_pages_failed" if problems else "welcome_connect", "warn" if problems else "ok")
     return _go("/app/onboard")
 
@@ -829,7 +839,7 @@ async def sso(request: Request, token: str):
         _flash(request, "sso_expired", "warn")
         return _go("/login")
     request.session.clear()
-    request.session.update(user_id=got["user_id"], business_id=got["business_id"])
+    _sign_in(request, got["user_id"], got["business_id"])
     return _go(got["next"])
 
 
@@ -2643,7 +2653,7 @@ async def join_submit(request: Request, token: str):
         else:
             user, inv = TM.join_new_user(conn, token, f.get("name", ""), f.get("password", ""))
     request.session.clear()
-    request.session.update(user_id=str(user["id"]), business_id=str(inv["business_id"]))
+    _sign_in(request, user["id"], inv["business_id"])
     return _go("/app")
 
 

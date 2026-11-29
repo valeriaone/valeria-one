@@ -114,7 +114,7 @@ def quote(biz: dict, plan: str, months: int = 1) -> dict:
     if seller and biz["country"] == seller:
         t = packs.country(seller).tax
         if t.mode == "fixed" and cur == packs.country(seller).currency:
-            tax_name, tax = t.name, price * t.rate_bp // 10_000
+            tax_name, tax = t.name, money.part(price, t.rate_bp)   # half up, like every other share
     return {"plan": plan, "months": months, "currency": cur, "price_minor": price, "tax_minor": tax,
             "tax_name": tax_name, "amount_minor": price + tax}
 
