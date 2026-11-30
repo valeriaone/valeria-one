@@ -10,14 +10,15 @@
     the person picked light. `office` = the page lives in the office shell below (it doesn't draw its own body): render() then never passes
     `brand`, so a business's own look (_brand_css) stays on its customer-facing pages and the office is always Valeria One's.
     Pages that draw their own body (a business's site, booking, quote, portal; the public pages with their skin) are unchanged. -#}
-{% if office %}<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<script>document.documentElement.setAttribute('data-def','dark')</script>
-<meta name="theme-color" content="#05070d">{% else %}<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">{% endif %}
+{#- vofresh01 (Tad 2026-11-30): the office and every page in the valeriaone.valai.mx look — light by default, Inter Tight + Inter -#}
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+{% if office %}<script>document.documentElement.setAttribute('data-def','light')</script>
+<meta name="theme-color" content="#eef0f8">{% endif %}
 <script>try{var s=localStorage.getItem('vo-theme');if(s)document.documentElement.setAttribute('data-theme',s)}catch(e){}</script>
 <link rel="stylesheet" href="/static/app.css?v={{ version }}">
 {% if office %}<link rel="stylesheet" href="/static/vo.css?v={{ version }}">
 {#- theme01 (v0.38.0): the office wears its trade's look (trades.css: palette + display face, dark and light); generic keeps vo.css -#}
-{% if trade %}<link rel="stylesheet" href="/static/trades.css?v={{ version }}"><link href="https://fonts.googleapis.com/css2?family={{ TRADE_FONTS[trade] }}&display=swap" rel="stylesheet">{% endif %}
+{#- vofresh01: one look for every trade's office (Tad «make the office match»); trades.css kept on disk, no longer loaded -#}
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/icons/maskable-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">{% endif %}
 {% block skin %}{% endblock %}{#- site01: the public pages (sign-in, free, directory, helpers) wear the public look -#}

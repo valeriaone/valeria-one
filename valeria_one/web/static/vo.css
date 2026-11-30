@@ -1,21 +1,25 @@
+/* vofresh01 (Tad 2026-11-30 «make signup login and office match»): the valeriaone.valai.mx look — light lavender by default
+   (dark navy only if the person picks dark), one cobalt, Inter Tight titles, Inter text. Was: dark cyan→violet, Space Grotesk. */
 /* Valeria One — the office's own look (app01, v0.15.0). Loaded after app.css on every page drawn in the office shell (base.html),
    never on a business's customer-facing pages. Same tokens, faces and cyan→violet accent as the website (mk.css), in small doses:
    the header, the brand, primary buttons, focus rings and empty states. Tables, forms and the inbox stay crisp and dense.
    Dark is the default (no choice yet = dark, data-def in base.html); light when the person flips the switch (vo-theme). */
-:root:not([data-theme="light"]){
-  --bg:#05070d; --bg2:#090d18; --panel:#0b111f; --panel2:#0f1729; --soft:#121b2f; --line:rgba(148,168,228,.14); --line2:rgba(148,168,228,.28);
-  --ink:#e8edfb; --muted:#97a3c2; --c1:#22d3ee; --c2:#8b5cf6; --brand:#3fd8f2; --brand-ink:#03121a; --btn-ink:#03121a;
-  --glow:rgba(34,211,238,.20); --glow2:rgba(139,92,246,.24); --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --gold:#fbbf24;
-  --in:#121b2f; --out:#1d2b55; --out-ink:#e8edfb; --shadow:none; --field:#070c18; --hover:rgba(148,168,228,.07);
+:root:not([data-theme="dark"]){
+  --bg:#eef0f8; --bg2:#e6e9f5; --panel:#ffffff; --panel2:#f7f8fc; --soft:#e6e8f4; --line:#dfe2ee; --line2:#c9cde3;
+  --ink:#0b0d14; --muted:#5b6075; --c1:#3a3dff; --c2:#3a3dff; --brand:#3a3dff; --brand-ink:#ffffff; --btn-ink:#ffffff;
+  --glow:rgba(58,61,255,.14); --glow2:rgba(58,61,255,.10); --ok:#12805a; --warn:#b45309; --bad:#b91c1c; --gold:#3a3dff;
+  --in:#eef0f8; --out:#3a3dff; --out-ink:#fff; --shadow:0 1px 2px rgba(11,13,20,.05),0 8px 24px rgba(11,13,20,.06);
+  --field:#ffffff; --hover:#f0f1f8;
+  color-scheme:light}
+:root[data-theme="dark"]{
+  --bg:#0b0d14; --bg2:#0f1220; --panel:#141826; --panel2:#181d2e; --soft:#1b2033; --line:rgba(160,170,230,.14); --line2:rgba(160,170,230,.26);
+  --ink:#eef0f8; --muted:#9298ad; --c1:#6f72ff; --c2:#6f72ff; --brand:#8f93ff; --brand-ink:#ffffff; --btn-ink:#ffffff;
+  --glow:rgba(111,114,255,.20); --glow2:rgba(111,114,255,.16); --ok:#5fd0a3; --warn:#f0b450; --bad:#f87171; --gold:#8f93ff;
+  --in:#1b2033; --out:#3a3dff; --out-ink:#ffffff; --shadow:none;
+  --field:#0f1220; --hover:rgba(160,170,230,.07);
   color-scheme:dark}
-:root[data-theme="light"]{
-  --bg:#f5f7fc; --bg2:#eef2fa; --panel:#ffffff; --panel2:#f5f8fe; --soft:#eaf0fa; --line:#dce3f0; --line2:#c3cee4;
-  --ink:#0a1020; --muted:#47526d; --c1:#0e7490; --c2:#6d28d9; --brand:#0e7490; --brand-ink:#ffffff; --btn-ink:#ffffff;
-  --glow:rgba(14,116,144,.16); --glow2:rgba(109,40,217,.14); --ok:#047857; --warn:#b45309; --bad:#b91c1c; --gold:#d97706;
-  --in:#eef2fa; --out:#0e7490; --out-ink:#fff; --shadow:0 1px 2px rgba(10,16,32,.05),0 4px 14px rgba(10,16,32,.04);
-  --field:#ffffff; --hover:#f0f4fb; color-scheme:light}
-:root{--display:"Space Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
-  --body:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Arabic",sans-serif;--grad:linear-gradient(100deg,var(--c1),var(--c2))}
+:root{--display:"Inter Tight",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --body:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Arabic",sans-serif;--grad:linear-gradient(100deg,var(--c1),var(--c2))}
 
 /* base: the phone's own face for reading, the display face for titles */
 body.vo{background:var(--bg);color:var(--ink);font:14.5px/1.5 var(--body)}
@@ -160,3 +164,6 @@ body.vo{background:var(--bg);color:var(--ink);font:14.5px/1.5 var(--body)}
 /* simple01 (v0.40.0): the rest of the menu folds under «More» */
 .vo .nav-more{display:flex;flex-direction:column;gap:inherit}.vo .nav-more summary{cursor:pointer;list-style:none;padding:8px 10px;border-radius:9px;color:var(--muted);font-weight:600;font-size:14px}
 .vo .nav-more summary::-webkit-details-marker{display:none}.vo .nav-more summary:before{content:"＋ "}.vo .nav-more[open] summary:before{content:"− "}.vo .nav-more summary:hover{background:var(--hover);color:var(--ink)}
+
+/* vofresh01: pill buttons like the website */
+body.vo .btn{border-radius:999px}
