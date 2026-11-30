@@ -63,6 +63,34 @@ h1{font-size:clamp(30px,5vw,52px);line-height:1.05;margin:0 0 14px;letter-spacin
 .more{color:var(--mut);font-size:15px;margin:22px 0 60px}.more a{color:var(--ink)}
 .again{font:inherit;font-size:14px;background:none;border:0;color:var(--mut);text-decoration:underline;cursor:pointer;margin:12px auto 0;display:block}
 </style>
+{#- vostart01 (Tad 2026-11-30 «/start doesn't look like the rest»): the same look as valeriaone.valai.mx — pale lavender, navy, one cobalt,
+    Inter Tight, pill buttons. The phone keeps WhatsApp's own colours on purpose: it shows a real WhatsApp conversation. -#}
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root,:root:not([data-theme="dark"]){--bg:#eef0f8;--ink:#0b0d14;--mut:#5b6075;--card:#ffffff;--line:#dfe2ee;--brand:#3a3dff;--brand-ink:#ffffff;--acc:#3a3dff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="dark"]){--bg:#eef0f8;--ink:#0b0d14;--mut:#5b6075;--card:#ffffff;--line:#dfe2ee}}
+body{font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,.logo{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.03em}
+h1{font-weight:500;font-size:clamp(34px,5.6vw,68px);line-height:1}
+h2{font-weight:500}
+.logo{font-weight:600;font-size:20px;letter-spacing:-.01em}
+.logo b{color:var(--brand)}
+.chips button{border-radius:999px;background:#fff}
+.chips button:hover,.chips button.on{border-color:var(--brand);background:rgba(58,61,255,.08);color:var(--brand)}
+.own input{border-radius:999px;padding:11px 16px;background:#fff}
+.own button,.go,.forme button{border-radius:999px;background:var(--ink);color:#fff;box-shadow:none}
+.own button:hover,.go:hover,.forme button:hover{background:var(--brand)}
+.go{padding:15px 28px}
+.alt{border-radius:999px;background:#e1e4f1;border-color:#e1e4f1}
+.offer{background:#fff;border-color:var(--line);border-radius:24px;box-shadow:0 30px 60px -30px rgba(11,13,20,.25)}
+.offer li{background:var(--bg);border-color:transparent;border-radius:16px}
+.forme input{border-radius:12px;background:#fff}
+.vb{background:#fff;border-color:var(--line)}
+.av{background:linear-gradient(135deg,#6f72ff,#3a3dff)}
+.phone{border-color:#0b0d14;box-shadow:0 40px 90px -20px rgba(11,13,20,.45)}
+.lang a.on{color:var(--brand)}
+</style>
 </head>
 <body>
 <div class="wrap">
