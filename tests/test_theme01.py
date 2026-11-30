@@ -19,12 +19,14 @@ def test_every_trade_but_generic_has_a_look_in_dark_and_light_and_a_face():
         assert f':root[data-trade="{k}"]{{--display:' in CSS, k
 
 
-def test_the_office_wears_its_trade(client):
+def test_every_trade_wears_valeria_ones_one_look(client):
+    """vofresh01 (Tad 2026-11-30 «make the office match»): one look for every trade — the trade is still known (data-trade), but no
+    trade palette or face is loaded any more."""
     biz, _ = make_business("MX", "contractor", name="Taller Hugo")
     owner_session(client, biz)
     page = client.get("/app").text
-    assert 'data-trade="contractor"' in page and "/static/trades.css" in page and "family=Fraunces" in page
-    assert client.get("/static/trades.css").status_code == 200
+    assert 'data-trade="contractor"' in page and "/static/trades.css" not in page and "family=Fraunces" not in page
+    assert "/static/vo.css" in page and "Inter+Tight" in page
 
 
 def test_generic_keeps_valeria_ones_own_look(client):

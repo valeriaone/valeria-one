@@ -11,7 +11,8 @@
     `brand`, so a business's own look (_brand_css) stays on its customer-facing pages and the office is always Valeria One's.
     Pages that draw their own body (a business's site, booking, quote, portal; the public pages with their skin) are unchanged. -#}
 {#- vofresh01 (Tad 2026-11-30): the office and every page in the valeriaone.valai.mx look — light by default, Inter Tight + Inter -#}
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+{% if not office %}<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">{% endif %}{#- a business's own pages keep Geist -#}
 {% if office %}<script>document.documentElement.setAttribute('data-def','light')</script>
 <meta name="theme-color" content="#eef0f8">{% endif %}
 <script>try{var s=localStorage.getItem('vo-theme');if(s)document.documentElement.setAttribute('data-theme',s)}catch(e){}</script>
