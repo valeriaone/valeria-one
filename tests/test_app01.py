@@ -99,7 +99,7 @@ def test_app_pages_load_the_valeria_one_stylesheet(client):
         if r.status_code != 200:                                               # a block this business doesn't use
             continue
         assert "/static/vo.css" in r.text and '<body class="vo">' in r.text, p
-        assert "data-def','light'" in r.text and 'class="vsw" data-mode' in r.text, p        # vofresh01: light by default, dark on the switch
+        assert "data-def','dark'" in r.text and 'class="vsw" data-mode' in r.text, p        # vofresh03: the console look by default, light on the switch
         assert "Inter+Tight" in r.text and "Space+Grotesk" not in r.text and "Geist" not in r.text, p
 
 

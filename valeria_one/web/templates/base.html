@@ -13,8 +13,8 @@
 {#- vofresh01 (Tad 2026-11-30): the office and every page in the valeriaone.valai.mx look — light by default, Inter Tight + Inter -#}
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 {% if not office %}<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">{% endif %}{#- a business's own pages keep Geist -#}
-{% if office %}<script>document.documentElement.setAttribute('data-def','light')</script>
-<meta name="theme-color" content="#eef0f8">{% endif %}
+{% if office %}<script>document.documentElement.setAttribute('data-def','dark')</script>{#- vofresh03: the office opens in the console look; light on the switch -#}
+<meta name="theme-color" content="#060813">{% endif %}
 <script>try{var s=localStorage.getItem('vo-theme');if(s)document.documentElement.setAttribute('data-theme',s)}catch(e){}</script>
 <link rel="stylesheet" href="/static/app.css?v={{ version }}">
 {% if office %}<link rel="stylesheet" href="/static/vo.css?v={{ version }}">
