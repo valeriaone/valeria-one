@@ -9,12 +9,17 @@
       {% if 'google' in social %}<a class="btn" href="/auth/google"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.2c0-.6-.1-1.2-.2-1.7H12v3.3h4.5a3.9 3.9 0 0 1-1.7 2.5"/><path d="M14.8 16.3A5 5 0 0 1 7.2 13.5"/><path d="M7.2 10.5a5 5 0 0 1 7.6-2.8l2.3-2.3A8 8 0 1 0 20 12.2"/></svg>{{ _(word).format(provider='Google') }}</a>{% endif %}
     </div>
     <div class="or">{{ _('or_email') }}</div>{% endif %}{% endmacro %}
-<div class="auth"><div class="box">
+<div class="auth{% if not brand %} vx{% endif %}">
+{#- vofresh02 (v0.67.4): the valeriaone.valai.mx console look — Valeria's core on the left (laptop), the form as a dark console panel -#}
+{% if not brand %}<aside class="vx-core" aria-hidden="true"><div class="vx-grid"></div><span class="vx-hud"><i></i>Valeria One</span>
+  <div class="vx-orb"><svg viewBox="0 0 400 400"><circle class="r1" cx="200" cy="200" r="196"/><circle class="r2" cx="200" cy="200" r="168"/><circle class="r3" cx="200" cy="200" r="122"/></svg><div class="vx-wave">{% for k in range(64) %}<i style="--r:{{ (k * 5.625)|round(2) }}deg;--d:-{{ ((k * 37) % 140) / 100 }}s"></i>{% endfor %}</div><span class="vx-ball"></span></div>
+  <p class="vx-tag">{{ _('tagline') }}</p></aside>{% endif %}
+<div class="box">
   {% if brand %}<div class="hero">
     <div class="sbrand" style="border:0;text-align:center"><b style="font-size:40px">{{ brand.name }}</b><span>{{ _('st_office') }} · Studio</span></div>
   </div>
   {% else %}<div class="hero">
-    <img src="/static/icon.svg" alt="">
+    <span class="vx-mini" aria-hidden="true"></span><img src="/static/icon.svg" alt="">
     <h1>Valeria One</h1>
     <p>{{ _('tagline') }}</p>
   </div>{% endif %}
