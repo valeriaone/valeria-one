@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "source": "Signature Facial Protocol (80 min), 2026-12-09; Tad 2026-12-09: LED also blocked by pacemaker/metal implants, retinoids = 5 days, oily exfoliant = BHA or enzyme",
+  "tracks": {
+    "oily":        {"cleanser": "cleanser_gel_foam",   "toner": "toner_balancing", "exfoliant": ["exfoliant_bha", "exfoliant_enzyme"],        "exf_min": "5–7", "steam_min": "8",   "ozone": "on",    "extract": "full",      "extract_min": "15",    "tonic": "tonic_antiseptic", "hf": "2–3",     "massage": "massage_cream_light_nc", "mask": ["mask_clay"],                    "moist": "moisturizer_gel_oilfree",  "spf": "spf_matte_oilfree",  "weeks": 4},
+    "combination": {"cleanser": "cleanser_gel_foam",   "toner": "toner_hydrating", "exfoliant": ["exfoliant_enzyme", "exfoliant_aha_lactic"], "exf_min": "5–7", "steam_min": "6–8", "ozone": "tzone", "extract": "tzone",     "extract_min": "10–15", "tonic": "tonic_antiseptic", "hf": "2–3",     "massage": "massage_cream_light_nc", "mask": ["mask_clay", "mask_hydrating"], "moist": "moisturizer_lotion_light", "spf": "spf_standard",       "weeks": 4},
+    "normal":      {"cleanser": "cleanser_gentle_gel", "toner": "toner_hydrating", "exfoliant": ["exfoliant_aha_lactic"],                      "exf_min": "5",   "steam_min": "5–6", "ozone": "off",   "extract": "as_needed", "extract_min": "10",    "tonic": "tonic_antiseptic", "hf": "optional", "massage": "massage_cream_rich",     "mask": ["by_concern"],                   "moist": "moisturizer_cream_light",  "spf": "spf_standard",       "weeks": 5},
+    "dry":         {"cleanser": "cleanser_cream_milk", "toner": "toner_hydrating", "exfoliant": ["exfoliant_aha_lactic"],                      "exf_min": "5",   "steam_min": "5",   "ozone": "off",   "extract": "minimal",   "extract_min": "5",     "tonic": "tonic_antiseptic", "hf": "1–2 optional", "massage": "massage_cream_rich", "mask": ["mask_hydrating"],               "moist": "moisturizer_cream_rich",   "spf": "spf_moisturizing",   "weeks": 5},
+    "sensitive":   {"cleanser": "cleanser_gentle_ff",  "toner": "toner_soothing",  "exfoliant": ["exfoliant_enzyme"],                          "exf_min": "3",   "steam_min": "3",   "ozone": "off",   "extract": "minimal",   "extract_min": "5",     "tonic": "tonic_soothing",   "hf": null,       "massage": "massage_cream_ff",       "mask": ["mask_soothing"],                "moist": "moisturizer_barrier_ff",   "spf": "spf_mineral",        "weeks": 6},
+    "acne":        {"cleanser": "cleanser_gel_foam",   "toner": "toner_balancing", "exfoliant": ["exfoliant_enzyme"],                          "exf_min": "5",   "steam_min": "8",   "ozone": "on",    "extract": "ready_only","extract_min": "10",    "tonic": "tonic_antiseptic", "hf": "3",        "massage": "massage_cream_light_nc", "mask": ["mask_clay_sulfur_soothing"],    "moist": "moisturizer_gel_oilfree",  "spf": "spf_mineral_oilfree","weeks": 3}
+  },
+  "serum": {"blackheads_pores": "serum_niacinamide", "acne": "serum_niacinamide", "dryness": "serum_hyaluronic", "dullness": "serum_vitamin_c", "pigmentation": "serum_vitamin_c", "fine_lines": "serum_peptides", "redness": "serum_soothing", "": "serum_hyaluronic"},
+  "serum_sensitive": {"dullness": "serum_niacinamide", "pigmentation": "serum_niacinamide"},
+  "concern_mask": {"blackheads_pores": "mask_clay", "acne": "mask_clay", "dryness": "mask_hydrating", "dullness": "mask_brightening", "pigmentation": "mask_brightening", "fine_lines": "mask_hydrating", "redness": "mask_soothing", "": "mask_hydrating"},
+  "focus": {"limpieza_profunda": "blackheads_pores", "anti_acne": "acne", "hidratacion": "dryness", "calmante": "redness", "luminosidad": "dullness", "antiedad": "fine_lines", "recomienden": ""},
+  "focus_mismatch": {"sensitive": {"concerns": ["blackheads_pores", "acne"], "suggest": "calmante"}, "dry": {"concerns": ["blackheads_pores", "acne"], "suggest": "hidratacion"}},
+  "upgrades": {
+    "ampoule":      {"minutes": 5,  "blocked_by": []},
+    "jelly_mask":   {"minutes": 5,  "blocked_by": []},
+    "led":          {"minutes": 15, "blocked_by": ["pregnant_breastfeeding", "epilepsy", "pacemaker", "metal_implants_face"]},
+    "ultrasonic":   {"minutes": 10, "blocked_by": ["pregnant_breastfeeding", "pacemaker", "metal_implants_face", "epilepsy"]},
+    "radiofrequency": {"minutes": 15, "blocked_by": ["pregnant_breastfeeding", "pacemaker", "metal_implants_face", "epilepsy", "botox_fillers"]},
+    "long_massage": {"minutes": 15, "blocked_by": []}
+  },
+  "always_tray": ["eye_makeup_remover", "cleansing_oil_balm", "eye_cream", "eye_pads", "lip_balm", "body_lotion"],
+  "supplies": ["cotton", "gauze", "spatulas", "gloves", "headband", "hair_cover", "towels"],
+  "interval_isotretinoin": 6,
+  "event_days": [5, 10],
+  "rebook_before_days": 5,
+  "rebook_after_days": 7
+}
