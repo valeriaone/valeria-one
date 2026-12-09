@@ -36,17 +36,18 @@ def test_customer_voice_note_is_written_down_and_a_reply_suggested(monkeypatch, 
     biz = with_ai(biz)
     customer(biz, gw, "Ana", who="ana-1")
     monkeypatch.setattr(channels.adapter("webhook").__class__, "download", lambda self, cfg, m: (b"OggS-voice", "audio/ogg"))
-    net = Net(audio_words="Hola, ¿tienen cita mañana a las diez?", ai_text="¡Claro! Te esperamos mañana a las 10.")
+    # wa69: a voice note that asks to BOOK now books (test_wa69); a question gets the suggested reply as before
+    net = Net(audio_words="Hola, ¿hasta qué hora abren el sábado?", ai_text="¡Hola! El sábado abrimos hasta las 2.")
     _, res = gw_in(gw, "ana-1", "", media=NOTE, net=net)
     m = last_in(biz)
-    assert m["transcript"] == "Hola, ¿tienen cita mañana a las diez?" and m["body"] == ""
-    assert m["suggestion"] == "¡Claro! Te esperamos mañana a las 10."
+    assert m["transcript"] == "Hola, ¿hasta qué hora abren el sábado?" and m["body"] == ""
+    assert m["suggestion"] == "¡Hola! El sábado abrimos hasta las 2."
     sent_audio = [c for c in net.ai_calls if any("inline_data" in p for p in c["contents"][-1]["parts"])][0]
     assert sent_audio["contents"][-1]["parts"][0]["inline_data"]["mime_type"] == "audio/ogg"     # the codec part dropped
     owner_session(client, biz)
     conv = m["conversation_id"]
     page = client.get(f"/app/inbox?c={conv}").text
-    assert "Hola, ¿tienen cita mañana a las diez?" in page and "Te esperamos mañana a las 10." in page
+    assert "Hola, ¿hasta qué hora abren el sábado?" in page and "El sábado abrimos hasta las 2." in page
     assert 'name="ai_draft"' in page                                                    # an edit of it teaches her the owner's voice
 
 
