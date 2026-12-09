@@ -2280,6 +2280,18 @@ salon_staff_pay = Table(                                      # commission per p
     Column("product_bp", Integer, nullable=False, server_default=text("0")),
     CheckConstraint("service_bp BETWEEN 0 AND 10000 AND product_bp BETWEEN 0 AND 10000", name="bp"),
 )
+salon_mp_payments = Table(                                    # salonpay01: money that came into HER Mercado Pago outside Valeria's links
+    "salon_mp_payments", metadata, _id(), _biz(),                # (Tap to Pay on her iPhone, a QR, a transfer) — read from her account
+    Column("mp_id", String(40), nullable=False),
+    Column("amount_minor", BigInteger, nullable=False),
+    Column("status", String(20), nullable=False),               # approved | refunded | cancelled | …  (as Mercado Pago says)
+    Column("kind", String(30), nullable=False, server_default=""),   # credit_card | debit_card | account_money | bank_transfer …
+    Column("last4", String(4)),
+    Column("paid_at", DateTime(timezone=True)),
+    _ts(),
+    UniqueConstraint("business_id", "mp_id", name="uq_salon_mp_payment"),
+)
+Index("ix_salon_mp_payments_paid", salon_mp_payments.c.business_id, salon_mp_payments.c.paid_at)
 salon_arrivals = Table(                                       # «llegó»: the client is here (the visit itself stays an appointment)
     "salon_arrivals", metadata,
     Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="CASCADE"), primary_key=True),

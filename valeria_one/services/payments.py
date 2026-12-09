@@ -33,7 +33,7 @@ from . import Invalid, NotFound, contacts, log
 PA, PY = db.payment_accounts, db.payments
 PROVIDERS = {
     "stripe": ("secret_key", "webhook_secret"),
-    "mercadopago": ("access_token", "webhook_secret"),
+    "mercadopago": ("access_token",),          # salonpay01: webhook_secret optional — each payment is read back from MP with her token
     "paymongo": ("secret_key", "webhook_secret"),
     "paystack": ("secret_key",),
     "razorpay": ("key_id", "key_secret", "webhook_secret"),
@@ -43,7 +43,7 @@ PROVIDERS = {
 }
 PUSH = ("mpesa", "mtn_momo")          # the customer gets a PIN prompt on their phone instead of a web link
 BANK_IDS = ("iban", "swift", "routing", "sort_code", "ifsc", "bsb", "clabe", "branch")   # each country's own bank numbers
-OPTIONAL = ("note", "environment", "base_url") + BANK_IDS
+OPTIONAL = ("note", "environment", "base_url", "webhook_secret") + BANK_IDS
 ALIASES = {"pix": "mercadopago", "upi": "razorpay", "sepa": "stripe"}     # country-pack names -> the provider that does it
 _SECRET = ("secret_key", "access_token", "webhook_secret", "key_secret", "consumer_secret", "passkey", "api_key", "subscription_key")
 
@@ -436,8 +436,14 @@ def webhook(hook_id: str, headers: dict, body: bytes, query: dict, http=None) ->
         data_id = str((json.loads(body or b"{}").get("data") or {}).get("id") or query.get("data.id") or "")
         sig = dict(x.strip().split("=", 1) for x in headers.get("x-signature", "").split(",") if "=" in x)
         manifest = f"id:{data_id.lower()};request-id:{headers.get('x-request-id', '')};ts:{sig.get('ts', '')};"
-        if not data_id or not crypto.same(sig.get("v1", ""), _hmac(cfg["webhook_secret"], manifest.encode())):
+        if not data_id:
             raise BadSig()
+        # With her webhook secret the notice must be signed; without it nothing in the notice is believed: the payment is
+        # read back from Mercado Pago with her own token, and only an approved one carrying our reference counts.
+        if cfg.get("webhook_secret") and not crypto.same(sig.get("v1", ""), _hmac(cfg["webhook_secret"], manifest.encode())):
+            raise BadSig()
+        if not data_id.isdigit():
+            return "unknown"
         r = _http(http).get(f"https://api.mercadopago.com/v1/payments/{data_id}", headers={"Authorization": f"Bearer {cfg['access_token']}"})
         pay = r.json() if r.status_code < 300 else {}
         if pay.get("status") != "approved":

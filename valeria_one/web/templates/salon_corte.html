@@ -11,7 +11,13 @@ td.n,th.n{text-align:right}.wrap{overflow-x:auto}
   {% for m in ('cash','card','other') %}{% set r = c.register.by[m] %}<tr><td>{{ T[m] }}</td><td class="n">{{ r.n }}</td><td class="n">{{ fm(r.sales_minor - r.refunds_minor) }}</td></tr>{% endfor %}
   <tr><td><b>{{ T.total }}</b></td><td class="n">{{ c.register.count }}</td><td class="n"><b>{{ fm(c.register.net_minor) }}</b></td></tr>
   <tr><td class="muted">{{ T.tips }} (incl.)</td><td></td><td class="n muted">{{ fm(c.tips_minor) }}</td></tr>
+  {% if c.online.rows %}<tr><td>{{ T.online }}</td><td class="n">{{ c.online.rows|length }}</td><td class="n">{{ fm(c.online.minor) }}</td></tr>
+  <tr><td><b>{{ T.total }} · {{ T.with_online }}</b></td><td></td><td class="n"><b>{{ fm(c.register.net_minor + c.online.minor) }}</b></td></tr>{% endif %}
 </table></div></div>
+{% if c.mp.rows %}<div class="card"><div class="k">{{ T.mp_in }}</div><p class="small muted">{{ T.mp_match }}</p><div class="wrap"><table>
+  {% for r in c.mp.rows %}<tr><td>{{ dt(r.paid_at, 'short') }}</td><td>{{ T.get('k_' ~ r.kind, r.kind) }}{% if r.last4 %} ••{{ r.last4 }}{% endif %}</td><td class="n">{{ fm(r.amount_minor) }}</td></tr>{% endfor %}
+  <tr><td><b>{{ T.total }}</b></td><td class="n">{{ c.mp.rows|length }}</td><td class="n"><b>{{ fm(c.mp.minor) }}</b></td></tr>
+</table></div></div>{% endif %}
 <div class="card"><div class="k">{{ T.person }}</div><div class="wrap"><table>
   <tr><th>{{ T.person }}</th><th class="n">{{ T.services }}</th><th class="n">{{ T.products }}</th><th class="n">{{ T.tips }}</th><th class="n">{{ T.commission }}</th></tr>
   {% for p in c.people %}<tr><td>{{ p.name }}</td><td class="n">{{ fm(p.services_minor) }}</td><td class="n">{{ fm(p.products_minor) }}</td><td class="n">{{ fm(p.tips_minor) }}</td><td class="n">{{ fm(p.commission_minor) }}</td></tr>{% else %}<tr><td colspan="5" class="muted">—</td></tr>{% endfor %}

@@ -191,8 +191,10 @@ def checkout_draft(conn: Connection, biz: dict, appt_id: UUID | None) -> dict:
     price = None
     if ap["service_id"]:
         price = conn.execute(select(SV.c.price_minor).where(SV.c.id == ap["service_id"])).scalar()
-    return {"appt": dict(ap), "lines": [{"kind": "service", "name": ap["title"], "staff_id": str(ap["staff_id"]) if ap["staff_id"] else "",
-                                         "qty": 1, "unit_minor": price}]}
+    from . import salonpay as SP
+    return {"appt": dict(ap), "deposit_paid_minor": SP.deposit_paid(conn, dict(ap)),
+            "lines": [{"kind": "service", "name": ap["title"], "staff_id": str(ap["staff_id"]) if ap["staff_id"] else "",
+                       "qty": 1, "unit_minor": price}]}
 
 
 def charge(biz: dict, actor: str, *, lines: list[dict], tips: list[dict], method: str, appt_id: UUID | None = None,
@@ -213,6 +215,10 @@ def charge(biz: dict, actor: str, *, lines: list[dict], tips: list[dict], method
             if conn.execute(select(CO.c.id).where(CO.c.appointment_id == appt_id)).first():
                 raise Invalid("Esta cita ya se cobró · This visit is already paid", "appointment")
             contact_id = contact_id or ap["contact_id"]
+            from . import salonpay as SP
+            prepaid = SP.deposit_paid(conn, dict(ap))         # salonpay01: paid online to hold the time — comes off the bill
+        else:
+            prepaid = 0
     pos_lines, kept = [], []
     for ln in lines or []:
         qty = int(ln.get("qty") or 1)
@@ -272,6 +278,12 @@ def charge(biz: dict, actor: str, *, lines: list[dict], tips: list[dict], method
             raise Invalid(GIFT_WHY.get(str(e), str(e)), "gift") from None
         discount_minor += gift_minor
         note = (f"Tarjeta de regalo {gift['code'][-4:]}: {money.to_major(gift_minor, biz['currency'])} · " + note)[:500]
+    if prepaid and pos_lines:
+        bill = sum(x.get("unit_minor", 0) * x.get("qty", 1) for x in pos_lines) - discount_minor
+        used = max(0, min(prepaid, bill))                      # never more than what is left to pay
+        if used:
+            discount_minor += used
+            note = (f"Anticipo pagado en línea: {money.to_major(used, biz['currency'])} · " + note)[:500]
     try:
         sale = POS.sell(biz, actor, lines=pos_lines, method=method, discount_minor=discount_minor, contact_id=contact_id,
                         cash_given_minor=cash_given_minor, note=note, user_id=user_id) if pos_lines else None
@@ -338,8 +350,10 @@ def day_close(conn: Connection, biz: dict, d: date) -> dict:
     s = POS.day_summary(conn, biz, d)
     people = {str(p["id"]): p for p in earnings(conn, biz, d, d)}
     tips = sum(p["tips_minor"] for p in people.values())
+    from . import salonpay as SP
     return {"register": s, "people": [p for p in people.values() if p["services_minor"] or p["products_minor"] or p["tips_minor"]],
-            "tips_minor": tips, "closes": POS.closes(conn, biz["id"], day=d)}
+            "tips_minor": tips, "closes": POS.closes(conn, biz["id"], day=d),
+            "online": SP.online(conn, biz, d, d), "mp": SP.received(conn, biz, d, d), "mp_on": bool(SP.account(conn, biz["id"]))}
 
 
 # ---------------------------------------------------------------- salon71: Equipo, Servicios y precios
@@ -498,9 +512,15 @@ def report(conn: Connection, biz: dict, start: date, end: date) -> dict:
         first = conn.execute(select(func.min(AP.c.starts_at)).where(AP.c.business_id == biz["id"], AP.c.contact_id == cid,
                                                                     AP.c.status == "done")).scalar()
         new += 1 if first and first >= st else 0
+    from . import salonpay as SP
+    onl = SP.online(conn, biz, start, end)                 # salonpay01: deposits paid online never went through the register
+    on = onl["minor"]
+    for r in onl["rows"]:
+        dd = r["paid_at"].astimezone(tz(biz)).date()
+        days[dd] = days.get(dd, 0) + r["amount_minor"]
     span = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     top = max(days.values(), default=0)
-    return {"total_minor": total, "sales": n, "avg_minor": total // n if n else 0, "tips_minor": tips,
+    return {"total_minor": total + on, "online_minor": on, "sales": n, "avg_minor": total // n if n else 0, "tips_minor": tips,
             "by_day": [{"d": d, "minor": days.get(d, 0), "pct": round(100 * days.get(d, 0) / top) if top else 0} for d in span],
             "by_cat": sorted(cats.items(), key=lambda x: -x[1]),
             "people": sorted([p for p in earnings(conn, biz, start, end) if p["services_minor"] or p["products_minor"] or p["tips_minor"]],

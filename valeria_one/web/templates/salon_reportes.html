@@ -18,7 +18,7 @@ td.n,th.n{text-align:right}.wrap{overflow-x:auto}
     <div><label for="de">{{ T.from }}</label><input id="de" type="date" name="desde" value="{{ a }}"></div>
     <div><label for="ha">{{ T.to }}</label><input id="ha" type="date" name="hasta" value="{{ b }}"></div><button class="btn sm dark">{{ T.show }}</button></form></div>
 <div class="stats">
-  <div class="stat"><span class="k">{{ T.collected }}</span><b>{{ fm(r.total_minor) }}</b></div>
+  <div class="stat"><span class="k">{{ T.collected }}</span><b>{{ fm(r.total_minor) }}</b>{% if r.online_minor %}<span class="small muted">{{ T.with_online }} {{ fm(r.online_minor) }}</span>{% endif %}</div>
   <div class="stat"><span class="k">{{ T.avg_ticket }}</span><b>{{ fm(r.avg_minor) }}</b></div>
   <div class="stat"><span class="k">{{ T.visits }}</span><b>{{ r.visits }}</b></div>
   <div class="stat"><span class="k">{{ T.new_cl }} / {{ T.ret_cl }}</span><b>{{ r.new_clients }} / {{ r.returning }}</b></div>

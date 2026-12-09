@@ -25,6 +25,7 @@
     <details><summary class="k" style="cursor:pointer">{{ T.gift }}</summary><div style="display:flex;gap:8px;flex-wrap:wrap">
       <div><label for="gc">{{ T.gift_code }}</label><input id="gc" autocomplete="off" style="max-width:200px;text-transform:uppercase"></div>
       <div><label for="gm">{{ T.gift_use }}</label><input id="gm" inputmode="decimal" style="max-width:160px"></div></div></details>
+    {% if draft.deposit_paid_minor %}<div class="tot" style="font-size:15px;margin-bottom:8px"><span>✓ {{ T.dep_paid }} <span class="muted small">({{ T.dep_off }})</span></span><span>−{{ fm(draft.deposit_paid_minor) }}</span></div>{% endif %}
     <label for="disc">{{ T.discount }}</label><input id="disc" inputmode="decimal" placeholder="0" style="max-width:160px">
     <label>{{ T.method }}</label>
     <div class="meth">{% for m in ('cash','card','other') %}<label><input type="radio" name="method" value="{{ m }}" {{ 'checked' if loop.first }}>{{ T[m] }}</label>{% endfor %}</div>
@@ -33,11 +34,16 @@
     <button class="btn dark" style="margin-top:14px;width:100%">{{ T.charge }}</button>
   </div>
 </form>
+{% if came and (came.online.rows or came.mp.rows) %}<div class="card"><div class="k">{{ T.came_today }}</div><div class="wrap"><table style="width:100%;border-collapse:collapse;font-size:14px">
+  {% for r in came.online.rows %}<tr><td style="padding:7px 4px;border-top:1px solid var(--line)">{{ dt(r.paid_at, 'short') }}</td><td style="padding:7px 4px;border-top:1px solid var(--line)">{{ r.description }}</td><td style="padding:7px 4px;border-top:1px solid var(--line);text-align:right">{{ fm(r.amount_minor) }}</td></tr>{% endfor %}
+  {% for r in came.mp.rows %}<tr><td style="padding:7px 4px;border-top:1px solid var(--line)">{{ dt(r.paid_at, 'short') }}</td><td style="padding:7px 4px;border-top:1px solid var(--line)">{{ T.mp_in }} · {{ T.get('k_' ~ r.kind, r.kind) }}{% if r.last4 %} ••{{ r.last4 }}{% endif %}</td><td style="padding:7px 4px;border-top:1px solid var(--line);text-align:right">{{ fm(r.amount_minor) }}</td></tr>{% endfor %}
+</table></div></div>{% endif %}
 {% endblock %}
 {% block script %}
 <script>
 (function(){
   var PEOPLE={{ people|map(attribute='id')|map('string')|list|tojson }}, NAMES={{ people|map(attribute='name')|list|tojson }};
+  var PREPAID={{ draft.deposit_paid_minor or 0 }};
   var SHELF={{ shelf_json|safe }}, SVCS={{ svc_json|safe }}, DRAFT={{ draft.lines|tojson }};
   var T={price:'{{ T.price }}',qty:'{{ T.qty }}',who:'{{ T.who }}',product:'{{ T.pick_product }}',service:'{{ T.service }}',anyone:'—',pack:'{{ T.pack }}'};
   var PACKS={{ packs_json|safe }};
@@ -63,7 +69,7 @@
       d.querySelector('select').onchange=function(){t.staff_id=this.value};d.querySelector('input').oninput=function(){t.minor=minor(this.value);total()};
       d.querySelector('.x').onclick=function(){tips.splice(i,1);draw()};TT.appendChild(d)});
     total()}
-  function total(){var s=lines.reduce(function(a,l){return a+(l.unit_minor||0)*(l.qty||1)},0)-minor(document.getElementById('disc').value)-minor(document.getElementById('gm').value)+tips.reduce(function(a,t){return a+(t.minor||0)},0);
+  function total(){var s=lines.reduce(function(a,l){return a+(l.unit_minor||0)*(l.qty||1)},0)-minor(document.getElementById('disc').value)-minor(document.getElementById('gm').value)-PREPAID+tips.reduce(function(a,t){return a+(t.minor||0)},0);
     document.getElementById('total').textContent=money(Math.max(0,s))}
   DRAFT.forEach(function(l){lines.push({kind:l.kind,name:l.name,staff_id:l.staff_id,qty:l.qty,unit_minor:l.unit_minor})});
   document.getElementById('add-s').onclick=function(){lines.push({kind:'service',qty:1});draw()};

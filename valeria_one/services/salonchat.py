@@ -489,6 +489,10 @@ def _book_plan(biz, conv, contact, svcs, flow, lang, now, http) -> str:
             for sid in plan["services"]:
                 res = BK.book(conn, biz, service_id=UUID(sid), starts_at=t, name=plan.get("name") or contact.get("name") or "—",
                               phone=contact.get("phone") or "", now=now, conversation_id=conv["id"])
+                if made and res["appointment"].get("deposit_minor"):   # salonpay01: one deposit holds the whole visit
+                    conn.execute(update(db.appointments).where(db.appointments.c.id == res["appointment"]["id"])
+                                 .values(deposit_minor=None))
+                    res["appointment"]["deposit_minor"] = None
                 made.append(res)
                 t = t + timedelta(minutes=by[sid]["minutes"])
     except Exception:                                          # noqa: BLE001 — taken meanwhile: nothing half-booked (one transaction)
@@ -503,6 +507,14 @@ def _book_plan(biz, conv, contact, svcs, flow, lang, now, http) -> str:
         a = r["appointment"]
         lines.append(f"• {split_name(r['service']['name'])[1]} · {format_date(a['starts_at'].astimezone(tz), 'EEE d MMM', locale='es')} "
                      f"{format_time(a['starts_at'].astimezone(tz), 'H:mm', locale='es')}")
+    from . import bookpay as BP
+    dep = BP.ask_deposit(biz, made[0]["appointment"]["id"], http=http, now=now, lang="es", actor="booking_chat") \
+        if made and made[0]["appointment"].get("deposit_minor") else None
+    if dep:                                                    # salonpay01: her own Mercado Pago link to hold the time
+        amt = BP._money(biz, dep["amount_minor"])
+        lines.append(f"\nPara confirmar su cita, pague el anticipo de {amt} en los próximos "
+                     f"{int(biz.get('deposit_hold_minutes') or 30)} minutos aquí: {dep['url']}" if dep.get("url")
+                     else f"\nPara confirmar su cita le indicamos cómo pagar el anticipo de {amt}.")
     skin = next((r["skin_token"] for r in made if r.get("skin_token")), None)
     if skin:
         from . import facial as FA

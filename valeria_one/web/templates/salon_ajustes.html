@@ -16,6 +16,19 @@
       <button class="btn sm dark">{{ T.change_pw if lg.get(p.id) else T.set_login }}</button></form>
     {% if lg.get(p.id) %}<form method="post" onsubmit="return confirm('{{ T.remove }}?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="nologin"><input type="hidden" name="id" value="{{ p.id }}"><button class="btn sm">{{ T.remove }}</button></form>{% endif %}
     </div></div>{% else %}<p class="muted">— <a href="/salon/equipo">{{ T.equipo }}</a></p>{% endfor %}</div>
+<div class="card" id="cobros"><div class="k">{{ T.cobros }}</div><p class="small muted">{{ T.mp_intro }}</p>
+  {% if mp %}<p>✓ <b>{{ T.connected }}</b>{% if mp.config.note %} · {{ mp.config.note }}{% endif %}</p>
+    <form method="post" onsubmit="return confirm('{{ T.disconnect }}?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="nomp"><button class="btn sm">{{ T.disconnect }}</button></form>
+  {% else %}<p class="small">{{ T.mp_how }}</p>
+    <form method="post" style="max-width:460px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="mp">
+      <label for="mpt">{{ T.mp_token }}</label><input id="mpt" name="token" type="password" autocomplete="off" required>
+      <label for="mps">{{ T.mp_secret }}</label><input id="mps" name="secret" type="password" autocomplete="off">
+      <button class="btn dark" style="margin-top:12px">{{ T.connect }}</button></form>{% endif %}
+  <form method="post" style="max-width:460px;margin-top:18px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="deposit">
+    <label for="dep">{{ T.deposit }}</label>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input id="dep" name="deposit" inputmode="decimal" placeholder="{{ T.deposit_none }}" value="{{ '%.2f'|format(dep/100) if dep else '' }}" style="max-width:160px"><button class="btn sm dark">{{ T.save }}</button></div>
+    <p class="small muted">{{ T.deposit_help }}{% if not mp %} {{ T.mp_first }}{% endif %}</p></form>
+</div>
 <form method="post" class="card" style="max-width:460px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="mypw">
   <div class="k">{{ T.my_pw }}</div>
   <label for="cp">{{ T.current_pw }}</label><input id="cp" name="current" type="password" autocomplete="current-password" required>

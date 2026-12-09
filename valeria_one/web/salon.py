@@ -226,7 +226,11 @@ async def caja(request: Request):
             client = conn.execute(select(db.contacts.c.name).where(db.contacts.c.id == draft["appt"]["contact_id"])).scalar()
             packs = [{"id": str(p["id"]), "name": p["name"], "left": p["left"]} for p in FA.packages_of(conn, biz["id"], draft["appt"]["contact_id"])
                      if p["left"] > 0]
-    return _page(request, ctx, "salon_caja.html", "salon_caja", draft=draft, people=people, shelf=shelf, svcs=svcs, client=client,
+    with db.tx() as conn:
+        from ..services import salonpay as SPx
+        d0 = SA.today(biz)
+        came = {"online": SPx.online(conn, biz, d0, d0), "mp": SPx.received(conn, biz, d0, d0)}
+    return _page(request, ctx, "salon_caja.html", "salon_caja", draft=draft, people=people, shelf=shelf, svcs=svcs, client=client, came=came,
                  shelf_json=_js([{"id": str(i["id"]), "name": INV.label(i), "price": i["price_minor"], "stock": i.get("stock")} for i in shelf]),
                  svc_json=_js([{"name": s["name"], "price": s["price_minor"]} for s in svcs]),
                  sale=request.query_params.get("venta"), packs=packs, packs_json=_js(packs))
@@ -285,6 +289,7 @@ async def corte_post(request: Request):
 from fastapi.responses import HTMLResponse, Response   # noqa: E402
 
 from ..services import salonclients as CL   # noqa: E402
+from ..services import salonpay as SP   # noqa: E402
 from . import _limit, _multi_form   # noqa: E402
 
 W["es"].update({"clientas": "Clientas", "search": "Buscar por nombre o teléfono", "visits_n": "visitas", "last": "Última visita",
@@ -627,7 +632,7 @@ W["es"].update({"whatsapp": "WhatsApp", "resenas": "Reseñas", "mipagina": "Mi p
                 "low_recent": "Calificaron bajo esta semana — llámeles", "website": "Su página", "booking": "Reservar en línea", "menu": "Menú",
                 "share": "Compartir", "hours": "Horario", "closed_day": "Cerrado", "logins": "Accesos del equipo", "username": "Usuario",
                 "password": "Contraseña (10+)", "set_login": "Dar acceso", "change_pw": "Cambiar contraseña", "no_login": "Sin acceso",
-                "my_pw": "Mi contraseña", "current_pw": "Contraseña actual", "new_pw": "Nueva contraseña (10+)", "saved": "Guardado.",
+                "my_pw": "Mi contraseña", "current_pw": "Contraseña actual", "new_pw": "Nueva contraseña (10+)", "saved": "Guardado.", "cobros": "Cobros con Mercado Pago", "mp_intro": "Sus clientas pagan el anticipo en su página y por WhatsApp con su propia cuenta de Mercado Pago; el dinero le llega a usted. Lo que cobre con su iPhone también aparece aquí.", "mp_how": "En Mercado Pago: Tu negocio › Configuración › Credenciales de producción › copie el «Access Token».", "mp_token": "Access Token (APP_USR-…)", "mp_secret": "Clave secreta de webhooks (opcional)", "connect": "Conectar", "connected": "Conectado", "disconnect": "Desconectar", "deposit": "Anticipo para apartar", "deposit_help": "Se pide al reservar en su página o por WhatsApp. Vacío = sin anticipo. Una visita de varios servicios paga uno solo.", "deposit_none": "Sin anticipo", "mp_first": "Primero conecte Mercado Pago para que el anticipo se pague en línea.", "dep_paid": "Anticipo pagado en línea", "dep_off": "se descuenta de la cuenta", "online": "En línea (anticipos y enlaces)", "mp_in": "Llegó a su Mercado Pago (iPhone, QR…)", "mp_match": "Compárelo con lo que cobró como «Tarjeta»: no se suma solo al total.", "came_today": "Pagado hoy en Mercado Pago", "k_credit_card": "Crédito", "k_debit_card": "Débito", "k_account_money": "Saldo MP", "k_bank_transfer": "Transferencia", "k_ticket": "Efectivo", "with_online": "incluye en línea",
                 "mon": "Lunes", "tue": "Martes", "wed": "Miércoles", "thu": "Jueves", "fri": "Viernes", "sat": "Sábado", "sun": "Domingo",
                 "staff_sees": "El equipo ve Hoy, Agenda, Clientas, Caja y Paquetes. Pagos, reportes y ajustes solo la dueña."})
 W["en"].update({"whatsapp": "WhatsApp", "resenas": "Reviews", "mipagina": "My page", "ajustes": "Settings", "needs_you": "Needs you",
@@ -638,7 +643,7 @@ W["en"].update({"whatsapp": "WhatsApp", "resenas": "Reviews", "mipagina": "My pa
                 "low_recent": "Scored low this week — call them", "website": "Your page", "booking": "Book online", "menu": "Menu",
                 "share": "Share", "hours": "Hours", "closed_day": "Closed", "logins": "Team sign-ins", "username": "Username",
                 "password": "Password (10+)", "set_login": "Give access", "change_pw": "Change password", "no_login": "No access",
-                "my_pw": "My password", "current_pw": "Current password", "new_pw": "New password (10+)", "saved": "Saved.",
+                "my_pw": "My password", "current_pw": "Current password", "new_pw": "New password (10+)", "saved": "Saved.", "cobros": "Payments with Mercado Pago", "mp_intro": "Clients pay the deposit on your page and on WhatsApp with your own Mercado Pago account; the money goes to you. What you charge with your iPhone shows here too.", "mp_how": "In Mercado Pago: Your business › Settings › Production credentials › copy the «Access Token».", "mp_token": "Access Token (APP_USR-…)", "mp_secret": "Webhook secret key (optional)", "connect": "Connect", "connected": "Connected", "disconnect": "Disconnect", "deposit": "Deposit to hold the time", "deposit_help": "Asked when booking on your page or on WhatsApp. Blank = no deposit. A visit with several services pays one.", "deposit_none": "No deposit", "mp_first": "Connect Mercado Pago first so the deposit is paid online.", "dep_paid": "Deposit paid online", "dep_off": "comes off the bill", "online": "Online (deposits and links)", "mp_in": "Came into your Mercado Pago (iPhone, QR…)", "mp_match": "Match it against what you charged as «Card»: it is not added to the total by itself.", "came_today": "Paid today on Mercado Pago", "k_credit_card": "Credit", "k_debit_card": "Debit", "k_account_money": "MP balance", "k_bank_transfer": "Transfer", "k_ticket": "Cash", "with_online": "includes online",
                 "mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday", "fri": "Friday", "sat": "Saturday", "sun": "Sunday",
                 "staff_sees": "The team sees Today, Calendar, Clients, Register and Packages. Pay, reports and settings are the owner's."})
 
@@ -765,7 +770,9 @@ async def ajustes(request: Request):
     with db.tx() as conn:
         people = SA.team(conn, ctx["biz"]["id"])
         lg = SA.logins(conn, ctx["biz"]["id"])
-    return _page(request, ctx, "salon_ajustes.html", "salon_ajustes", people=people, lg=lg, host=SA.login_host(ctx["biz"]))
+        mp, dep = SP.account(conn, ctx["biz"]["id"]), SP.deposit(conn, ctx["biz"]["id"])
+    return _page(request, ctx, "salon_ajustes.html", "salon_ajustes", people=people, lg=lg, host=SA.login_host(ctx["biz"]),
+                 mp=mp, dep=dep)
 
 
 @router.post("/salon/ajustes")
@@ -775,8 +782,17 @@ async def ajustes_post(request: Request):
     f = await _form(request)
     from ..services import users as US
     try:
+        if f.get("do") == "mp":                                     # salonpay01: her own Mercado Pago
+            SP.connect(ctx["biz"], ctx["actor"], f.get("token", ""), f.get("secret", ""))
+            _flash(request, "x", "ok", raw="Mercado Pago conectado · Mercado Pago connected")
+            return _go("/salon/ajustes#cobros")
         with db.tx() as conn:
-            if f.get("do") == "login":
+            if f.get("do") == "nomp":
+                SP.disconnect(conn, ctx["biz"], ctx["actor"])
+            elif f.get("do") == "deposit":
+                raw = (f.get("deposit") or "").strip()
+                SP.set_deposit(conn, ctx["biz"], ctx["actor"], money.to_minor(raw, ctx["biz"]["currency"]) if raw else None)
+            elif f.get("do") == "login":
                 SA.set_login(conn, ctx["biz"], ctx["actor"], UUID(f["id"]), f.get("username", ""), f.get("password", ""))
             elif f.get("do") == "nologin":
                 SA.remove_login(conn, ctx["biz"], ctx["actor"], UUID(f["id"]))
@@ -789,6 +805,6 @@ async def ajustes_post(request: Request):
             from . import _sign_in
             _sign_in(request, ctx["user"]["id"], ctx["biz"]["id"])         # keep this browser in; the others end
         _flash(request, "x", "ok", raw=W[_l(request, ctx["biz"])]["saved"])
-    except (Invalid, NotFound, KeyError, ValueError) as e:
+    except (Invalid, NotFound, KeyError, ValueError, ArithmeticError) as e:
         _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
-    return _go("/salon/ajustes")
+    return _go("/salon/ajustes" + ("#cobros" if f.get("do") in ("mp", "nomp", "deposit") else ""))
