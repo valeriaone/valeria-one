@@ -153,7 +153,8 @@ def _migration():
 
 def test_the_migration_keeps_every_used_tool_and_respects_what_the_owner_hid():
     mig = _migration()
-    assert set(mig.USES) == {t.key for t in kits.REGISTRY if t.uses}       # the frozen copy matches the registry
+    later = {"facial"}                                                       # facial01 (v0.68) froze its own copy, after trade01
+    assert set(mig.USES) == {t.key for t in kits.REGISTRY if t.uses} - later   # the frozen copy matches the registry of its day
     biz, _ = make_business("MX", "fitness", name="Gym con caja")
     hid, _ = make_business("MX", "fitness", name="Gym que la ocultó")
     idle, _ = make_business("MX", "fitness", name="Gym sin datos")

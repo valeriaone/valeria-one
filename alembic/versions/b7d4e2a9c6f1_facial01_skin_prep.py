@@ -30,7 +30,21 @@ def _ts(name="created_at"):
     return sa.Column(name, sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()"))
 
 
+# kit01 rule: a new menu tool freezes how «used» is judged and pins it ON where data already exists (nowhere at release:
+# the facial prep is switched on by the owner, so this pins nobody today; the copy keeps the rule checkable)
+USES = {
+    "facial": ["SELECT 1 FROM businesses x WHERE x.id = b.id AND x.features->>'facial_prep' = 'true'"],
+}
+
+
+def pin_statements() -> list[str]:
+    return [f"UPDATE businesses b SET tools = b.tools || jsonb_build_object('{key}', true) WHERE EXISTS({' UNION ALL '.join(uses)})"
+            for key, uses in USES.items()]
+
+
 def upgrade() -> None:
+    for sql in pin_statements():
+        op.execute(sql)
     op.create_table(
         "facial_products", _id(), _biz(),
         sa.Column("name", sa.String(160), nullable=False),
