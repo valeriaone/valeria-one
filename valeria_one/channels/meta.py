@@ -86,6 +86,12 @@ class WhatsApp(Adapter):
             msg = {"type": "interactive", "interactive": {"type": "list", "body": {"text": body},
                                                           "action": {"button": str(out.options[0].get("button") or "…")[:20],
                                                                      "sections": [{"title": "·", "rows": rows}]}}}
+        elif out.media and out.media[0].get("type") == "contact":      # wa69: the business's contact card, to save in one tap
+            m = out.media[0]
+            digits = "".join(ch for ch in str(m.get("phone") or "") if ch.isdigit())
+            msg = {"type": "contacts", "contacts": [{"name": {"formatted_name": str(m.get("name") or "")[:100],
+                                                              "first_name": str(m.get("name") or "")[:100]},
+                                                     "phones": [{"phone": "+" + digits, "type": "WORK", "wa_id": digits}]}]}
         elif out.media:
             m = out.media[0]
             kind = m.get("type", "image") if m.get("type") in ("image", "document", "audio", "video") else "document"

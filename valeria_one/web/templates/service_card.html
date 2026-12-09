@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ ap.title }}{% endblock %}
+{% block main %}
+{%- set es = lang.startswith('es') -%}
+<div class="top"><div>
+  <div class="muted small">{% if ap.contact_id %}<a href="/app/historial/{{ ap.contact_id }}">← {{ 'Historial' if es else 'History' }}</a> · {% endif %}{{ dt(ap.starts_at) }}</div>
+  <h1 dir="auto" style="margin:4px 0">{{ ap.title }}</h1>
+  <span class="muted small">{{ 'Lo que se hizo, para la próxima vez.' if es else 'What was done, for next time.' }}</span>
+</div></div>
+{% for w in warn %}<div class="flash warn" role="alert">⚠️ {{ w }}</div>{% endfor %}
+{% if last %}<div class="card"><b>{{ 'Las últimas veces' if es else 'Last times' }}</b>
+  {% for r in last %}<p class="small" style="margin:6px 0 0">{{ day(r.starts_at) }} · {{ r.title }}<br><span class="muted">{{ summary(r.fields) }}</span></p>{% endfor %}</div>{% endif %}
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for f in fields %}<label for="sf-{{ loop.index }}">{{ f }}</label>
+    <input id="sf-{{ loop.index }}" name="f:{{ f }}" maxlength="200" value="{{ (row.fields if row else {}).get(f, '') }}">{% endfor %}
+  <label for="sf-n">{{ 'Notas' if es else 'Notes' }}</label><textarea id="sf-n" name="notes" rows="3" maxlength="2000" dir="auto">{{ row.notes if row else '' }}</textarea>
+  <label for="sf-r">{{ 'Reacción o alergia (avisa en cada cita futura)' if es else 'Reaction or allergy (warns on every future booking)' }}</label>
+  <input id="sf-r" name="reaction" maxlength="300" value="{{ row.reaction if row else '' }}">
+  <label for="sf-t">{{ 'Recordarle su retoque en (días; vacío = sin recordatorio)' if es else 'Remind her touch-up in (days; empty = none)' }}</label>
+  <input id="sf-t" name="touch" inputmode="numeric" style="max-width:120px" value="{{ (row.touch_up_days if row and row.touch_up_days else (rhythm or '')) }}">
+  <button class="btn primary fit" style="margin-top:12px">{{ 'Guardar' if es else 'Save' }}</button>
+</form>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name or c.phone }}{% endblock %}
+{% block main %}
+{%- set es = lang.startswith('es') -%}
+<div class="top"><div><a href="/app/contacts/{{ c.id }}"><span class="back-ico">{{ i('back') }}</span></a>
+  <h1 dir="auto">{{ c.name or c.phone or '—' }}</h1>
+  <div class="muted small">{{ 'Historial de servicios' if es else 'Service history' }}</div></div></div>
+{% for w in warn %}<div class="flash warn" role="alert">⚠️ {{ w }}</div>{% endfor %}
+<div class="card">{% if rows %}<ul class="list">{% for r in rows %}<li>
+  <span><b dir="auto">{{ r.title }}</b> <span class="pill">{{ cat(r.title) }}</span>
+    <br><span class="muted small">{{ dt(r.starts_at, 'short') }}{% if r.by %} · {{ r.by }}{% endif %} · {{ r.status }}</span>
+    {% if r.fields %}<br><span class="small">{{ summary(r.fields) }}</span>{% endif %}
+    {% if r.notes %}<br><span class="small muted" dir="auto" style="white-space:pre-line">{{ r.notes }}</span>{% endif %}
+    {% if r.reaction %}<br><span class="small" style="color:var(--bad)">⚠️ {{ r.reaction }}</span>{% endif %}</span>
+  <a class="btn fit" href="/app/servicio/{{ r.id }}">{{ ('Editar ficha' if r.fields or r.notes else 'Llenar ficha') if es else ('Edit card' if r.fields or r.notes else 'Fill card') }}</a>
+</li>{% endfor %}</ul>{% else %}<p class="muted empty">{{ 'Aún no tiene citas.' if es else 'No appointments yet.' }}</p>{% endif %}</div>
+{% endblock %}

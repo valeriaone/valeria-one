@@ -433,8 +433,11 @@ async def login_page(request: Request):
 @_guard
 async def login(request: Request):
     f = await _form(request)
+    who = (f.get("email") or "").strip()
+    if who and "@" not in who and getattr(request.state, "studio_biz", None):   # wa69: «valeria» at valebelleza.valai.mx
+        who = f"{who.lower()}@{(request.headers.get('host') or '').split(':')[0].lower()}"
     with db.tx() as conn:
-        user = U.authenticate(conn, f.get("email", ""), f.get("password", ""))
+        user = U.authenticate(conn, who, f.get("password", ""))
         bizs = U.businesses_of(conn, user["id"]) if user else []
     if not user or not bizs:
         _flash(request, "bad_login", "warn")

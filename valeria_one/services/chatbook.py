@@ -175,11 +175,11 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
             return "off"
         CV, M = db.conversations, db.messages
         conv = dict(conn.execute(select(CV).where(CV.c.id == conversation_id, CV.c.business_id == business_id)).mappings().one())
-        last = conn.execute(select(M.c.direction, M.c.body).where(M.c.conversation_id == conversation_id)
+        last = conn.execute(select(M.c.direction, M.c.body, M.c.transcript).where(M.c.conversation_id == conversation_id)
                             .order_by(M.c.created_at.desc()).limit(1)).first()
         if not last or last.direction != "in":
             return "not_booking"
-        text = last.body or ""
+        text = last.body or last.transcript or ""                # wa69: a voice note books too (its words, as her AI heard them)
         flow = conv.get("flow") or None
         if flow and datetime.fromisoformat(flow["expires"]) < now:
             flow = None
@@ -189,7 +189,9 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
             if ap:                                             # "change" only with a day or time in it (else the usual answers)
                 intent = "cancel" if CC.is_cancel(text) else "change" if CC.is_change(text) and \
                     CC.parse(text, now.astimezone(ZoneInfo(biz["timezone"])).date(), loose=True) else None
-        if not flow and not intent and (ongoing or not wants_booking(text)):
+        from . import servicenotes as SNS                      # wa69: «lo mismo que la vez pasada»
+        repeat = None if flow or ongoing else (SNS.last_done(conn, business_id, conv["contact_id"]) if SNS.wants_repeat(text) else None)
+        if not flow and not intent and not repeat and (ongoing or not wants_booking(text)):
             return "not_booking"
         if conv["needs_human"]:
             return "not_booking"
@@ -279,9 +281,27 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
             return reply(say("none", lang), new_flow=None) and "none"
         return reply(day_prompt(fl["service"], title, fl), o, {**fl, "step": "day", "options": o, "expires": expires()})
 
+    from . import salonchat as SC                             # wa69: a menu longer than a WhatsApp list → by category first
+    cats = SC.categories(svcs) if len(svcs) > 10 else {}
+    def cat_opts(cat: str) -> list[dict]:
+        return [{"id": str(s["id"]), "title": SC.split_name(s["name"])[1][:24],
+                 "description": (money.fmt(s["price_minor"], biz["currency"], pack.locale) + " · " if s["price_minor"] is not None else "")
+                 + f"{s['minutes']} min"} for s in cats.get(cat, [])][:10]
+    if not flow and repeat:
+        return advance({"lang": lang, "service": str(repeat["service_id"]), "expires": expires()},
+                       SC.split_name(repeat["title"])[1] + (" (como la última vez)" if lang == "es" else " (same as last time)"))
     if not flow:
         if len(svc_opts) == 1:
             return advance({"lang": lang, "service": svc_opts[0]["id"], "expires": expires()}, svc_opts[0]["title"])
+        if len(cats) > 1:
+            co = [{"id": "cat:" + c, "title": c[:24], "description": f"{len(v)} " + ("servicios" if lang == "es" else "services")}
+                  for c, v in cats.items()][:10]
+            with db.tx() as conn:
+                last = SNS.last_done(conn, business_id, conv["contact_id"])
+            if last:                                           # wa69: a returning client, first option = what she had last time
+                co = [{"id": "rep:" + str(last["service_id"]), "title": ("Lo de la vez pasada" if lang == "es" else "Same as last time")[:24],
+                       "description": SC.split_name(last["title"])[1][:72]}] + co[:9]
+            return reply(say("service", lang), co, {"step": "category", "lang": lang, "options": co, "expires": expires()})
         return reply(say("service", lang), svc_opts, {"step": "service", "lang": lang, "options": svc_opts, "expires": expires()})
 
     step, opts = flow["step"], flow.get("options", [])
@@ -329,6 +349,13 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
                 return reply(head, o, {**flow, "step": "time", "day": d.isoformat(), "options": o, "expires": expires()})
     if not pick:
         return reply(say("again", lang), opts, {**flow, "expires": expires()})
+    if step == "category" and pick["id"].startswith("rep:"):   # wa69: same as last time
+        svc = next((x for x in svcs if str(x["id"]) == pick["id"][4:]), None)
+        if svc:
+            return advance({"lang": lang, "service": str(svc["id"]), "expires": expires()}, SC.split_name(svc["name"])[1])
+    if step == "category":                                     # wa69: the services of that category
+        o = cat_opts(pick["id"][4:])
+        return reply(say("service", lang), o, {**flow, "step": "service", "options": o, "expires": expires()})
     if step == "service":
         return advance({"lang": lang, "service": pick["id"], "expires": expires()}, pick["title"])
     if step == "staff":                                        # bk01: anyone, or this person

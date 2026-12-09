@@ -54,6 +54,7 @@ def test_a_salon_office_at_its_own_address_wears_its_name_not_ours():
     r = own.get("/login")
     t = r.text
     assert r.status_code == 200 and "Valé Belleza" in t and "Studio" not in t
+    assert "Valeria One" not in t                                              # not even a footer line
     assert "Valeria One" not in re.search(r"<title>(.*?)</title>", t, re.S).group(1)
     tok = re.search(r'name="csrf" value="([^"]+)"', t).group(1)
     r = own.post("/login", data={"csrf": tok, "email": "vale@example.com", "password": "una-clave-larga"}, follow_redirects=False)
@@ -65,3 +66,38 @@ def test_a_salon_office_at_its_own_address_wears_its_name_not_ours():
     # the office at our own address is unchanged
     t = c.get("/app").text
     assert '<img src="/static/icon.svg" alt="">Valeria One' in t
+
+
+
+def test_at_its_own_address_people_sign_in_with_a_username():
+    import re
+    from fastapi.testclient import TestClient
+    from sqlalchemy import insert, select
+    from test_web import signup
+    from valeria_one.api import app
+    from valeria_one.services import site as SI
+    from valeria_one.services import users as US
+    from valeria_one.web import studio as WS
+    c = TestClient(app, raise_server_exceptions=False, base_url="https://testserver")
+    signup(c, industry="salon", email="dueña@example.com")
+    with db.tx() as conn:
+        conn.execute(update(db.businesses).values(name="Valé Belleza", studio_host="admin.vale.test"))
+        b = dict(conn.execute(select(db.businesses)).mappings().one())
+        SI.save(conn, b, "test", enabled=True, brand="1")
+        u = conn.execute(insert(db.users).values(email="valeria@admin.vale.test", name="Valeria",
+                                                  password_hash=US._ph.hash("una-clave-larga")).returning(db.users)).mappings().one()
+        US.add_member(conn, b["id"], u["id"], "owner")
+    WS._hosts["at"] = 0
+    own = TestClient(app, raise_server_exceptions=False, base_url="https://admin.vale.test")
+    t = own.get("/login", headers={"Accept-Language": "es-MX"}).text
+    assert 'autocomplete="username"' in t and 'type="email"' not in t.split('action="/login"')[1].split("</form>")[0]
+    tok = re.search(r'name="csrf" value="([^"]+)"', t).group(1)
+    r = own.post("/login", data={"csrf": tok, "email": "Valeria", "password": "una-clave-larga"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/app"
+    # at our own address a bare username means nothing
+    t = c.get("/login").text
+    tok = re.search(r'name="csrf" value="([^"]+)"', t).group(1)
+    c.cookies.clear()
+    t = c.get("/login").text
+    tok = re.search(r'name="csrf" value="([^"]+)"', t).group(1)
+    assert c.post("/login", data={"csrf": tok, "email": "valeria", "password": "una-clave-larga"}, follow_redirects=False).headers["location"] == "/login"

@@ -2243,6 +2243,23 @@ facial_packages = Table(                                      # facial01b: 3 ses
 )
 Index("ix_facial_packages_contact", facial_packages.c.business_id, facial_packages.c.contact_id)
 
+# ---------------------------------------------------------------- wa69 (v0.69): what was done, so the salon remembers
+service_notes = Table(                                        # one per finished appointment: the formula, the colour, the shape…
+    "service_notes", metadata, _id(), _biz(),
+    Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="CASCADE"), nullable=False),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE")),
+    Column("category", String(60), nullable=False, server_default=""),
+    Column("fields", JSONB, nullable=False, server_default=text("'{}'::jsonb")),   # {"Color": "Nude 12 OPI", "Forma": "almendra"}
+    Column("notes", Text, nullable=False, server_default=""),
+    Column("reaction", String(300), nullable=False, server_default=""),            # a reaction or allergy: warns on every booking after
+    Column("by", String(100), nullable=False, server_default=""),
+    Column("touch_up_days", Integer),                                               # «retoque en N días» (rhythm reminder)
+    Column("touch_up_sent", Boolean, nullable=False, server_default=text("false")),
+    _ts(), _ts("updated_at"),
+    UniqueConstraint("appointment_id", name="uq_service_notes_appt"),
+)
+Index("ix_service_notes_contact", service_notes.c.business_id, service_notes.c.contact_id)
+
 _engine = None
 
 

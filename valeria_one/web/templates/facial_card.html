@@ -22,6 +22,7 @@
   {% for u in v.upgrades %}<span class="pill {{ '' if u.allowed else 'bad' }}">{{ u.name }}</span>{% endfor %}
 </div><button class="btn fit no-print" onclick="window.print()">{{ L.print }}</button></div>
 
+{% for w in warn %}<div class="fc-flag block">⚠️ {{ w }}</div>{% endfor %}
 {% if v.review %}<div class="fc-flag block"><b>{{ L.review }}.</b> {{ L.status_review }}</div>{% endif %}
 {% for f in v.flags %}<div class="fc-flag {{ f.level }}">{{ f.text }}</div>{% endfor %}
 {% if v.mismatch %}<div class="fc-flag">{{ v.mismatch }}</div>{% endif %}

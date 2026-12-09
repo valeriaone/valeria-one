@@ -3,7 +3,8 @@
 {% block main %}
 <div class="top"><div><a href="/app/contacts"><span class="back-ico">{{ i('back') }}</span></a><h1>{{ c.name or c.phone or c.email or '—' }}</h1>
   <div class="muted small">{{ _('since') }} {{ dt(c.created_at) }}{% if c.source %} · {{ _('source') }}: {{ c.source }}{% endif %}
-  {% if c.unsubscribed_at %} · <span class="pill warn">{{ _('unsubscribed') }}</span>{% endif %}</div></div>
+  {% if c.unsubscribed_at %} · <span class="pill warn">{{ _('unsubscribed') }}</span>{% endif %}
+  · <a href="/app/historial/{{ c.id }}">{{ 'Historial de servicios' if lang.startswith('es') else 'Service history' }}</a></div></div>
   {% if reach %}
   <form method="post" action="/app/contacts/{{ c.id }}/message" class="row" style="max-width:360px">
     <input type="hidden" name="csrf" value="{{ csrf }}">

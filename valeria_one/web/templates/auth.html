@@ -100,8 +100,10 @@
   <form method="post" action="/login" class="card">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <h2>{{ _('sign_in') }}</h2>
-    {{ social_buttons('continue_with') }}
-    <label for="em">{{ _('email') }}</label><input id="em" name="email" type="email" required autocomplete="email">
+    {% if own_host %}{#- wa69: at the business's own address its people sign in with the username the owner gave them -#}
+    <label for="em">{{ 'Usuario' if lang.startswith('es') else 'Username' }}</label><input id="em" name="email" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false">
+    {% else %}{{ social_buttons('continue_with') }}
+    <label for="em">{{ _('email') }}</label><input id="em" name="email" type="email" required autocomplete="email">{% endif %}
     <label for="pw">{{ _('password') }}</label><input id="pw" name="password" type="password" required autocomplete="current-password">
     <p><button class="btn primary" style="width:100%">{{ _('sign_in') }}</button></p>
     <p class="small muted"><a href="/forgot">{{ _('forgot_link') }}</a></p>
@@ -122,7 +124,7 @@
   <div class="foot-note">
     {% include "_langpick.html" %}
     {% if brand %}<button class="mode" data-mode aria-label="{{ _('theme') }}" title="{{ _('theme') }}">{% include "_bulb.html" %}</button>{% endif %}
-    {% if brand %}<p>Valeria One</p>{% else %}<p>{{ _('created_by') }} · <a href="mailto:tad.pascua@valai.mx">tad.pascua@valai.mx</a> · <a href="https://github.com/valeriaone/valeria-one">GitHub</a> · <a href="/docs">API</a> · AGPL-3.0</p>{% endif %}
+    {% if brand %}{% if not own_host %}<p>Valeria One</p>{% endif %}{% else %}<p>{{ _('created_by') }} · <a href="mailto:tad.pascua@valai.mx">tad.pascua@valai.mx</a> · <a href="https://github.com/valeriaone/valeria-one">GitHub</a> · <a href="/docs">API</a> · AGPL-3.0</p>{% endif %}
   </div>
 </div></div>
 {% endblock %}

@@ -26,8 +26,14 @@ def respond(business_id: UUID, conversation_id: UUID, http=None) -> str:
     r = reminders.reply(business_id, conversation_id, http)
     if r:
         return "reminder:" + r
+    from . import salonchat
+    r = salonchat.handle(business_id, conversation_id, http=http)   # wa69: finder, photo advice, one-message booking, contact card
+    if r != "off":
+        _voice_back(business_id, conversation_id, http)
+        return "salon:" + r
     r = chatbook.handle(business_id, conversation_id, http=http, ongoing=True)   # sch01: a time being picked, a booking moved
     if r not in ("off", "not_booking"):
+        _voice_back(business_id, conversation_id, http)
         return "booking:" + r
     from . import marketplace
     r = marketplace.respond(business_id, conversation_id, http)   # mkt01: a Marketplace buyer: the item's own answer
@@ -35,12 +41,15 @@ def respond(business_id: UUID, conversation_id: UUID, http=None) -> str:
         return "marketplace:" + r
     r = chatbook.handle(business_id, conversation_id, http=http)
     if r not in ("off", "not_booking"):
+        _voice_back(business_id, conversation_id, http)
         return "booking:" + r
     with db.tx() as conn:
         stopped = OW.paused(conn, business_id)
     if stopped:
         return "paused"
     res = ai.auto_reply(business_id, conversation_id, http=http)
+    if res not in ("off", "failed", "handed_off"):
+        _voice_back(business_id, conversation_id, http)
     if res == "handed_off":
         _tell_owner(business_id, conversation_id)
     if res in ("off", "failed"):
@@ -51,6 +60,31 @@ def respond(business_id: UUID, conversation_id: UUID, http=None) -> str:
         if away.respond(business_id, conversation_id, http=http) == "sent":
             return "away:sent"
     return res
+
+
+def _voice_back(business_id: UUID, conversation_id: UUID, http=None) -> str:
+    """wa69: the customer spoke → she answers what she just wrote with a short voice note too (her own AI key; never
+    twice; nothing when she can't speak). Only right after a customer's voice note."""
+    from sqlalchemy import select
+
+    from .. import db
+    from . import salonchat
+    M, CV = db.messages, db.conversations
+    with db.tx() as conn:
+        rows = conn.execute(select(M.c.direction, M.c.body, M.c.media).where(M.c.conversation_id == conversation_id)
+                            .order_by(M.c.created_at.desc()).limit(6)).all()
+        if not rows or rows[0].direction != "out" or any((m or {}).get("type") == "audio" for m in (rows[0].media or [])):
+            return "off"
+        last_in = next((r for r in rows if r.direction == "in"), None)
+        if not last_in or not any((m or {}).get("type") == "audio" for m in (last_in.media or [])):
+            return "off"
+        said = rows[0].body or ""
+        biz = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == business_id)).mappings().one())
+        conv = dict(conn.execute(select(CV).where(CV.c.id == conversation_id)).mappings().one())
+    try:
+        return salonchat.speak_back(biz, conv, said, http)
+    except Exception:                                          # noqa: BLE001 — her words already went; the voice is extra
+        return "failed"
 
 
 def _tell_owner(business_id: UUID, conversation_id: UUID) -> None:

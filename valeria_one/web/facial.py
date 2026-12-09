@@ -331,7 +331,10 @@ async def facial_card(request: Request, appt_id: UUID):
     link = ""
     if c["form"]:
         link = str(request.base_url).rstrip("/") + "/piel/" + c["form"]["token"]
-    return render(request, "facial_card.html", ctx, page="facial", L=L[lang], c=c, v=_card_view(c, lang), link=link,
+    from ..services import servicenotes as SNS
+    with db.tx() as conn:
+        warn = SNS.reactions(conn, biz["id"], c["appt"].get("contact_id"))
+    return render(request, "facial_card.html", ctx, page="facial", L=L[lang], c=c, v=_card_view(c, lang), link=link, warn=warn,
                   done_tray=set((c["row"] or {}).get("tray_done") or []), lang=lang,
                   completed=(c["row"] or {}).get("completed_at"), next_date=(c["row"] or {}).get("next_date"))
 
@@ -371,3 +374,61 @@ async def facial_card_post(request: Request, appt_id: UUID):
                 FA.erase_contact(conn, biz, appt["contact_id"], user_id=uid)
             return _go("/app/facial")
     return _go(f"/app/facial/{appt_id}" + ("#tray" if f.get("tick") else ""))
+
+
+# ================================================================ wa69: what was done at each visit (every service, not only facials)
+@router.get("/app/historial/{contact_id}")
+@_guard
+async def service_history(request: Request, contact_id: UUID):
+    from ..services import contacts as C
+    from ..services import servicenotes as SN
+    ctx = _ctx(request)
+    biz = ctx["biz"]
+    lang = _l(_lang(request, biz))
+    with db.tx() as conn:
+        c = C.get(conn, biz["id"], contact_id)
+        rows = SN.history(conn, biz["id"], contact_id)
+        warn = SN.reactions(conn, biz["id"], contact_id)
+    return render(request, "service_history.html", ctx, page="contacts", c=c, rows=rows, warn=warn, lang=lang,
+                  cat=SN.category_of, summary=SN.summary)
+
+
+@router.get("/app/servicio/{appt_id}")
+@_guard
+async def service_card(request: Request, appt_id: UUID):
+    from ..services import servicenotes as SN
+    ctx = _ctx(request)
+    biz = ctx["biz"]
+    with db.tx() as conn:
+        ap = conn.execute(db.appointments.select().where(db.appointments.c.business_id == biz["id"],
+                                                         db.appointments.c.id == appt_id)).mappings().first()
+        if not ap:
+            raise NotFound("appointment")
+        row = conn.execute(db.service_notes.select().where(db.service_notes.c.appointment_id == appt_id)).mappings().first()
+        warn = SN.reactions(conn, biz["id"], ap["contact_id"])
+        last = SN.history(conn, biz["id"], ap["contact_id"], limit=4) if ap["contact_id"] else []
+    last = [r for r in last if r["id"] != appt_id and r["fields"]][:3]
+    return render(request, "service_card.html", ctx, page="contacts", ap=dict(ap), row=dict(row) if row else None, warn=warn, last=last,
+                  fields=SN.fields_for(ap["title"]), rhythm=SN.RHYTHM.get(SN.category_of(ap["title"])), summary=SN.summary,
+                  lang=_l(_lang(request, biz)))
+
+
+@router.post("/app/servicio/{appt_id}")
+@_guard
+async def service_card_save(request: Request, appt_id: UUID):
+    from ..services import servicenotes as SN
+    ctx = _ctx(request)
+    f = await _form(request)
+    biz = ctx["biz"]
+    who = ((ctx.get("user") or {}).get("name") or (ctx.get("user") or {}).get("email") or "")
+    fields = {k[2:]: v for k, v in f.items() if k.startswith("f:")}
+    t = (f.get("touch") or "").strip()
+    try:
+        with db.tx() as conn:
+            row = SN.save(conn, biz, appt_id, fields=fields, notes=f.get("notes", ""), reaction=f.get("reaction", ""), by=who,
+                          touch_up_days=int(t) if t.isdigit() else None)
+    except (Invalid, NotFound) as e:
+        _flash(request, "x", "warn", raw=str(e))
+        return _go(f"/app/servicio/{appt_id}")
+    _flash(request, "saved")
+    return _go(f"/app/historial/{row['contact_id']}" if row.get("contact_id") else f"/app/servicio/{appt_id}")
