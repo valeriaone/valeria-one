@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ L.products }}{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ L.products }}</h1><div class="muted small"><a href="/app/facial">← {{ L.title }}</a></div></div></div>
+<form method="post" action="/app/facial/products" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">{% if edit %}<input type="hidden" name="id" value="{{ edit.id }}">{% endif %}
+  <h2 style="margin-top:0">{{ L.edit if edit else L.add }}</h2>
+  <label for="fp-n">{{ L.name }}</label><input id="fp-n" name="name" maxlength="160" required value="{{ edit.name if edit else '' }}">
+  <label for="fp-b">{{ L.brand }}</label><input id="fp-b" name="brand" maxlength="120" value="{{ edit.brand if edit else '' }}">
+  <fieldset style="border:0;padding:0;margin:12px 0 0"><legend><b>{{ L.slots }}</b></legend>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px">{% for k, n in slots %}
+      <label class="small" style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="slots" value="{{ k }}" {{ 'checked' if edit and k in edit.slots }}>{{ n }}</label>{% endfor %}</div></fieldset>
+  <fieldset style="border:0;padding:0;margin:12px 0 0"><legend><b>{{ L.tags }}</b></legend>
+    <div style="display:flex;flex-wrap:wrap;gap:4px 16px">{% for k, n in tags %}
+      <label class="small" style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="tags" value="{{ k }}" {{ 'checked' if edit and k in edit.tags }}>{{ n }}</label>{% endfor %}</div></fieldset>
+  {% if edit and edit.slots %}<fieldset style="border:0;padding:0;margin:12px 0 0"><legend><b>{{ L.default }}</b></legend>
+    {% for k in edit.slots %}<label class="small" style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="default_for" value="{{ k }}" {{ 'checked' if k in edit.default_for }}>{{ sn(k) }}</label>{% endfor %}</fieldset>{% endif %}
+  <button class="btn primary fit" style="margin-top:14px">{{ L.save }}</button>
+</form>
+<div class="card">{% if rows %}<ul class="list">{% for r in rows %}<li>
+  <span><b dir="auto">{{ r.name }}</b>{% if r.brand %} <span class="muted small">· {{ r.brand }}</span>{% endif %}<br>
+    <span class="muted small">{{ r.slots|map(sn)|join(' · ') }}</span>{% for tg in r.tags %} <span class="pill">{{ tn(tg) }}</span>{% endfor %}</span>
+  <span style="display:flex;gap:6px"><a class="btn fit" href="?edit={{ r.id }}">{{ L.edit }}</a>
+    <form method="post" action="/app/facial/products"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="remove" value="{{ r.id }}"><button class="btn fit">{{ L.remove }}</button></form></span>
+</li>{% endfor %}</ul>{% else %}<p class="muted empty">—</p>{% endif %}</div>
+{% endblock %}

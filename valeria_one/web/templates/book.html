@@ -59,6 +59,9 @@
   {% elif step == 'done' %}
   <div class="card" style="text-align:center">
     <h2>{{ _('book_done') }}</h2>
+    {% if skin_url %}<div class="flash" style="text-align:start">{#- facial01: straight to the skin questionnaire -#}
+      <p style="margin:0 0 8px">{{ 'Último paso: cuéntenos de su piel en menos de 3 minutos, en privado. Así le preparamos la cabina con los productos justos para usted.' if lang.startswith('es') else 'Last step: tell us about your skin in under 3 minutes, privately, so your room is ready with the right products for you.' }}</p>
+      <a class="btn primary fit" href="{{ skin_url }}?hl={{ 'es' if lang.startswith('es') else 'en' }}">{{ 'Contestar mi cuestionario de piel' if lang.startswith('es') else 'Answer my skin questionnaire' }}</a></div>{% endif %}
     <p><b>{{ svc.name }}</b>{% if staff_name %} · {{ _('bkg_with').format(name=staff_name.split(' ')[0]) }}{% endif %}{% if appt.party > 1 %} · {{ _('bkg_for').format(n=appt.party) }}{% endif %}<br>{{ day(appt.starts_at) }} · {{ hm(appt.starts_at) }}</p>
     {% if dep %}<div class="flash warn" style="text-align:start">{#- bk01: the booking waits for its deposit -#}
       {% if dep.url %}<p style="margin:0 0 8px">{{ _('bkg_waits_deposit').format(amount=money(dep.amount_minor), minutes=biz.deposit_hold_minutes) }}</p>

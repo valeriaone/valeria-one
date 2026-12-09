@@ -124,6 +124,8 @@ REGISTRY: tuple[Tool, ...] = (
     Tool("contracts", "/app/contracts", "contract", "sell", uses=(_rows("contracts"), _rows("contract_templates"))),
     # lead27 (v0.27): every place people find the business tracked, every person who writes worked until they answer
     Tool("leads", "/app/leads", "leads", "sell", label="ld_menu", uses=(_rows("lead_sources"), _rows("leads"))),
+    # facial01 (v0.68): a facial spa's skin questionnaire + prep cards (on only where the owner switches it on)
+    Tool("facial", "/app/facial", "tasks", "book", uses=(_biz("features->>'facial_prep' = 'true'"),)),
     Tool("settings", "/app/settings", "settings", owner=True),
     Tool("add_more", "/app/add", "plus", owner=True),
     Tool("start", "/app/start", "start", owner=True),

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ L.title }}{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ L.title }}</h1><div class="muted small">{{ L.intro }}</div></div>
+  {% if on %}<a class="btn fit" href="/app/facial/products">{{ L.products }}</a>{% endif %}</div>
+{% if ctx.role == "owner" %}
+<form method="post" action="/app/facial/switch" class="card" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="on" value="{{ '0' if on else '1' }}">
+  <span><span class="pill {{ 'ok' if on else '' }}">{{ L.is_on if on else L.is_off }}</span></span>
+  <button class="btn {{ '' if on else 'primary' }} fit">{{ L.off if on else L.on }}</button>
+</form>{% endif %}
+{% if on %}
+  {% if empty %}<div class="card"><b>{{ L.empty_slots }} ({{ empty|length }})</b>
+    <p class="muted small" style="margin:6px 0 0">{{ empty[:8]|join(' · ') }}{% if empty|length > 8 %} …{% endif %}</p>
+    <a class="btn fit" href="/app/facial/products" style="margin-top:8px">{{ L.add }}</a></div>{% endif %}
+  <div class="card">
+  {% if rows %}<ul class="list">{% for r in rows %}<li>
+    <span><a href="/app/facial/{{ r.id }}"><b dir="auto">{{ r.title }}</b></a><br><span class="muted small">{{ dt(r.starts_at, "short") }}{% if r.track_name %} · {{ L.route }} {{ r.track_name }}{% endif %}</span></span>
+    <span class="pill fit {{ 'bad' if r.state == 'review' else 'ok' if r.state == 'ready' else 'warn' }}">{{ L[r.state] }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted empty">{{ L.none }}</p>{% endif %}
+  </div>
+{% endif %}
+{% endblock %}

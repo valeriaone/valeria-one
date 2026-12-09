@@ -36,6 +36,17 @@ def open_(cfg: dict) -> dict:
     return out
 
 
+def seal_text(s: str) -> str:
+    """facial01: a whole text kept encrypted at rest (a client's health answers, her prep card)."""
+    return "enc:" + _f().encrypt((s or "").encode()).decode()
+
+
+def open_text(s: str | None) -> str:
+    if isinstance(s, str) and s.startswith("enc:"):
+        return _f().decrypt(s[4:].encode()).decode()
+    return s or ""
+
+
 def redact(cfg: dict) -> dict:
     """What the API shows: secrets as '••••'."""
     return {k: ("••••" if k in _SECRET_FIELDS and v else v) for k, v in cfg.items()}

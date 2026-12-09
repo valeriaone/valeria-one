@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>{{ 'Cuestionario de piel' if lang == 'es' else 'Skin questionnaire' }} · {{ biz.name }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+{#- facial01: the client's skin questionnaire. The business's own name and colour; nothing of the office here. -#}
+<style>
+:root{--ink:#1E1A17;--muted:#6B625A;--paper:#F4EFE8;--card:#FBF8F3;--line:#E4DBD0;--acc:{{ s.color or '#2F4A3A' }};--blush:#E9D8CF}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.w{max-width:560px;margin:0 auto;padding:20px 20px 40px;min-height:100vh;display:flex;flex-direction:column}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font:400 24px 'Instrument Serif',serif}
+.lang{font-size:13px;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+.bar{height:4px;background:var(--line);border-radius:4px;margin:18px 0 6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .4s ease}
+.priv{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+h1{font:400 34px/1.1 'Instrument Serif',serif;margin:22px 0 6px}.hint{color:var(--muted);font-size:14px;margin:0 0 16px}
+.q{padding:4px 0 18px;animation:in .4s ease both}.js .q{display:none}.js .q.on{display:block}
+@keyframes in{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;padding:13px 16px;margin:0 0 10px;border:1.5px solid var(--line);border-radius:18px;background:rgba(251,248,243,.55);cursor:pointer;font-weight:500;transition:border-color .2s,background .2s}
+.opt input{position:absolute;opacity:0;pointer-events:none}.opt .tk{width:24px;height:24px;border-radius:50%;border:1.5px solid #CFC5BA;flex:none;display:grid;place-items:center;color:#fff}
+.opt:has(input:checked){border-color:var(--acc);background:var(--card);font-weight:700}.opt:has(input:checked) .tk{background:var(--acc);border-color:var(--acc)}
+.opt:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+textarea,input[type=text]{width:100%;font:inherit;padding:14px 16px;border:1.5px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink)}
+.nav{display:flex;gap:10px;margin-top:auto;padding-top:18px;position:sticky;bottom:0;background:linear-gradient(transparent,var(--paper) 30%);padding-bottom:6px}
+.btn{font:600 16px Manrope,sans-serif;min-height:54px;padding:0 22px;border-radius:999px;border:1px solid #CFC5BA;background:transparent;color:var(--ink);cursor:pointer}
+.btn.go{flex:1;background:var(--ink);color:var(--paper);border-color:var(--ink)}.btn.go:disabled{background:#CFC5BA;border-color:#CFC5BA}
+.no-js-only{display:block}.js .no-js-only{display:none}.js-only{display:none}.js .js-only{display:flex}
+.err{background:#FBE2E2;border:1px solid #DDA2A2;border-radius:14px;padding:12px 14px;margin-top:14px;font-size:14px}
+.chk{display:flex;gap:12px;align-items:flex-start;font-size:14.5px;margin:0 0 14px;cursor:pointer}.chk input{width:22px;height:22px;accent-color:var(--acc);flex:none;margin-top:1px}
+.dark{background:var(--ink);color:var(--paper);border-radius:28px;padding:26px;margin-top:22px;animation:up .6s ease both}
+.k{font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#C9BDB1}.big{font:400 46px/1 'Instrument Serif',serif;margin-top:10px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.tile{background:var(--card);border-radius:20px;padding:16px;animation:up .6s .15s ease both}.tile.b{background:var(--blush)}
+.tile small{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}.tile b{display:block;margin-top:6px}
+.green{background:var(--acc);color:var(--paper);border-radius:20px;padding:18px;margin-top:12px;font:400 22px/1.25 'Instrument Serif',serif;animation:up .6s .3s ease both}
+.soft{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-top:12px;font-size:14.5px;animation:up .6s .45s ease both}
+@keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.read{display:flex;flex-direction:column;align-items:center;gap:22px;padding:40px 0}.orb{position:relative;width:180px;height:180px}
+.orb i{position:absolute;inset:0;border-radius:50%;border:1.5px solid var(--line);border-top-color:var(--acc);animation:sp 2.4s linear infinite}
+.orb b{position:absolute;inset:32px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#FBEDE6,#E4C3B4 45%,#9C6B5C);animation:br 2.4s ease-in-out infinite}
+@keyframes sp{to{transform:rotate(360deg)}}@keyframes br{50%{transform:scale(1.08)}}
+.js .after{display:none}.js .after.on{display:block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="w">
+  <div class="top">
+    <span class="brand">{{ biz.name }}</span>
+    <a class="lang" href="?hl={{ 'en' if lang == 'es' else 'es' }}">{{ 'English' if lang == 'es' else 'Español' }}</a>
+  </div>
+
+{% if result %}
+  <div class="read js-read" aria-hidden="true"><div class="orb"><i></i><b></b></div>
+    <div style="font:400 26px 'Instrument Serif',serif">{{ 'Leyendo su piel…' if lang == 'es' else 'Reading your skin…' }}</div></div>
+  <div class="after" role="status">
+  {% if result.status == 'needs_review' %}
+    <div class="dark"><div class="k">{{ 'Gracias' if lang == 'es' else 'Thank you' }}</div>
+      <div class="big" style="font-size:34px">{{ 'Queremos cuidar su piel.' if lang == 'es' else 'We want to keep your skin safe.' }}</div>
+      <p style="color:#D9CFC4;margin:12px 0 0">{{ 'Según sus respuestas, queremos asegurarnos de que el tratamiento sea seguro para usted. Le escribimos en breve para confirmar su cita. Su cita sigue apartada.' if lang == 'es' else 'From your answers, we want to make sure the treatment is safe for you. We will write to you shortly to confirm. Your booking is still held.' }}</p></div>
+  {% else %}
+    <div class="dark"><div class="k">{{ 'Su ruta de tratamiento' if lang == 'es' else 'Your treatment track' }}</div>
+      <div class="big">{{ {'oily':('Grasa','Oily'),'combination':('Mixta','Combination'),'normal':('Normal','Normal'),'dry':('Seca','Dry'),'sensitive':('Sensible','Sensitive'),'acne':('Acné','Acne')}[result.track][0 if lang == 'es' else 1] }}</div>
+      <p style="color:#D9CFC4;margin:10px 0 0">{{ 'Su cabina estará lista con los productos justos para su piel.' if lang == 'es' else 'Your room will be ready with the right products for your skin.' }}</p></div>
+    <div class="g2">
+      <div class="tile"><small>{{ 'Sérum' if lang == 'es' else 'Serum' }}</small><b>{{ {'serum_niacinamide':('Niacinamida','Niacinamide'),'serum_hyaluronic':('Ácido hialurónico','Hyaluronic acid'),'serum_vitamin_c':('Vitamina C','Vitamin C'),'serum_peptides':('Péptidos','Peptides'),'serum_soothing':('Centella y pantenol','Centella and panthenol')}.get(result.serum, ('',''))[0 if lang == 'es' else 1] }}</b></div>
+      <div class="tile b"><small>{{ 'Mascarilla' if lang == 'es' else 'Mask' }}</small><b>{{ {'mask_clay':('Arcilla','Clay'),'mask_clay_sulfur_soothing':('Arcilla calmante','Soothing clay'),'mask_hydrating':('Hidratante','Hydrating'),'mask_brightening':('Iluminadora','Brightening'),'mask_soothing':('Calmante','Soothing')}.get(result.mask, ('',''))[0 if lang == 'es' else 1] }}</b></div>
+    </div>
+    <div class="green">{{ ('Para su tipo de piel, recomendamos un facial cada %s semanas.' if lang == 'es' else 'For your skin type, we recommend a facial every %s weeks.')|format(result.weeks) }}</div>
+    {% if result.mismatch %}<div class="soft">{{ 'Eligió un enfoque más intenso de lo que su piel pide hoy. Le sugerimos «Calmante»; lo platicamos con calma en su consulta.' if result.mismatch.suggest == 'calmante' and lang == 'es' else 'Le sugerimos «Hidratación»; lo platicamos en su consulta.' if lang == 'es' else 'Your skin may prefer a gentler focus today; we will talk it through at your consultation.' }}</div>{% endif %}
+  {% endif %}
+  <p class="hint" style="margin-top:22px;text-align:center">{{ 'Puede cerrar esta página. Nos vemos pronto.' if lang == 'es' else 'You can close this page. See you soon.' }}</p>
+  </div>
+
+{% elif done %}
+  <h1>{{ '¡Gracias! Ya tenemos sus respuestas.' if lang == 'es' else 'Thank you! We have your answers.' }}</h1>
+  <p class="hint">{{ 'Si algo cambia antes de su cita, avísenos por WhatsApp.' if lang == 'es' else 'If anything changes before your visit, tell us on WhatsApp.' }}</p>
+
+{% else %}
+  <div class="bar"><i id="bar"></i></div>
+  <div class="priv"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+    {{ 'Privado: solo lo ve su especialista' if lang == 'es' else 'Private: only your specialist sees it' }}</div>
+  {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="/piel/{{ token }}?hl={{ lang }}" id="f" novalidate style="display:flex;flex-direction:column;flex:1">
+    <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+    {% for q in qs %}{% set v = values.get(q.key) %}
+    <fieldset class="q" data-key="{{ q.key }}" data-kind="{{ q.kind }}" style="border:0;margin:0;padding:4px 0 18px">
+      <legend><h1>{{ q.q }}</h1></legend>
+      {% if q.kind == 'many2' %}<p class="hint">{{ 'Elija hasta 2, la más importante primero.' if lang == 'es' else 'Pick up to 2, the most important first.' }}</p>
+      {% elif q.kind == 'many' %}<p class="hint">{{ 'Elija todas las que apliquen.' if lang == 'es' else 'Pick all that apply.' }}</p>{% endif %}
+      {% for o in q.opts %}
+      <label class="opt"><span>{{ o.label }}</span>
+        <input type="{{ 'radio' if q.kind == 'one' else 'checkbox' }}" name="{{ q.key }}" value="{{ o.key }}" {{ 'checked' if (v == o.key or (v is iterable and v is not string and o.key in v)) }}>
+        <span class="tk"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></label>
+      {% endfor %}
+      {% if q.key == 'allergies' %}<input type="text" name="allergies_other" maxlength="300" value="{{ values.get('allergies_other','') }}" placeholder="{{ 'Otra alergia: escríbala aquí' if lang == 'es' else 'Other allergy: write it here' }}">{% endif %}
+    </fieldset>
+    {% endfor %}
+    <fieldset class="q" data-key="_end" style="border:0;margin:0;padding:4px 0 18px">
+      <legend><h1>{{ 'Un último paso' if lang == 'es' else 'One last step' }}</h1></legend>
+      <label class="hint" for="pf">{{ '¿Se ha hecho faciales antes? ¿Algo que le gustó o no? (opcional)' if lang == 'es' else 'Had facials before? Anything you liked or not? (optional)' }}</label>
+      <textarea id="pf" name="previous_facials" rows="3" maxlength="600">{{ values.get('previous_facials','') }}</textarea>
+      <div style="height:18px"></div>
+      <label class="chk"><input type="checkbox" name="consent_health_data" value="1" required>
+        <span>{{ 'Acepto el aviso de privacidad y autorizo el uso de mis datos de salud para preparar mi tratamiento.' if lang == 'es' else 'I accept the privacy notice and authorize the use of my health data to prepare my treatment.' }}</span></label>
+      <label class="chk"><input type="checkbox" name="consent_truthful" value="1" required>
+        <span>{{ 'Confirmo que la información es correcta y avisaré si algo cambia antes de mi cita.' if lang == 'es' else 'I confirm the information is correct and I will tell you if anything changes before my visit.' }}</span></label>
+    </fieldset>
+    <div class="nav">
+      <button type="button" class="btn js-only" id="back">{{ 'Atrás' if lang == 'es' else 'Back' }}</button>
+      <button type="button" class="btn go js-only" id="next">{{ 'Siguiente' if lang == 'es' else 'Next' }}</button>
+      <button type="submit" class="btn go no-js-only" id="send">{{ 'Ver mi ruta' if lang == 'es' else 'See my track' }}</button>
+    </div>
+  </form>
+{% endif %}
+</div>
+<script>
+(function(){
+  document.documentElement.classList.add('js');
+  var read=document.querySelector('.js-read'),after=document.querySelector('.after');
+  if(read&&after){setTimeout(function(){read.style.display='none';after.classList.add('on')},2600);return;}
+  var f=document.getElementById('f');if(!f)return;
+  var all=[].slice.call(f.querySelectorAll('.q')),i=0,next=document.getElementById('next'),back=document.getElementById('back'),send=document.getElementById('send'),bar=document.getElementById('bar');
+  var LAST='{{ 'Ver mi ruta' if lang == 'es' else 'See my track' }}',NEXT='{{ 'Siguiente' if lang == 'es' else 'Next' }}';
+  function val(q){return [].slice.call(q.querySelectorAll('input:checked')).map(function(x){return x.value})}
+  function shown(){var t=f.querySelector('[name=skin_type_self]:checked');return all.filter(function(q){return q.dataset.key!=='midday_feel'||(t&&t.value==='not_sure')})}
+  function ok(q){if(q.dataset.key==='_end'){return f.consent_health_data.checked&&f.consent_truthful.checked}if(q.dataset.key==='previous_facials')return true;return val(q).length>0}
+  function draw(){var s=shown();all.forEach(function(q){q.classList.remove('on')});var q=s[i];q.classList.add('on');
+    bar.style.width=Math.round(i/s.length*100)+'%';var last=i===s.length-1;next.textContent=last?LAST:NEXT;next.disabled=!ok(q);back.style.visibility=i?'visible':'hidden';window.scrollTo(0,0)}
+  f.addEventListener('change',function(e){var x=e.target,q=x.closest('.q');if(!q)return;
+    if(x.type==='checkbox'&&q.dataset.kind!=='many2'&&q.dataset.kind!=='many'){draw();return}
+    if(x.type==='checkbox'&&q.dataset.key!=='_end'){if(x.value==='none'&&x.checked){q.querySelectorAll('input').forEach(function(y){if(y!==x)y.checked=false})}
+      else if(x.checked){var n=q.querySelector('input[value=none]');if(n)n.checked=false}
+      if(q.dataset.kind==='many2'&&val(q).length>2)x.checked=false}
+    draw();if(x.type==='radio'&&q.dataset.key!=='_end'){setTimeout(function(){if(shown()[i]===q&&i<shown().length-1){i++;draw()}},260)}});
+  next.addEventListener('click',function(){var s=shown();if(!ok(s[i]))return;if(i<s.length-1){i++;draw()}else{f.submit()}});
+  back.addEventListener('click',function(){if(i>0){i--;draw()}});
+  draw();
+})();
+</script>
+</body>
+</html>

@@ -2173,6 +2173,60 @@ events = Table(                                              # append-only audit
 )
 Index("ix_events_biz_id", events.c.business_id, events.c.id)
 
+# ---------------------------------------------------------------- facial01 (v0.68): skin questionnaire + prep card
+facial_products = Table(                                      # what the owner stocks, mapped to the protocol's slots
+    "facial_products", metadata, _id(), _biz(),
+    Column("name", String(160), nullable=False),
+    Column("brand", String(120), nullable=False, server_default=""),
+    Column("slots", JSONB, nullable=False, server_default=text("'[]'::jsonb")),        # ["massage_cream_rich", …]
+    Column("tags", JSONB, nullable=False, server_default=text("'[]'::jsonb")),         # fragrance_free, contains_nuts, …
+    Column("default_for", JSONB, nullable=False, server_default=text("'[]'::jsonb")),  # slots where it is the first choice
+    Column("active", Boolean, nullable=False, server_default=text("true")),
+    _ts(),
+)
+skin_forms = Table(                                           # one questionnaire link per appointment (no login, single use)
+    "skin_forms", metadata, _id(), _biz(),
+    Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="CASCADE"), nullable=False),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL")),
+    Column("token", String(64), nullable=False, unique=True),
+    Column("focus", String(40), nullable=False, server_default=""),
+    Column("upgrades", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("event_date", Date),
+    Column("answers", Text),                                  # sealed (crypto.seal_text): sensitive personal data
+    Column("consent_at", DateTime(timezone=True)),
+    Column("consent_version", String(20)),
+    Column("submitted_at", DateTime(timezone=True)),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("reminded", Integer, nullable=False, server_default=text("0")),
+    _ts(),
+    UniqueConstraint("appointment_id", name="uq_skin_forms_appt"),
+)
+prep_plans = Table(                                           # the plan for one visit + what the owner did
+    "prep_plans", metadata, _id(), _biz(),
+    Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="CASCADE"), nullable=False),
+    Column("rules_version", Integer, nullable=False),
+    Column("plan", Text, nullable=False),                     # sealed JSON (holds health flags)
+    Column("status", String(14), nullable=False, server_default="ok"),     # ok | needs_review
+    Column("track", String(12), nullable=False, server_default=""),
+    Column("tray_done", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("overrides", Text),                                # sealed JSON: this visit's edits (never the rules)
+    Column("visit_notes", Text),                              # sealed: what was done, reaction, next time
+    Column("interval_weeks", Integer),
+    Column("next_date", Date),
+    Column("completed_at", DateTime(timezone=True)),
+    _ts(), _ts("updated_at"),
+    CheckConstraint("status IN ('ok','needs_review')", name="status"),
+    UniqueConstraint("appointment_id", name="uq_prep_plans_appt"),
+)
+health_access = Table(                                        # every read or change of a client's health data
+    "health_access", metadata, _id(), _biz(),
+    Column("user_id", UUID(as_uuid=True)),
+    Column("contact_id", UUID(as_uuid=True)),
+    Column("what", String(40), nullable=False),               # view_card | edit_plan | submit | export | erase
+    _ts(),
+)
+Index("ix_health_access_biz", health_access.c.business_id, health_access.c.created_at)
+
 _engine = None
 
 

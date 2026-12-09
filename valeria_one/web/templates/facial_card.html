@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ c.appt.title }}{% endblock %}
+{% block head %}<style>
+.fc-flag{border-radius:14px;padding:12px 14px;margin:0 0 8px;font-size:14px;line-height:1.45;border:1px solid var(--line)}
+.fc-flag.block,.fc-flag.upgrade{background:#FBE2E2;border-color:#DDA2A2;color:#5a1414}.fc-flag.change{background:#FBEBDD;border-color:#E6B9A2;color:#5a2a12}
+.fc-step{display:grid;grid-template-columns:32px minmax(0,1fr) 70px;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.fc-step.skip .fc-name{text-decoration:line-through;opacity:.6}.fc-n{font-weight:700;color:var(--acc,#2F4A3A)}
+.fc-it{font-size:13.5px}.fc-it b{font-weight:600}.fc-prob{color:var(--bad);font-weight:600}
+.fc-tray button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:7px 2px;min-height:40px;color:inherit;font:inherit;cursor:pointer}
+.fc-tray .bx{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line);flex:none;display:grid;place-items:center}
+.fc-tray .on .bx{background:var(--ok);border-color:var(--ok);color:#fff}.fc-tray .on span{text-decoration:line-through;opacity:.6}
+.fc-grid{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}.fc-grid>.a{flex:999 1 520px;min-width:0}.fc-grid>.b{flex:1 1 300px;min-width:0}
+@media print{nav,.side,.no-print,header.bar{display:none!important}.card{break-inside:avoid;box-shadow:none}}
+</style>{% endblock %}
+{% block main %}
+<div class="top"><div>
+  <div class="muted small"><a href="/app/facial">← {{ L.title }}</a> · {{ dt(c.appt.starts_at) }}</div>
+  <h1 dir="auto" style="margin:4px 0">{{ c.contact.name if c.contact and c.contact.name else c.appt.title }}</h1>
+  <span class="pill">{{ c.appt.title }}</span>
+  <span class="pill">{% if c.visits %}{{ L.returning }} · {{ L.visit }} {{ c.visits + 1 }}{% else %}{{ L.first }}{% endif %}</span>
+  {% if c.contact and c.contact.phone %}<span class="pill">{{ c.contact.phone }}</span>{% endif %}
+  {% for u in v.upgrades %}<span class="pill {{ '' if u.allowed else 'bad' }}">{{ u.name }}</span>{% endfor %}
+</div><button class="btn fit no-print" onclick="window.print()">{{ L.print }}</button></div>
+
+{% if v.review %}<div class="fc-flag block"><b>{{ L.review }}.</b> {{ L.status_review }}</div>{% endif %}
+{% for f in v.flags %}<div class="fc-flag {{ f.level }}">{{ f.text }}</div>{% endfor %}
+{% if v.mismatch %}<div class="fc-flag">{{ v.mismatch }}</div>{% endif %}
+{% if not c.form or not c.form.submitted_at %}<div class="card no-print">
+  <b>{{ L.no_form_yet }}</b>
+  {% if link %}<p class="small" style="margin:6px 0"><code style="word-break:break-all">{{ link }}</code></p>
+    <a class="btn fit" href="https://wa.me/{{ (c.contact.phone or '')|replace('+','')|replace(' ','') if c.contact else '' }}?text={{ ((('Hola, para preparar su facial a la medida de su piel, conteste este cuestionario corto (menos de 3 minutos): ' if lang == 'es' else 'Hi, to prepare your facial for your skin, please answer this short questionnaire (under 3 minutes): ') ~ link))|urlencode }}" rel="noopener" target="_blank">{{ L.send_wa }}</a>
+  {% else %}<form method="post" style="margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="link" value="1"><button class="btn primary fit">{{ L.make_link }}</button></form>{% endif %}
+</div>{% endif %}
+
+<div class="fc-grid">
+<div class="a card">
+  <h2 style="margin-top:0">{{ L.plan }} · {{ L.route }} {{ v.track }}</h2>
+  {% for s in v.steps %}<div class="fc-step {{ 'skip' if s.skip }}">
+    <span class="fc-n">{{ s.n }}</span>
+    <div><div class="fc-name"><b>{{ s.name }}</b></div>
+      {% if s.skip %}<div class="small">{{ s.skip }}</div>{% else %}
+      {% for d in s.do %}<div class="small">{{ d }}</div>{% endfor %}
+      {% for it in s.things %}<div class="fc-it"><span class="muted">{{ it.what }}:</span> {% if it.product %}<b dir="auto">{{ it.product }}</b>{% if it.brand %} <span class="muted">· {{ it.brand }}</span>{% endif %}{% else %}<span class="fc-prob">{{ it.problem }}</span>{% endif %}</div>{% endfor %}{% endif %}
+    </div>
+    <span class="muted small" style="text-align:right">{{ s.minutes }}{% if s.minutes and s.minutes != '0' %} min{% endif %}</span>
+  </div>{% endfor %}
+  {% if v.suggest %}<p class="small muted" style="margin:10px 0 0">{{ L.suggest }}: <b>{{ v.suggest }}</b></p>{% endif %}
+</div>
+<div class="b">
+  <div class="card">
+    <h2 style="margin-top:0">{{ L.profile }}</h2>
+    <p class="small" style="margin:0">{{ L.route }}: <b>{{ v.track }}</b><br>{% if v.concerns %}{{ L.concerns }}: <b>{{ v.concerns|join(' · ') }}</b><br>{% endif %}
+      {{ L.pressure }}: <b>{{ v.pressure }}</b> · {{ L.massage }}: <b>{{ v.side }}</b></p>
+    {% if v.free %}<p class="small" style="margin:8px 0 0"><b>{{ L.answers_free }}:</b>{% for x in v.free %}<br><span dir="auto">«{{ x }}»</span>{% endfor %}</p>{% endif %}
+  </div>
+  <div class="card fc-tray" id="tray">
+    {% set n = v.tray|selectattr('slot', 'in', done_tray)|list|length %}
+    <h2 style="margin-top:0">{{ L.tray }} <span class="muted small">{{ L.tray_n.format(n=n, m=v.tray|length) }}</span></h2>
+    {% for r in v.tray %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tick" value="{{ r.slot }}">
+      <button class="{{ 'on' if r.slot in done_tray }}"><span class="bx">{% if r.slot in done_tray %}✓{% endif %}</span>
+        <span>{% if r.product %}<b dir="auto">{{ r.product }}</b> <span class="muted small">· {{ r.what }}</span>{% else %}{{ r.what }} <span class="fc-prob small">{{ r.problem }}</span>{% endif %}</span></button></form>{% endfor %}
+    <p class="small muted" style="margin:8px 0 0">{{ L.supplies }}: {{ v.supplies|join(' · ') }}</p>
+  </div>
+</div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ L.history }}</h2>
+  {% if c.history %}<ul class="list">{% for h in c.history %}<li><span><b>{{ day(h.when) }}</b> · {{ h.title }}<br><span class="small muted" dir="auto" style="white-space:pre-line">{{ h.notes }}</span></span></li>{% endfor %}</ul>
+  {% else %}<p class="muted small" style="margin:0">{{ L.no_history }}</p>{% endif %}
+</div>
+
+<form method="post" class="card no-print"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="complete" value="1">
+  {% if completed %}<p><b>{{ L.completed.format(d=day(next_date) if next_date else '') }}</b></p>{% endif %}
+  <label for="fc-notes">{{ L.notes }}</label><textarea id="fc-notes" name="notes" maxlength="2000" rows="3" dir="auto">{{ c.visit_notes }}</textarea>
+  <label for="fc-w">{{ L.weeks }}</label><input id="fc-w" name="weeks" inputmode="numeric" value="{{ (c.row.interval_weeks if c.row and c.row.interval_weeks else v.weeks) }}" style="max-width:120px">
+  <button class="btn primary fit" style="margin-top:10px">{{ L.save if completed else L.done }}</button>
+</form>
+{% endblock %}

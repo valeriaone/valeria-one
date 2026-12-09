@@ -1860,7 +1860,7 @@ async def book_submit(request: Request, slug: str, service_id: UUID):
     lang = _lang(request, ctx["biz"])
     dep = BP.ask_deposit(ctx["biz"], a["id"], lang=lang, message=True) if a["deposit_minor"] else None
     return render(request, "book.html", ctx, step="done", svc=res["service"], appt=a, slug=slug, staff_name=res.get("staff"),
-                  dep=dep, policy=BP.policy_lines(ctx["biz"], a, lang),
+                  dep=dep, policy=BP.policy_lines(ctx["biz"], a, lang), skin_url=f"/piel/{res['skin_token']}" if res.get("skin_token") else "",
                   ics_url=f"/b/{slug}/ics/{a['id']}/{_sig(a['id'])}", gcal_url=f"/b/{slug}/gcal/{a['id']}/{_sig(a['id'])}")
 
 

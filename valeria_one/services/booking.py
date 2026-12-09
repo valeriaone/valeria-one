@@ -616,7 +616,11 @@ def book(conn: Connection, biz: dict, *, service_id: UUID, starts_at: datetime, 
     appt = deals.book(conn, biz, "booking_page", data)
     log(conn, biz["id"], "booking.made", "booking_page", appt["id"], {"service": svc["name"], **({"staff_id": str(lane)} if lane else {}),
                                                                        **({"party": party} if party > 1 else {})})
-    return {"appointment": appt, "contact": contact, "service": svc, "staff": staff_name(conn, biz["id"], lane)}
+    out = {"appointment": appt, "contact": contact, "service": svc, "staff": staff_name(conn, biz["id"], lane)}
+    from . import facial                                        # facial01: a facial spa's skin questionnaire, one link per booking
+    if facial.enabled(biz):
+        out["skin_token"] = facial.form_for(conn, biz, appt)["token"]
+    return out
 
 
 def customer(conn: Connection, biz: dict, *, name: str, e164: str, email: str | None = None,

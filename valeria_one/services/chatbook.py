@@ -381,7 +381,13 @@ def _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http=None) -> s
     if a["deposit_minor"] or a["fee_minor"]:                   # bk01: the deposit's own pay link, and the policy in words
         got = BP.ask_deposit(biz, a["id"], http=http, now=now, lang=lang, actor="booking_chat")
         money_lines = "\n".join(x for x in [BP.deposit_words(biz, got, lang)] + BP.policy_lines(biz, a, lang) if x)
-    tail = "\n\n".join(x for x in (money_lines, CC.add_lines(biz, a, lang), CC._t("sc_change_hint", lang)) if x)   # sch01: into their calendar
+    skin = ""
+    if res.get("skin_token"):                                  # facial01: health questions go through a private link, never the chat
+        from .. import config
+        url = f"{config.PUBLIC_URL()}/piel/{res['skin_token']}"
+        skin = (f"Último paso: cuéntenos de su piel en menos de 3 minutos, en privado, para prepararle la cabina: {url}"
+                if lang.startswith("es") else f"Last step: tell us about your skin in under 3 minutes, privately, so your room is ready: {url}?hl=en")
+    tail = "\n\n".join(x for x in (skin, money_lines, CC.add_lines(biz, a, lang), CC._t("sc_change_hint", lang)) if x)   # sch01: into their calendar
     reply(say("booked", lang, what=what, when=when) + ("\n\n" + tail if tail else ""), new_flow=None)
     CC.tell_owner(biz, "sc_ping_booked", a, dedupe=f"sch:booked:{a['id']}", http=http, now=now)
     return "booked"

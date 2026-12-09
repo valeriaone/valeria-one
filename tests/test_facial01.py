@@ -189,3 +189,132 @@ def test_latex_adds_nitrile_gloves():
 def test_unmapped_slot_says_so():
     p = F.build_plan({**NONE, "skin_type_self": "oily"}, [])
     assert st(p, 2)["slots"][0]["problem"] == "none_mapped"
+
+
+# ================================================================ through the database and the pages
+import re                                                   # noqa: E402
+from datetime import datetime, time, timedelta, timezone    # noqa: E402
+from zoneinfo import ZoneInfo                               # noqa: E402
+
+from sqlalchemy import select, update                       # noqa: E402
+
+from _va import ALL_WEEK                                    # noqa: E402
+from test_web import csrf, signup                           # noqa: E402
+from valeria_one import db                                  # noqa: E402
+from valeria_one.services import booking as BK              # noqa: E402
+
+OILY = {"skin_type_self": "oily", "concerns": ["blackheads_pores"], "active_breakouts": "none", "reacts_to_products": "never",
+        "visible_redness": "no", "skin_conditions": ["none"], "medications": ["none"], "recent_procedures": ["none"],
+        "health": ["none"], "allergies": ["none"], "pressure_pref": "medium", "massage_pref": "feet",
+        "consent_health_data": "1", "consent_truthful": "1"}
+
+
+def _spa(client):
+    signup(client)
+    with db.tx() as conn:
+        biz = dict(conn.execute(select(db.businesses)).mappings().one())
+    tok = csrf(client, "/app/facial")
+    r = client.post("/app/facial/switch", data={"csrf": tok, "on": "1"}, follow_redirects=False)
+    assert r.status_code == 303
+    with db.tx() as conn:
+        biz = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == biz["id"])).mappings().one())
+        assert F.enabled(biz)
+        biz = BK.save_settings(conn, biz, "t", enabled=True, slug="spa-prueba", hours=ALL_WEEK, notice_minutes=0, days_ahead=30)
+        svc = BK.add_service(conn, biz, "t", name="Facial Signature", minutes=80, price_minor=70000)
+    return biz, svc
+
+
+def _book(biz, svc, days=2, hour=10, phone="9991234567"):
+    tz = ZoneInfo(biz["timezone"])
+    d = datetime.now(timezone.utc).astimezone(tz).date() + timedelta(days=days)
+    with db.tx() as conn:
+        return BK.book(conn, biz, service_id=svc["id"], starts_at=datetime.combine(d, time(hour), tz), name="Mariana López", phone=phone)
+
+
+def test_booking_makes_the_link_and_the_answers_make_the_plan(client):
+    biz, svc = _spa(client)
+    res = _book(biz, svc)
+    tok = res["skin_token"]
+    r = client.get(f"/piel/{tok}")
+    assert r.status_code == 200 and "¿Cómo describiría su piel?" in r.text and r.headers["x-robots-tag"] == "noindex"
+    assert "How would you describe your skin?" in client.get(f"/piel/{tok}?hl=en").text
+    r = client.post(f"/piel/{tok}?hl=es", data=OILY)                 # ?hl=en above is remembered; the page's form keeps ?hl
+    assert r.status_code == 200 and "Grasa" in r.text and "cada 4 semanas" in r.text, r.text[:400]
+    with db.tx() as conn:
+        pp = conn.execute(select(db.prep_plans)).mappings().one()
+        sf = conn.execute(select(db.skin_forms)).mappings().one()
+    assert pp["plan"].startswith("enc:") and sf["answers"].startswith("enc:")       # sealed at rest
+    assert "blackheads" not in pp["plan"] and pp["status"] == "ok" and pp["track"] == "oily"
+    assert client.post(f"/piel/{tok}", data=OILY).status_code == 400                # single use
+    # the owner's side
+    r = client.get("/app/facial")
+    assert r.status_code == 200 and "Facial Signature" in r.text and "Lista" in r.text
+    r = client.get(f"/app/facial/{res['appointment']['id']}")
+    assert r.status_code == 200 and "Grasa" in r.text and "Bandeja" in r.text and "Sin producto asignado" in r.text
+    with db.tx() as conn:
+        assert conn.execute(select(db.health_access.c.what)).scalars().all() == ["submit", "view_card"]
+
+
+def test_a_block_holds_the_booking_never_cancels(client):
+    biz, svc = _spa(client)
+    res = _book(biz, svc)
+    r = client.post(f"/piel/{res['skin_token']}", data={**OILY, "skin_conditions": ["cold_sore_now"]})
+    assert r.status_code == 200 and "Su cita sigue apartada" in r.text and "Herpes" not in r.text
+    with db.tx() as conn:
+        assert conn.execute(select(db.prep_plans.c.status)).scalar() == "needs_review"
+        assert conn.execute(select(db.appointments.c.status)).scalar() == "booked"
+    r = client.get("/app/facial")
+    assert "Revisar" in r.text
+
+
+def test_missing_consent_or_answers_is_refused(client):
+    biz, svc = _spa(client)
+    tok = _book(biz, svc)["skin_token"]
+    assert client.post(f"/piel/{tok}", data={**OILY, "consent_health_data": ""}).status_code == 400
+    assert client.post(f"/piel/{tok}", data={k: v for k, v in OILY.items() if k != "health"}).status_code == 400
+    assert client.get("/piel/not-a-real-token").status_code == 404
+
+
+def test_products_map_to_the_plan_and_completing_sets_the_next_visit(client):
+    biz, svc = _spa(client)
+    tok = csrf(client, "/app/facial/products")
+    r = client.post("/app/facial/products", data={"csrf": tok, "name": "Gel Purificante", "brand": "Marca X",
+                                                    "slots": ["cleanser_gel_foam"], "tags": ["non_comedogenic"]}, follow_redirects=False)
+    assert r.status_code == 303
+    res = _book(biz, svc)
+    client.post(f"/piel/{res['skin_token']}", data=OILY)
+    aid = res["appointment"]["id"]
+    r = client.get(f"/app/facial/{aid}")
+    assert "Gel Purificante" in r.text
+    tok = csrf(client, f"/app/facial/{aid}")
+    client.post(f"/app/facial/{aid}", data={"csrf": tok, "tick": "cleanser_gel_foam"})
+    r = client.post(f"/app/facial/{aid}", data={"csrf": tok, "complete": "1", "notes": "Zona T congestionada", "weeks": ""},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    with db.tx() as conn:
+        pp = conn.execute(select(db.prep_plans)).mappings().one()
+        ap = conn.execute(select(db.appointments)).mappings().one()
+    assert pp["tray_done"] == ["cleanser_gel_foam"] and pp["visit_notes"].startswith("enc:")
+    assert pp["next_date"] == ap["starts_at"].date() + timedelta(weeks=4) and ap["status"] == "done"
+
+
+def test_switched_off_no_link_and_signed_out_no_cards(client):
+    biz, svc = _spa(client)
+    with db.tx() as conn:
+        conn.execute(update(db.businesses).where(db.businesses.c.id == biz["id"]).values(features={}))
+        biz = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == biz["id"])).mappings().one())
+    assert "skin_token" not in _book(biz, svc)
+    client.cookies.clear()
+    assert client.get("/app/facial", follow_redirects=False).headers["location"] == "/login"
+
+
+def test_web_booking_page_offers_the_questionnaire(client):
+    biz, svc = _spa(client)
+    tz = ZoneInfo(biz["timezone"])
+    d = datetime.now(timezone.utc).astimezone(tz).date() + timedelta(days=3)
+    ptok = csrf(client, f"/b/spa-prueba/{svc['id']}")
+    r = client.post(f"/b/spa-prueba/{svc['id']}", data={"csrf": ptok, "starts_at": datetime.combine(d, time(11), tz).isoformat(),
+                                                       "name": "Rosa", "phone": "9991234567"})
+    assert r.status_code == 200 and "Contestar mi cuestionario de piel" in r.text, r.text[:600]
+    tok = re.search(r'href="/piel/([A-Za-z0-9_-]+)', r.text).group(1)
+    assert client.get(f"/piel/{tok}").status_code == 200

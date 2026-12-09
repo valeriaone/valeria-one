@@ -373,3 +373,267 @@ def check_event_date(appointment: date, event: date, rules: dict | None = None) 
     gap = (event - appointment).days
     if not lo <= gap <= hi:
         raise Invalid(f"Elija una fecha de {lo} a {hi} días antes de su evento. · Pick a date {lo}–{hi} days before your event.")
+
+
+# ================================================================ the questionnaire (6.1), ES + EN
+# (key, kind, question es/en, options [(key, es, en)]); kinds: one, many (+none), yesno, text, check
+QUESTIONS = [
+    ("skin_type_self", "one", ("¿Cómo describiría su piel?", "How would you describe your skin?"), [
+        ("oily", "Grasa", "Oily"), ("dry", "Seca", "Dry"), ("combination", "Mixta (grasa en frente, nariz y barbilla)", "Combination (oily forehead, nose and chin)"),
+        ("normal", "Normal", "Normal"), ("sensitive", "Sensible", "Sensitive"), ("not_sure", "No estoy segura/o", "Not sure")]),
+    ("midday_feel", "one", ("A mediodía, sin productos, su piel se siente…", "At midday, without products, your skin feels…"), [
+        ("shiny_all", "Brillosa en toda la cara", "Shiny all over"), ("shiny_tzone", "Brillosa solo en frente, nariz y barbilla", "Shiny only on forehead, nose and chin"),
+        ("tight_flaky", "Tirante o con resequedad", "Tight or flaky"), ("comfortable", "Cómoda, ni grasa ni seca", "Comfortable, neither oily nor dry")]),
+    ("concerns", "many2", ("¿Qué le gustaría mejorar? (hasta 2)", "What would you like to improve? (up to 2)"), [
+        ("blackheads_pores", "Puntos negros y poros", "Blackheads and pores"), ("acne", "Acné o granitos", "Acne or breakouts"),
+        ("dryness", "Resequedad o deshidratación", "Dryness or dehydration"), ("dullness", "Piel opaca, sin brillo", "Dull skin"),
+        ("pigmentation", "Manchas", "Dark spots"), ("fine_lines", "Líneas finas o firmeza", "Fine lines or firmness"),
+        ("redness", "Rojeces o sensibilidad", "Redness or sensitivity")]),
+    ("active_breakouts", "one", ("¿Tiene granitos ahora?", "Do you have breakouts right now?"), [
+        ("none", "No", "No"), ("few", "Algunos pocos", "A few"), ("many_inflamed", "Muchos, rojos o inflamados", "Many, red or inflamed"),
+        ("cysts", "Granos profundos y dolorosos", "Deep, painful bumps")]),
+    ("reacts_to_products", "one", ("¿Su piel se irrita o enrojece con productos nuevos?", "Does your skin get irritated or red with new products?"), [
+        ("often", "Seguido", "Often"), ("sometimes", "A veces", "Sometimes"), ("never", "Casi nunca", "Almost never")]),
+    ("visible_redness", "one", ("¿Tiene rojez permanente o venitas visibles en mejillas o nariz?", "Do you have permanent redness or visible small veins on cheeks or nose?"), [
+        ("yes", "Sí", "Yes"), ("no", "No", "No")]),
+    ("skin_conditions", "many", ("¿Tiene alguna de estas condiciones?", "Do you have any of these?"), [
+        ("rosacea", "Rosácea", "Rosacea"), ("eczema_psoriasis", "Eczema, dermatitis o psoriasis", "Eczema, dermatitis or psoriasis"),
+        ("cold_sore_now", "Herpes labial (fuego) activo ahora", "An active cold sore now"),
+        ("infection_wound", "Infección, herida abierta o irritación fuerte en la cara", "Infection, open wound or strong irritation on the face"),
+        ("sunburn", "Quemadura de sol reciente en la cara", "Recent sunburn on the face"), ("none", "Ninguna", "None")]),
+    ("medications", "many", ("¿Usa o usó alguno de estos?", "Do you use or did you use any of these?"), [
+        ("isotretinoin_6m", "Isotretinoína (Roaccutane) en los últimos 6 meses", "Isotretinoin (Roaccutane) in the last 6 months"),
+        ("retinoid_acids_5d", "Retinol, tretinoína o ácidos (glicólico, salicílico) en los últimos 5 días", "Retinol, tretinoin or acids (glycolic, salicylic) in the last 5 days"),
+        ("blood_thinners", "Anticoagulantes", "Blood thinners"), ("none", "Ninguno", "None")]),
+    ("recent_procedures", "many", ("En las últimas 2 semanas, ¿se hizo alguno de estos?", "In the last 2 weeks, did you have any of these?"), [
+        ("peel_laser_microneedling", "Peeling, láser o microagujas", "Peel, laser or microneedling"), ("botox_fillers", "Bótox o rellenos", "Botox or fillers"),
+        ("facial_waxing_3d", "Depilación con cera o hilo en la cara (últimos 3 días)", "Facial waxing or threading (last 3 days)"), ("none", "Ninguno", "None")]),
+    ("health", "many", ("¿Aplica alguno?", "Does any of these apply?"), [
+        ("pregnant_breastfeeding", "Embarazo o lactancia", "Pregnant or breastfeeding"), ("pacemaker", "Marcapasos", "Pacemaker"),
+        ("metal_implants_face", "Implantes metálicos en la cara", "Metal implants in the face"), ("epilepsy", "Epilepsia", "Epilepsy"), ("none", "Ninguno", "None")]),
+    ("allergies", "many", ("¿Alergias?", "Allergies?"), [
+        ("fragrance", "Fragancias o perfumes", "Fragrance or perfume"), ("nuts", "Nueces o almendras", "Nuts or almonds"),
+        ("aspirin", "Aspirina", "Aspirin"), ("latex", "Látex", "Latex"), ("other", "Otra (escríbala)", "Other (write it)"), ("none", "Ninguna", "None")]),
+    ("pressure_pref", "one", ("¿Cómo prefiere la presión del masaje?", "How do you like the massage pressure?"), [
+        ("light", "Suave", "Light"), ("medium", "Media", "Medium"), ("firm", "Firme", "Firm")]),
+    ("massage_pref", "one", ("Mientras actúa la mascarilla, prefiere masaje en…", "While the mask sets, you prefer a massage on…"), [
+        ("hands_arms", "Manos y brazos", "Hands and arms"), ("feet", "Pies", "Feet")]),
+]
+REQUIRED = ("skin_type_self", "concerns", "active_breakouts", "reacts_to_products", "visible_redness", "skin_conditions",
+            "medications", "recent_procedures", "health", "allergies")
+CONSENT_VERSION = "2026-12-09"
+
+
+def clean_answers(raw: dict) -> dict:
+    """Only known keys and known options; 'none' alone in a multi-select; at most 2 concerns. -> answers or Invalid."""
+    out: dict = {}
+    for key, kind, _q, opts in QUESTIONS:
+        ok = {o[0] for o in opts}
+        v = raw.get(key)
+        if kind == "one":
+            if v in ok:
+                out[key] = v
+        else:
+            vals = [x for x in (v if isinstance(v, list) else [v] if v else []) if x in ok]
+            vals = list(dict.fromkeys(vals))
+            if "none" in vals:
+                vals = ["none"]
+            if kind == "many2":
+                vals = vals[:2]
+            if vals:
+                out[key] = vals
+    other = (raw.get("allergies_other") or "").strip()[:300]
+    if other:
+        out["allergies_other"] = other
+    prev = (raw.get("previous_facials") or "").strip()[:600]
+    if prev:
+        out["previous_facials"] = prev
+    missing = [k for k in REQUIRED if k not in out]
+    if out.get("skin_type_self") == "not_sure" and "midday_feel" not in out:
+        missing.append("midday_feel")
+    if missing:
+        raise Invalid("Faltan respuestas: " + ", ".join(missing) + " · Missing answers")
+    return out
+
+
+# ================================================================ the database side
+from datetime import datetime, timezone          # noqa: E402
+import secrets                                   # noqa: E402
+from uuid import UUID                            # noqa: E402
+
+from sqlalchemy import func, insert, select, update    # noqa: E402
+from sqlalchemy.engine import Connection         # noqa: E402
+
+from .. import crypto, db                        # noqa: E402
+from . import NotFound, log                      # noqa: E402
+
+FP, SF, PP, HA, AP = db.facial_products, db.skin_forms, db.prep_plans, db.health_access, db.appointments
+TAG_KEYS = ("fragrance_free", "contains_nuts", "contains_salicylic", "non_comedogenic", "mineral_spf", "pregnancy_safe")
+SLOT_KEYS = tuple(dict.fromkeys(
+    [s for tr in load_rules()["tracks"].values() for k, v in tr.items() if k in ("cleanser", "toner", "tonic", "massage", "moist", "spf")
+     for s in [v]] + [s for tr in load_rules()["tracks"].values() for s in tr["exfoliant"] + tr["mask"] if s != "by_concern"]
+    + list(load_rules()["serum"].values()) + list(load_rules()["concern_mask"].values())
+    + load_rules()["always_tray"] + ["pre_extraction_antiseptic", "soothing_gel", "gloves_nitrile", "spf_mineral", "spf_mineral_oilfree"]))
+
+
+def enabled(biz: dict) -> bool:
+    """The facial prep is on only where the owner switched it on (features.facial_prep)."""
+    return not biz.get("suspended_at") and (biz.get("features") or {}).get("facial_prep") is True
+
+
+def audit(conn: Connection, biz_id: UUID, what: str, *, user_id=None, contact_id=None) -> None:
+    conn.execute(insert(HA).values(business_id=biz_id, user_id=user_id, contact_id=contact_id, what=what))
+
+
+# ---- products (7.5)
+def catalog(conn: Connection, business_id: UUID) -> list[dict]:
+    return [dict(r) for r in conn.execute(select(FP).where(FP.c.business_id == business_id).order_by(FP.c.name)).mappings()]
+
+
+def save_product(conn: Connection, biz: dict, *, name: str, brand: str = "", slots=(), tags=(), default_for=(),
+                 product_id: UUID | None = None, active: bool = True) -> dict:
+    name = (name or "").strip()[:160]
+    if not name:
+        raise Invalid("Escriba el nombre del producto · Write the product name")
+    vals = dict(name=name, brand=(brand or "").strip()[:120], active=bool(active),
+                slots=[s for s in dict.fromkeys(slots or []) if s in SLOT_KEYS],
+                tags=[x for x in dict.fromkeys(tags or []) if x in TAG_KEYS])
+    vals["default_for"] = [s for s in dict.fromkeys(default_for or []) if s in vals["slots"]]
+    if product_id:
+        r = conn.execute(update(FP).where(FP.c.business_id == biz["id"], FP.c.id == product_id).values(**vals)
+                         .returning(FP)).mappings().first()
+        if not r:
+            raise NotFound("product")
+        return dict(r)
+    if (conn.execute(select(func.count()).select_from(FP).where(FP.c.business_id == biz["id"])).scalar() or 0) >= 300:
+        raise Invalid("Máximo 300 productos · 300 products max")
+    return dict(conn.execute(insert(FP).values(business_id=biz["id"], **vals).returning(FP)).mappings().one())
+
+
+def remove_product(conn: Connection, business_id: UUID, product_id: UUID) -> None:
+    conn.execute(FP.delete().where(FP.c.business_id == business_id, FP.c.id == product_id))
+
+
+def empty_slots(conn: Connection, business_id: UUID) -> list[str]:
+    have = {s for p in catalog(conn, business_id) if p["active"] for s in p["slots"]}
+    return [s for s in SLOT_KEYS if s not in have]
+
+
+# ---- the link for one appointment (9.2: single use, expires after the visit, no login)
+def form_for(conn: Connection, biz: dict, appt: dict, *, focus: str = "", upgrades=(), event_date=None) -> dict:
+    row = conn.execute(select(SF).where(SF.c.appointment_id == appt["id"])).mappings().first()
+    if row:
+        return dict(row)
+    focus = focus if focus in load_rules()["focus"] else ""
+    ups = [u for u in dict.fromkeys(upgrades or []) if u in load_rules()["upgrades"]]
+    return dict(conn.execute(insert(SF).values(
+        business_id=biz["id"], appointment_id=appt["id"], contact_id=appt.get("contact_id"), token=secrets.token_urlsafe(24),
+        focus=focus, upgrades=ups, event_date=event_date, expires_at=appt["ends_at"]).returning(SF)).mappings().one())
+
+
+def form_by_token(conn: Connection, token: str, now: datetime | None = None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    row = conn.execute(select(SF).where(SF.c.token == (token or "")[:64])).mappings().first()
+    if not row or row["expires_at"] <= now:
+        raise NotFound("form")
+    return dict(row)
+
+
+def submit(conn: Connection, token: str, raw: dict, *, consent: bool, truthful: bool, now: datetime | None = None) -> dict:
+    """The client sends her answers: kept sealed, the plan made, a BLOCK holds the booking for the owner (never cancels)."""
+    now = now or datetime.now(timezone.utc)
+    form = form_by_token(conn, token, now)
+    if form["submitted_at"]:
+        raise Invalid("Este cuestionario ya se envió · This questionnaire was already sent")
+    if not (consent and truthful):
+        raise Invalid("Falta su autorización · Your consent is missing")
+    answers = clean_answers(raw)
+    biz = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == form["business_id"])).mappings().one())
+    plan = build_plan(answers, catalog(conn, biz["id"]), focus=form["focus"], upgrades=form["upgrades"])
+    conn.execute(update(SF).where(SF.c.id == form["id"]).values(
+        answers=crypto.seal_text(json.dumps(answers, ensure_ascii=False)), consent_at=now,
+        consent_version=CONSENT_VERSION, submitted_at=now))
+    _store_plan(conn, biz, form["appointment_id"], plan, now)
+    audit(conn, biz["id"], "submit", contact_id=form["contact_id"])
+    log(conn, biz["id"], "facial.submitted", "public", form["appointment_id"], {"status": plan["status"]})
+    return {"plan": plan, "biz": biz, "form": form}
+
+
+def _store_plan(conn: Connection, biz: dict, appointment_id: UUID, plan: dict, now: datetime) -> None:
+    vals = dict(rules_version=plan["rules_version"], plan=crypto.seal_text(json.dumps(plan, ensure_ascii=False, default=str)),
+                status=plan["status"], track=plan["track"], interval_weeks=plan["interval_weeks"], updated_at=now)
+    if conn.execute(update(PP).where(PP.c.appointment_id == appointment_id).values(**vals)).rowcount == 0:
+        conn.execute(insert(PP).values(business_id=biz["id"], appointment_id=appointment_id, **vals))
+
+
+def card(conn: Connection, biz: dict, appointment_id: UUID, *, user_id=None) -> dict:
+    """The prep card: the appointment, the plan (or the no-questionnaire plan), the client's last 3 visits."""
+    appt = conn.execute(select(AP).where(AP.c.business_id == biz["id"], AP.c.id == appointment_id)).mappings().first()
+    if not appt:
+        raise NotFound("appointment")
+    appt = dict(appt)
+    row = conn.execute(select(PP).where(PP.c.appointment_id == appointment_id)).mappings().first()
+    form = conn.execute(select(SF).where(SF.c.appointment_id == appointment_id)).mappings().first()
+    plan = json.loads(crypto.open_text(row["plan"])) if row else build_plan(None, catalog(conn, biz["id"]))
+    answers = json.loads(crypto.open_text(form["answers"])) if form and form["answers"] else {}
+    contact = None
+    if appt.get("contact_id"):
+        contact = conn.execute(select(db.contacts).where(db.contacts.c.id == appt["contact_id"])).mappings().first()
+    history = []
+    if appt.get("contact_id"):
+        q = (select(AP.c.id, AP.c.starts_at, AP.c.title, PP.c.visit_notes, PP.c.track)
+             .select_from(AP.join(PP, PP.c.appointment_id == AP.c.id))
+             .where(AP.c.business_id == biz["id"], AP.c.contact_id == appt["contact_id"], AP.c.id != appointment_id,
+                    PP.c.completed_at.isnot(None)).order_by(AP.c.starts_at.desc()).limit(3))
+        history = [{"when": r.starts_at, "title": r.title, "track": r.track, "notes": crypto.open_text(r.visit_notes)}
+                   for r in conn.execute(q)]
+    visits = 0
+    if appt.get("contact_id"):
+        visits = conn.execute(select(func.count()).select_from(AP).where(
+            AP.c.business_id == biz["id"], AP.c.contact_id == appt["contact_id"], AP.c.status == "done")).scalar() or 0
+    audit(conn, biz["id"], "view_card", user_id=user_id, contact_id=appt.get("contact_id"))
+    return {"appt": appt, "plan": plan, "answers": answers, "row": dict(row) if row else None,
+            "form": dict(form) if form else None, "contact": dict(contact) if contact else None,
+            "history": history, "visits": visits,
+            "visit_notes": crypto.open_text(row["visit_notes"]) if row and row["visit_notes"] else ""}
+
+
+def tick_tray(conn: Connection, biz: dict, appointment_id: UUID, slot: str) -> list[str]:
+    row = conn.execute(select(PP).where(PP.c.business_id == biz["id"], PP.c.appointment_id == appointment_id)).mappings().first()
+    if not row:
+        _store_plan(conn, biz, appointment_id, build_plan(None, catalog(conn, biz["id"])), datetime.now(timezone.utc))
+        row = conn.execute(select(PP).where(PP.c.appointment_id == appointment_id)).mappings().first()
+    done = list(row["tray_done"] or [])
+    done = [s for s in done if s != slot] if slot in done else done + [slot[:60]]
+    conn.execute(update(PP).where(PP.c.id == row["id"]).values(tray_done=done))
+    return done
+
+
+def complete(conn: Connection, biz: dict, appointment_id: UUID, *, notes: str = "", weeks: int | None = None,
+             user_id=None, now: datetime | None = None) -> dict:
+    """She marks the visit done: her notes kept sealed, the next suggested date from the track (or her weeks)."""
+    now = now or datetime.now(timezone.utc)
+    c = card(conn, biz, appointment_id, user_id=user_id)
+    w = int(weeks) if weeks and 1 <= int(weeks) <= 26 else c["plan"]["interval_weeks"]
+    nxt = next_visit(c["appt"]["starts_at"].date(), w)["date"]
+    if not c["row"]:
+        _store_plan(conn, biz, appointment_id, c["plan"], now)
+    conn.execute(update(PP).where(PP.c.appointment_id == appointment_id).values(
+        visit_notes=crypto.seal_text((notes or "").strip()[:2000]), interval_weeks=w, next_date=nxt, completed_at=now, updated_at=now))
+    conn.execute(update(AP).where(AP.c.id == appointment_id, AP.c.status.in_(("booked", "confirmed"))).values(status="done", updated_at=now))
+    audit(conn, biz["id"], "edit_plan", user_id=user_id, contact_id=c["appt"].get("contact_id"))
+    return {"next_date": nxt, "weeks": w, "track": c["plan"]["track"]}
+
+
+def upcoming(conn: Connection, biz: dict, now: datetime | None = None, days: int = 7) -> list[dict]:
+    """Appointments of the next days with their prep state: no questionnaire / ready / needs review."""
+    now = now or datetime.now(timezone.utc)
+    q = (select(AP.c.id, AP.c.title, AP.c.starts_at, AP.c.contact_id, PP.c.status, PP.c.track, SF.c.submitted_at)
+         .select_from(AP.outerjoin(PP, PP.c.appointment_id == AP.c.id).outerjoin(SF, SF.c.appointment_id == AP.c.id))
+         .where(AP.c.business_id == biz["id"], AP.c.status.in_(("booked", "confirmed")), AP.c.starts_at >= now - timedelta(hours=3),
+                AP.c.starts_at < now + timedelta(days=days)).order_by(AP.c.starts_at))
+    out = []
+    for r in conn.execute(q).mappings():
+        st = "review" if r["status"] == "needs_review" else "ready" if r["submitted_at"] else "missing"
+        out.append({**dict(r), "state": st})
+    return out
