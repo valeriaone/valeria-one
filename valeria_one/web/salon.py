@@ -297,7 +297,7 @@ W["es"].update({"clientas": "Clientas", "search": "Buscar por nombre o teléfono
                 "notes": "Notas", "history": "Historial", "warnings": "Alergias y reacciones", "packages": "Paquetes",
                 "left": "quedan", "photos": "Fotos antes y después", "upload": "Subir foto", "before": "Antes", "after": "Después",
                 "consents": "Consentimientos", "ask_sign": "Pedir firma", "signed": "Firmado", "pending": "Por firmar",
-                "link": "Enlace para la clienta", "copy": "Copiar", "upcoming": "Próximas citas", "card": "Ficha",
+                "link": "Enlace para la clienta", "copy": "Copiar", "upcoming": "Próximas citas", "ficha": "Ficha",
                 "no_clients": "Todavía no hay clientas.", "agree": "Leí y acepto", "full_name": "Su nombre completo",
                 "sign": "Firmar", "thanks": "Gracias. Su consentimiento quedó firmado.", "print": "Imprimir",
                 "c_pestanas": "Pestañas", "c_quimico": "Color / químico", "c_depilacion": "Depilación", "c_facial": "Facial"})
@@ -306,7 +306,7 @@ W["en"].update({"clientas": "Clients", "search": "Search by name or phone", "vis
                 "notes": "Notes", "history": "History", "warnings": "Allergies and reactions", "packages": "Packages",
                 "left": "left", "photos": "Before and after photos", "upload": "Upload photo", "before": "Before", "after": "After",
                 "consents": "Consents", "ask_sign": "Ask to sign", "signed": "Signed", "pending": "To sign",
-                "link": "Link for the client", "copy": "Copy", "upcoming": "Upcoming", "card": "Card",
+                "link": "Link for the client", "copy": "Copy", "upcoming": "Upcoming", "ficha": "Card",
                 "no_clients": "No clients yet.", "agree": "I have read and agree", "full_name": "Your full name",
                 "sign": "Sign", "thanks": "Thank you. Your consent is signed.", "print": "Print",
                 "c_pestanas": "Lashes", "c_quimico": "Colour / chemical", "c_depilacion": "Waxing", "c_facial": "Facial"})

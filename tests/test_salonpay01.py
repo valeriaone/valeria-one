@@ -85,6 +85,7 @@ def test_caja_takes_a_paid_deposit_off_the_bill_and_the_stylist_keeps_full_credi
                      .values(deposit_minor=20000, deposit_paid_at=datetime.now(timezone.utc)))
     t = client.get(f"/salon/caja?cita={ap['id']}").text
     assert "Anticipo pagado en línea" in t and "PREPAID=20000" in t
+    assert ">Tarjeta</label>" in t and ">Ficha</label>" not in t           # the card method (0.71 showed the client «Ficha» word)
     res = SA.charge(biz, "t", lines=[{"kind": "service", "name": "Uñas · Manicure en gel", "staff_id": str(ana["id"]), "qty": 1,
                                       "unit_minor": 35000}], tips=[], method="cash", appt_id=ap["id"])
     assert res["sale"]["total_minor"] == 15000 and "Anticipo" in res["sale"]["note"]

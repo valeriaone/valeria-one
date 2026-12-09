@@ -48,7 +48,7 @@
       {% if h.fields %}<div class="small">{% for k, v in h.fields.items() %}{{ k }}: <b>{{ v }}</b>{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
       {% if h.notes %}<div class="small muted">{{ h.notes }}</div>{% endif %}
       {% if h.reaction %}<div class="small" style="color:var(--bad)">⚠️ {{ h.reaction }}</div>{% endif %}
-      {% if h.status == 'done' %}<a class="small" href="/app/servicio/{{ h.id }}">{{ T.card }} →</a>{% endif %}</div>
+      {% if h.status == 'done' %}<a class="small" href="/app/servicio/{{ h.id }}">{{ T.ficha }} →</a>{% endif %}</div>
     {% else %}<p class="muted">—</p>{% endfor %}</div>
   <div class="card" id="fotos"><div class="k">{{ T.photos }}</div>
     <div class="ph">{% for p in r.photos %}<figure><img src="/salon/foto/{{ p.id }}" alt="{{ T[p.label == 'antes' and 'before' or 'after'] if p.label else '' }}" loading="lazy">
