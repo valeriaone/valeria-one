@@ -87,6 +87,9 @@ T = {
     "flag.eczema_psoriasis": ("Eczema o psoriasis: no tratar placas activas; revisar en persona.", "Eczema or psoriasis: avoid active patches; check in person."),
     "flag.acne_inflamed": ("Propensa al acné e inflamada: nunca extraer lesiones inflamadas.", "Acne-prone, inflamed: never extract inflamed lesions."),
     "flag.upgrade_blocked": ("Reservado pero no permitido: {u}. Ofrecer una alternativa.", "Booked but not allowed: {u}. Offer an alternative."),
+    "flag.extras_time": ("Se apartaron {m} min más en el calendario para los extras.", "{m} more minutes were held in the calendar for the extras."),
+    "flag.extras_no_room": ("Los extras necesitan {m} min más y la siguiente cita ya está ocupada: ajuste el horario o quite un extra.",
+                            "The extras need {m} more minutes and the next slot is taken: adjust the time or drop an extra."),
     "flag.minor": ("Menor de edad · tutor: {g} · {p}", "Under 18 · guardian: {g} · {p}"),
     "flag.event_gap": ("Su evento es a {d} días de la cita: lo ideal son {lo}–{hi} días (las marcas de extracción duran 1–2 días). Escríbale para mover la fecha.",
                        "Her event is {d} days after the visit: {lo}–{hi} days is right (extraction marks last 1–2 days). Write to her to move the date."),
@@ -576,6 +579,16 @@ def submit(conn: Connection, token: str, raw: dict, *, consent: bool, truthful: 
     appt = conn.execute(select(AP).where(AP.c.id == form["appointment_id"])).mappings().one()
     if answers.get("minor"):
         plan["flags"].append({"level": "info", **_n("flag.minor", g=answers["minor"]["guardian_name"], p=answers["minor"]["guardian_phone"])})
+    extra = sum(u["minutes"] for u in plan["upgrades"] if u["allowed"])
+    if extra:                                                 # the extras' time goes into her calendar slot, if it is free
+        from . import booking as BK
+        new_end = appt["ends_at"] + timedelta(minutes=extra)
+        if BK.clash(conn, biz, appt["ends_at"], new_end, appt.get("staff_id"), ignore=appt["id"]):
+            plan["flags"].insert(0, {"level": "upgrade", **_n("flag.extras_no_room", m=extra)})
+        else:
+            conn.execute(update(AP).where(AP.c.id == appt["id"]).values(
+                ends_at=new_end, synced_at=None, sequence=AP.c.sequence + 1, updated_at=now))
+            plan["flags"].append({"level": "info", **_n("flag.extras_time", m=extra)})
     ev = answers.get("event_date") or (form["event_date"].isoformat() if form["event_date"] else None)
     if ev:
         gap = (date.fromisoformat(ev) - appt["starts_at"].astimezone(ZoneInfo(biz["timezone"])).date()).days

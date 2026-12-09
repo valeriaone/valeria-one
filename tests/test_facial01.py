@@ -459,3 +459,35 @@ def test_returning_client_starts_from_her_last_answers(client):
     second = _book(biz, svc, days=5)
     r = client.get(f"/piel/{second['skin_token']}?hl=es")
     assert "Qué gusto verla de nuevo" in r.text and 'value="oily" checked' in r.text
+
+
+def test_extras_take_their_time_in_the_calendar(client):
+    biz, svc = _spa(client)
+    res = _book(biz, svc, days=2, hour=10)
+    end0 = res["appointment"]["ends_at"]
+    r = client.post(f"/piel/{res['skin_token']}?hl=es", data={**OILY, "upgrades": ["ampoule", "long_massage"]})
+    assert r.status_code == 200
+    with db.tx() as conn:
+        a = conn.execute(select(db.appointments).where(db.appointments.c.id == res["appointment"]["id"])).mappings().one()
+    assert a["ends_at"] == end0 + timedelta(minutes=20) and a["sequence"] == res["appointment"]["sequence"] + 1
+    assert "20 min más" in client.get(f"/app/facial/{a['id']}").text
+    # a blocked extra takes no time; a taken next slot keeps the time and warns
+    tz = ZoneInfo(biz["timezone"])
+    d = datetime.now(timezone.utc).astimezone(tz).date() + timedelta(days=3)
+    with db.tx() as conn:
+        res2 = BK.book(conn, biz, service_id=svc["id"], starts_at=datetime.combine(d, time(10), tz), name="Ana", phone="9991112233")
+        BK.book(conn, biz, service_id=svc["id"], starts_at=datetime.combine(d, time(11, 30), tz), name="Luz", phone="9994445566")
+    end2 = res2["appointment"]["ends_at"]
+    client.post(f"/piel/{res2['skin_token']}?hl=es", data={**OILY, "upgrades": ["radiofrequency"], "health": ["pacemaker"]})
+    with db.tx() as conn:
+        assert conn.execute(select(db.appointments.c.ends_at).where(db.appointments.c.id == res2["appointment"]["id"])).scalar() == end2
+    res3 = _book(biz, svc, days=4, hour=10)
+    with db.tx() as conn:
+        BK.book(conn, biz, service_id=svc["id"], starts_at=datetime.combine(d + timedelta(days=1), time(11, 30), tz), name="Sol",
+                phone="9997778899")
+    client.post(f"/piel/{res3['skin_token']}?hl=es", data={**OILY, "upgrades": ["long_massage"]})
+    with db.tx() as conn:
+        assert conn.execute(select(db.appointments.c.ends_at).where(db.appointments.c.id == res3["appointment"]["id"])).scalar() \
+            == res3["appointment"]["ends_at"]
+    card = client.get(f"/app/facial/{res3['appointment']['id']}").text
+    assert "la siguiente cita ya está ocupada" in card
