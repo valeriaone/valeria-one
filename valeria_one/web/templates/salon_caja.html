@@ -1,0 +1,75 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.caja }}{% endblock %}
+{% block style %}
+.ln{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.3fr) 70px 120px 40px;gap:8px;align-items:end;padding:8px 0;border-top:1px solid var(--line)}
+.ln:first-child{border-top:0}.ln .x{border:0;background:none;font-size:20px;cursor:pointer;color:var(--muted);min-height:44px}
+.tot{display:flex;justify-content:space-between;align-items:baseline;font:300 30px Jost,sans-serif;margin-top:10px}
+.meth{display:flex;gap:8px;flex-wrap:wrap}.meth label{display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:15px;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:10px 16px;margin:0;cursor:pointer}
+.meth input{width:auto}
+@media (max-width:640px){.ln{grid-template-columns:1fr 1fr}.ln .x{grid-column:2;justify-self:end}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k">{% if draft.appt %}{{ hm(draft.appt.starts_at) }} · {{ client or '—' }}{% else %}{{ T.new_sale }}{% endif %}</div><h1>{{ T.caja }}</h1></div>
+  <a class="btn" href="/salon/caja/corte">{{ T.close }}</a></div>
+{% if sale %}<div class="card"><b>{{ T.charged }}</b> <a class="btn sm" href="{{ sale }}" target="_blank" rel="noopener">{{ T.receipt }}</a></div>{% endif %}
+<form method="post" action="/salon/caja" id="cf"><input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if draft.appt %}<input type="hidden" name="cita" value="{{ draft.appt.id }}">{% endif %}
+  <input type="hidden" name="payload" id="payload">
+  <div class="card"><div id="lines"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn sm" id="add-s">+ {{ T.add_service }}</button>
+      <button type="button" class="btn sm" id="add-p">+ {{ T.add_product }}</button></div></div>
+  <div class="card"><div class="k">{{ T.tips }}</div><div id="tips"></div>
+    <button type="button" class="btn sm" id="add-t" style="margin-top:8px">+ {{ T.tip_for }}…</button></div>
+  <div class="card">
+    <label for="disc">{{ T.discount }}</label><input id="disc" inputmode="decimal" placeholder="0" style="max-width:160px">
+    <label>{{ T.method }}</label>
+    <div class="meth">{% for m in ('cash','card','other') %}<label><input type="radio" name="method" value="{{ m }}" {{ 'checked' if loop.first }}>{{ T[m] }}</label>{% endfor %}</div>
+    <div id="cashbox"><label for="given">{{ T.cash_given }}</label><input id="given" inputmode="decimal" style="max-width:160px"></div>
+    <div class="tot"><span>{{ T.total }}</span><span id="total">$0.00</span></div>
+    <button class="btn dark" style="margin-top:14px;width:100%">{{ T.charge }}</button>
+  </div>
+</form>
+{% endblock %}
+{% block script %}
+<script>
+(function(){
+  var PEOPLE={{ people|map(attribute='id')|map('string')|list|tojson }}, NAMES={{ people|map(attribute='name')|list|tojson }};
+  var SHELF={{ shelf_json|safe }}, SVCS={{ svc_json|safe }}, DRAFT={{ draft.lines|tojson }};
+  var T={price:'{{ T.price }}',qty:'{{ T.qty }}',who:'{{ T.who }}',product:'{{ T.pick_product }}',service:'{{ T.service }}',anyone:'—'};
+  var lines=[],tips=[];
+  function money(m){return '$'+(m/100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
+  function minor(v){v=String(v||'').replace(/[^0-9.]/g,'');return v?Math.round(parseFloat(v)*100):0}
+  function opts(sel){return '<option value="">'+T.anyone+'</option>'+PEOPLE.map(function(p,i){return '<option value="'+p+'"'+(p===sel?' selected':'')+'>'+NAMES[i]+'</option>'}).join('')}
+  function draw(){var L=document.getElementById('lines');L.innerHTML='';
+    lines.forEach(function(ln,i){var d=document.createElement('div');d.className='ln';
+      var what=ln.kind==='product'?'<label>'+T.product+'</label><select data-k="item">'+'<option value=""></option>'+SHELF.map(function(s){return '<option value="'+s.id+'"'+(s.id===ln.item_id?' selected':'')+'>'+s.name+(s.stock!=null?' ('+s.stock+')':'')+'</option>'}).join('')+'</select>'
+        :'<label>'+T.service+'</label><input data-k="name" list="svcl" value="'+(ln.name||'').replace(/"/g,'&quot;')+'">';
+      d.innerHTML='<div>'+what+'</div><div><label>'+T.who+'</label><select data-k="staff">'+opts(ln.staff_id)+'</select></div><div><label>'+T.qty+'</label><input data-k="qty" inputmode="numeric" value="'+(ln.qty||1)+'"></div>'
+        +'<div><label>'+T.price+'</label><input data-k="price" inputmode="decimal" value="'+(ln.unit_minor?(ln.unit_minor/100).toFixed(2):'')+'"'+(ln.kind==='product'?' readonly':'')+'></div><button type="button" class="x" aria-label="×">×</button>';
+      d.querySelector('.x').onclick=function(){lines.splice(i,1);draw()};
+      [].forEach.call(d.querySelectorAll('[data-k]'),function(el){el.onchange=el.oninput=function(){var k=el.dataset.k;
+        if(k==='item'){ln.item_id=el.value;var s=SHELF.find(function(x){return x.id===el.value});ln.unit_minor=s?s.price:0;d.querySelector('[data-k=price]').value=s?(s.price/100).toFixed(2):''}
+        else if(k==='name'){ln.name=el.value;var s=SVCS.find(function(x){return x.name===el.value});if(s&&s.price){ln.unit_minor=s.price;d.querySelector('[data-k=price]').value=(s.price/100).toFixed(2)}}
+        else if(k==='staff')ln.staff_id=el.value;else if(k==='qty')ln.qty=Math.max(1,parseInt(el.value)||1);else if(k==='price')ln.unit_minor=minor(el.value);total()}});
+      L.appendChild(d)});
+    var TT=document.getElementById('tips');TT.innerHTML='';
+    tips.forEach(function(t,i){var d=document.createElement('div');d.className='ln';d.style.gridTemplateColumns='minmax(0,1.5fr) 140px 40px';
+      d.innerHTML='<div><label>'+T.who+'</label><select>'+opts(t.staff_id)+'</select></div><div><label>$</label><input inputmode="decimal" value="'+(t.minor?(t.minor/100).toFixed(2):'')+'"></div><button type="button" class="x">×</button>';
+      d.querySelector('select').onchange=function(){t.staff_id=this.value};d.querySelector('input').oninput=function(){t.minor=minor(this.value);total()};
+      d.querySelector('.x').onclick=function(){tips.splice(i,1);draw()};TT.appendChild(d)});
+    total()}
+  function total(){var s=lines.reduce(function(a,l){return a+(l.unit_minor||0)*(l.qty||1)},0)-minor(document.getElementById('disc').value)+tips.reduce(function(a,t){return a+(t.minor||0)},0);
+    document.getElementById('total').textContent=money(Math.max(0,s))}
+  DRAFT.forEach(function(l){lines.push({kind:l.kind,name:l.name,staff_id:l.staff_id,qty:l.qty,unit_minor:l.unit_minor})});
+  document.getElementById('add-s').onclick=function(){lines.push({kind:'service',qty:1});draw()};
+  document.getElementById('add-p').onclick=function(){lines.push({kind:'product',qty:1});draw()};
+  document.getElementById('add-t').onclick=function(){tips.push({staff_id:lines.length?lines[0].staff_id:'',minor:0});draw()};
+  document.getElementById('disc').oninput=total;
+  [].forEach.call(document.querySelectorAll('input[name=method]'),function(r){r.onchange=function(){document.getElementById('cashbox').hidden=r.value!=='cash'}});
+  document.getElementById('cf').onsubmit=function(){document.getElementById('payload').value=JSON.stringify({lines:lines,tips:tips,discount:minor(document.getElementById('disc').value),
+    cash_given:minor(document.getElementById('given').value)||null})};
+  var dl=document.createElement('datalist');dl.id='svcl';dl.innerHTML=SVCS.map(function(s){return '<option value="'+s.name.replace(/"/g,'&quot;')+'">'}).join('');document.body.appendChild(dl);
+  draw();
+})();
+</script>
+{% endblock %}

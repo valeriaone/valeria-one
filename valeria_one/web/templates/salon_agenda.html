@@ -1,0 +1,78 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.agenda }}{% endblock %}
+{% block style %}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid{display:grid;border:1px solid var(--line);border-radius:18px;overflow:auto;background:var(--card);max-height:74vh}
+.hd{position:sticky;top:0;z-index:3;background:var(--sand);padding:10px 8px;font-size:13px;letter-spacing:1px;text-transform:uppercase;border-bottom:1px solid var(--line);border-left:1px solid var(--line);text-align:center;min-width:150px}
+.hd.t{position:sticky;left:0;z-index:4;min-width:58px}
+.tm{position:sticky;left:0;z-index:2;background:var(--card);font-size:12px;color:var(--muted);padding:0 6px;border-right:1px solid var(--line);height:28px;line-height:28px}
+.col{position:relative;border-left:1px solid var(--line)}
+.slot{height:28px;border-bottom:1px dashed #EFE7DE;cursor:pointer}.slot:hover{background:#F6EFE7}.slot.full{border-bottom:1px solid var(--line)}
+.ap{position:absolute;left:4px;right:4px;border-radius:10px;padding:5px 8px;font-size:12px;line-height:1.3;overflow:hidden;cursor:grab;border:1px solid rgba(0,0,0,.06);box-shadow:0 4px 10px -8px rgba(0,0,0,.4)}
+.ap b{display:block;font-weight:500}.ap.paid{opacity:.65}.ap.no_show{opacity:.45;text-decoration:line-through}
+.c-Uñas{background:#F6DCE0}.c-Pies{background:#E8DCF0}.c-Cabello{background:#F3E3C7}.c-Extensiones{background:#EAD8C3}.c-Pestañas{background:#DCE5F2}
+.c-Cejas{background:#E3E8D6}.c-Maquillaje{background:#F5D9CC}.c-Depilación{background:#EDE3DA}.c-Faciales{background:#D7E6DE}.c-Otros{background:#ECE7E1}
+dialog{border:0;border-radius:22px;padding:24px;width:min(440px,92vw);box-shadow:0 30px 80px -30px rgba(0,0,0,.5)}dialog::backdrop{background:rgba(43,38,34,.35)}
+.tabs{display:flex;gap:6px;margin-bottom:6px}.tabs button{flex:1}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k">{{ day(d) }}</div><h1>{{ T.agenda }}</h1></div>
+  <div class="bar">
+    <a class="btn sm" href="?d={{ prev }}&v={{ view }}&s={{ sid }}">← {{ T.prev }}</a>
+    <a class="btn sm" href="?d={{ today }}&v={{ view }}&s={{ sid }}">{{ T.today }}</a>
+    <a class="btn sm" href="?d={{ nxt }}&v={{ view }}&s={{ sid }}">{{ T.next }} →</a>
+    <a class="btn sm {{ 'dark' if view == 'day' }}" href="?d={{ d }}&v=day">{{ T.day }}</a>
+    {% for p in people %}<a class="btn sm {{ 'dark' if view == 'week' and sid == p.id|string }}" href="?d={{ d }}&v=week&s={{ p.id }}">{{ T.week }} · {{ p.name.split(' ')[0] }}</a>{% endfor %}
+  </div></div>
+<p class="small muted" style="margin:-8px 0 12px">{{ T.drag }}</p>
+<div class="grid" style="grid-template-columns:58px repeat({{ cols|length }}, minmax(150px,1fr))">
+  <div class="hd t"></div>
+  {% for c in cols %}<div class="hd">{% if view == 'week' %}{{ day(c.day) }}{% else %}{{ c.title or T.anyone }}{% endif %}</div>{% endfor %}
+  <div>{% for r in rows %}<div class="tm">{{ r if r.endswith(':00') or r.endswith(':30') else '' }}</div>{% endfor %}</div>
+  {% for c in cols %}<div class="col" data-col="{{ c.key }}">
+    {% for r in rows %}<div class="slot {{ 'full' if r.endswith(':45') }}" data-hm="{{ r }}" data-col="{{ c.key }}"></div>{% endfor %}
+    {% for b in blocks if b.col == c.key %}<div class="ap c-{{ b.category }} {{ b.state }}" draggable="true" data-id="{{ b.id }}" data-staff="{{ b.staff_id }}"
+        style="top:{{ (b.top * 28)|round(1) }}px;height:{{ (b.h * 28 - 3)|round(1) }}px" title="{{ b.title }}">
+      <b dir="auto">{{ b.hm }} · {{ b.client or '—' }}</b>{{ b.title.split(' · ')[-1] }}{% if b.warnings %} ⚠️{% endif %}</div>{% endfor %}
+  </div>{% endfor %}
+</div>
+
+<dialog id="dlg"><form method="post" action="/salon/agenda" id="bf">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="day" id="f-day"><input type="hidden" name="v" value="{{ view }}"><input type="hidden" name="s" value="{{ sid }}">
+  <input type="hidden" name="do" id="f-do" value="book">
+  <div class="tabs"><button type="button" class="btn sm dark" id="tb-book">{{ T.book }}</button><button type="button" class="btn sm" id="tb-block">{{ T.block }}</button></div>
+  <label for="f-hm">{{ T.when }}</label><input id="f-hm" name="hm" type="time" step="900" required>
+  <label for="f-staff">{{ T.who }}</label><select id="f-staff" name="staff"><option value="">{{ T.anyone }}</option>{% for p in people %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+  <div id="bk">
+    <label for="f-svc">{{ T.service }}</label><select id="f-svc" name="service">{% for s in svcs %}<option value="{{ s.id }}">{{ s.name }} · {{ s.minutes }} min</option>{% endfor %}</select>
+    <label for="f-name">{{ T.client }}</label><input id="f-name" name="name" maxlength="200">
+    <label for="f-ph">{{ T.phone }}</label><input id="f-ph" name="phone" inputmode="tel">
+  </div>
+  <div id="bl" hidden><label for="f-until">{{ T.until }}</label><input id="f-until" name="until" type="time" step="900"></div>
+  <label for="f-note">{{ T.note }}</label><input id="f-note" name="note" maxlength="300">
+  <div style="display:flex;gap:8px;margin-top:16px"><button class="btn dark">{{ T.save }}</button><button type="button" class="btn" onclick="dlg.close()">{{ T.cancel }}</button></div>
+</form></dialog>
+{% endblock %}
+{% block script %}
+<script>
+(function(){
+  var VIEW='{{ view }}', DAY='{{ d }}', SID='{{ sid }}', CSRF='{{ csrf }}';
+  var dlg=document.getElementById('dlg');window.dlg=dlg;
+  function mode(m){document.getElementById('f-do').value=m;document.getElementById('bk').hidden=m!=='book';document.getElementById('bl').hidden=m!=='block';
+    document.getElementById('tb-book').className='btn sm'+(m==='book'?' dark':'');document.getElementById('tb-block').className='btn sm'+(m==='block'?' dark':'');
+    document.getElementById('f-name').required=m==='book'}
+  document.getElementById('tb-book').onclick=function(){mode('book')};document.getElementById('tb-block').onclick=function(){mode('block')};
+  [].forEach.call(document.querySelectorAll('.slot'),function(s){s.onclick=function(){
+    var col=s.dataset.col;document.getElementById('f-day').value=VIEW==='week'?col:DAY;document.getElementById('f-hm').value=s.dataset.hm;
+    document.getElementById('f-staff').value=VIEW==='week'?SID:col;var u=s.dataset.hm.split(':');var m=+u[0]*60+ +u[1]+60;
+    document.getElementById('f-until').value=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');mode('book');dlg.showModal()}});
+  var dragged=null;
+  [].forEach.call(document.querySelectorAll('.ap'),function(a){a.addEventListener('dragstart',function(e){dragged=a;e.dataTransfer.setData('text/plain',a.dataset.id)})});
+  [].forEach.call(document.querySelectorAll('.slot'),function(s){s.addEventListener('dragover',function(e){e.preventDefault()});
+    s.addEventListener('drop',function(e){e.preventDefault();if(!dragged)return;var f=new FormData();f.append('csrf',CSRF);f.append('id',dragged.dataset.id);
+      f.append('day',VIEW==='week'?s.dataset.col:DAY);f.append('hm',s.dataset.hm);f.append('staff',VIEW==='week'?SID:s.dataset.col);
+      fetch('/salon/agenda/mover',{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){
+        if(j.ok)location.reload();else alert(j.error||'No se pudo mover')})})});
+})();
+</script>
+{% endblock %}

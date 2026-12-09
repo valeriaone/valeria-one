@@ -1,0 +1,30 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.close }}{% endblock %}
+{% block style %}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 6px;border-top:1px solid var(--line)}th{font-weight:500;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);border-top:0}
+td.n,th.n{text-align:right}.wrap{overflow-x:auto}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k">{{ day(d) }}</div><h1>{{ T.close }}</h1></div><a class="btn" href="/salon/caja">← {{ T.caja }}</a></div>
+<div class="card"><div class="k">{{ T.by_method }}</div><div class="wrap"><table>
+  <tr><th></th><th class="n">#</th><th class="n">{{ T.total }}</th></tr>
+  {% for m in ('cash','card','other') %}{% set r = c.register.by[m] %}<tr><td>{{ T[m] }}</td><td class="n">{{ r.n }}</td><td class="n">{{ fm(r.sales_minor - r.refunds_minor) }}</td></tr>{% endfor %}
+  <tr><td><b>{{ T.total }}</b></td><td class="n">{{ c.register.count }}</td><td class="n"><b>{{ fm(c.register.net_minor) }}</b></td></tr>
+  <tr><td class="muted">{{ T.tips }} (incl.)</td><td></td><td class="n muted">{{ fm(c.tips_minor) }}</td></tr>
+</table></div></div>
+<div class="card"><div class="k">{{ T.person }}</div><div class="wrap"><table>
+  <tr><th>{{ T.person }}</th><th class="n">{{ T.services }}</th><th class="n">{{ T.products }}</th><th class="n">{{ T.tips }}</th><th class="n">{{ T.commission }}</th></tr>
+  {% for p in c.people %}<tr><td>{{ p.name }}</td><td class="n">{{ fm(p.services_minor) }}</td><td class="n">{{ fm(p.products_minor) }}</td><td class="n">{{ fm(p.tips_minor) }}</td><td class="n">{{ fm(p.commission_minor) }}</td></tr>{% else %}<tr><td colspan="5" class="muted">—</td></tr>{% endfor %}
+</table></div></div>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="d" value="{{ d }}">
+  <div class="k">{{ T.do_close }}</div>
+  <label for="fl">{{ T.float }}</label><input id="fl" name="float" inputmode="decimal" style="max-width:200px">
+  <label for="ct">{{ T.counted }}</label><input id="ct" name="counted" inputmode="decimal" style="max-width:200px" required>
+  <label for="nt">{{ T.note }}</label><input id="nt" name="note" maxlength="300">
+  <button class="btn dark" style="margin-top:14px">{{ T.do_close }}</button>
+</form>
+{% if c.closes %}<div class="card"><div class="k">{{ T.closed }}</div><div class="wrap"><table>
+  <tr><th></th><th class="n">{{ T.expected }}</th><th class="n">{{ T.counted }}</th><th class="n">{{ T.difference }}</th></tr>
+  {% for x in c.closes %}<tr><td>{{ dt(x.created_at, 'short') }}</td><td class="n">{{ fm(x.expected_minor) }}</td><td class="n">{{ fm(x.counted_minor) }}</td><td class="n">{{ fm(x.counted_minor - x.expected_minor) }}</td></tr>{% endfor %}
+</table></div></div>{% endif %}
+{% endblock %}

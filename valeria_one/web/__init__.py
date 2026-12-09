@@ -453,7 +453,8 @@ async def login(request: Request):
         _flash(request, "bad_login", "warn")
         return _go("/login")
     _sign_in(request, user["id"], pick["id"])
-    return _go("/app")
+    from ..services import salon as SA                         # salon70: a salon at its own address opens its own admin
+    return _go("/salon" if sb and SA.enabled(pick) else "/app")
 
 
 @router.get("/signup")

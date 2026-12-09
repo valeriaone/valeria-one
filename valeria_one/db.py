@@ -2260,6 +2260,33 @@ service_notes = Table(                                        # one per finished
 )
 Index("ix_service_notes_contact", service_notes.c.business_id, service_notes.c.contact_id)
 
+# ---------------------------------------------------------------- salon70 (v0.70): the salon's own admin (Hoy, Agenda, Caja)
+salon_checkouts = Table(                                      # one visit charged: who did each line, the tips; the sale itself is in pos_sales
+    "salon_checkouts", metadata, _id(), _biz(),
+    Column("sale_id", UUID(as_uuid=True), ForeignKey("pos_sales.id", ondelete="CASCADE"), nullable=False),
+    Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="SET NULL")),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL")),
+    Column("lines", JSONB, nullable=False, server_default=text("'[]'::jsonb")),   # [{"kind": service|product, "name", "staff_id", "qty", "unit_minor"}]
+    Column("tips", JSONB, nullable=False, server_default=text("'[]'::jsonb")),    # [{"staff_id", "minor"}]
+    Column("day", Date, nullable=False),
+    _ts(),
+)
+Index("ix_salon_checkouts_day", salon_checkouts.c.business_id, salon_checkouts.c.day)
+salon_staff_pay = Table(                                      # commission per person: on services and on products sold
+    "salon_staff_pay", metadata,
+    Column("staff_id", UUID(as_uuid=True), ForeignKey("staff_members.id", ondelete="CASCADE"), primary_key=True),
+    _biz(),
+    Column("service_bp", Integer, nullable=False, server_default=text("0")),
+    Column("product_bp", Integer, nullable=False, server_default=text("0")),
+    CheckConstraint("service_bp BETWEEN 0 AND 10000 AND product_bp BETWEEN 0 AND 10000", name="bp"),
+)
+salon_arrivals = Table(                                       # «llegó»: the client is here (the visit itself stays an appointment)
+    "salon_arrivals", metadata,
+    Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="CASCADE"), primary_key=True),
+    _biz(),
+    Column("arrived_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
 _engine = None
 
 
