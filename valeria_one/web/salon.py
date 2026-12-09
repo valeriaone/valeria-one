@@ -75,7 +75,7 @@ def _need(request: Request, owner: bool = False) -> dict:
 
 def _page(request: Request, ctx: dict, name: str, page: str, **kw):
     lang = _l(request, ctx["biz"])
-    return render(request, name, ctx, page=page, T=W[lang], lang=lang, sc=(ctx["biz"].get("site") or {}).get("color") or "#384443",
+    return render(request, name, ctx, page=page, role=ctx.get("role"), T=W[lang], lang=lang, sc=(ctx["biz"].get("site") or {}).get("color") or "#384443",
                   fm=lambda m: money.fmt(int(m), ctx["biz"]["currency"], locale="es_MX" if lang == "es" else "en_US") if m is not None else "", **kw)
 
 

@@ -219,6 +219,11 @@ def test_a_stylist_signs_in_and_sees_only_her_part(client):
         assert SA.logins(conn, biz["id"]) == {ana["id"]: "ana"}
         email = conn.execute(select(db.users.c.email).where(db.users.c.email.like("ana@%"))).scalar()
     assert "ana" in client.get("/salon/ajustes").text
+    # salon711: the OWNER's menu carries her own screens (v0.71.0 passed role only as ctx.role → owner menu was stylist-only)
+    t = client.get("/salon").text
+    for href in ("/salon/equipo", "/salon/servicios", "/salon/reportes", "/salon/mi-pagina", "/salon/ajustes"):
+        assert f'href="{href}"' in t, href
+    assert 'href="/salon/caja/corte"' in client.get("/salon/caja").text
     from fastapi.testclient import TestClient
     from valeria_one.api import app
     s = TestClient(app, raise_server_exceptions=False, base_url="https://testserver")
@@ -231,6 +236,7 @@ def test_a_stylist_signs_in_and_sees_only_her_part(client):
         r = s.get(page, follow_redirects=False)
         assert r.status_code in (302, 303) and r.headers["location"] == "/salon", page
     assert s.get("/salon/agenda").status_code == 200 and s.get("/salon/caja").status_code == 200
+    assert 'href="/salon/caja/corte"' not in s.get("/salon/caja").text
     # the owner takes her access away: her session ends
     client.post("/salon/ajustes", data={"csrf": tok, "do": "nologin", "id": str(ana["id"])})
     assert s.get("/salon", follow_redirects=False).status_code in (302, 303, 404)
