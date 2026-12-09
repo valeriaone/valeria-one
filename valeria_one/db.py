@@ -2215,6 +2215,10 @@ prep_plans = Table(                                           # the plan for one
     Column("next_date", Date),
     Column("completed_at", DateTime(timezone=True)),
     _ts(), _ts("updated_at"),
+    # facial01b: the after-care message went (once); rebooking reminders sent (0, 1, 2 = done); the package session used
+    Column("aftercare_at", DateTime(timezone=True)),
+    Column("rebook_n", Integer, nullable=False, server_default=text("0")),
+    Column("package_id", UUID(as_uuid=True)),
     CheckConstraint("status IN ('ok','needs_review')", name="status"),
     UniqueConstraint("appointment_id", name="uq_prep_plans_appt"),
 )
@@ -2226,6 +2230,18 @@ health_access = Table(                                        # every read or ch
     _ts(),
 )
 Index("ix_health_access_biz", health_access.c.business_id, health_access.c.created_at)
+facial_packages = Table(                                      # facial01b: 3 sessions sold, one used per completed visit
+    "facial_packages", metadata, _id(), _biz(),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False),
+    Column("name", String(120), nullable=False),
+    Column("sessions_total", Integer, nullable=False),
+    Column("sessions_used", Integer, nullable=False, server_default=text("0")),
+    Column("price_minor", BigInteger),
+    _ts(),
+    CheckConstraint("sessions_total BETWEEN 1 AND 50", name="total"),
+    CheckConstraint("sessions_used BETWEEN 0 AND sessions_total", name="used"),
+)
+Index("ix_facial_packages_contact", facial_packages.c.business_id, facial_packages.c.contact_id)
 
 _engine = None
 

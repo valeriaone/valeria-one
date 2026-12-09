@@ -206,7 +206,7 @@ from valeria_one.services import booking as BK              # noqa: E402
 OILY = {"skin_type_self": "oily", "concerns": ["blackheads_pores"], "active_breakouts": "none", "reacts_to_products": "never",
         "visible_redness": "no", "skin_conditions": ["none"], "medications": ["none"], "recent_procedures": ["none"],
         "health": ["none"], "allergies": ["none"], "pressure_pref": "medium", "massage_pref": "feet",
-        "consent_health_data": "1", "consent_truthful": "1"}
+        "consent_health_data": "1", "consent_truthful": "1", "adult": "1"}
 
 
 def _spa(client):
@@ -318,3 +318,144 @@ def test_web_booking_page_offers_the_questionnaire(client):
     assert r.status_code == 200 and "Contestar mi cuestionario de piel" in r.text, r.text[:600]
     tok = re.search(r'href="/piel/([A-Za-z0-9_-]+)', r.text).group(1)
     assert client.get(f"/piel/{tok}").status_code == 200
+
+
+# ================================================================ facial01b: around the visit
+def _set_feats(biz, **kw):
+    with db.tx() as conn:
+        b = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == biz["id"])).mappings().one())
+        feats = {**(b["features"] or {}), **kw}
+        conn.execute(update(db.businesses).where(db.businesses.c.id == biz["id"]).values(features=feats))
+        return dict(conn.execute(select(db.businesses).where(db.businesses.c.id == biz["id"])).mappings().one())
+
+
+def _actions():
+    with db.tx() as conn:
+        return conn.execute(select(db.assistant_actions.c.summary)).scalars().all()
+
+
+def test_reminders_then_the_owner_hears_3_hours_before(client):
+    biz, svc = _spa(client)
+    res = _book(biz, svc, days=2)
+    now = datetime.now(timezone.utc)
+    with db.tx() as conn:
+        conn.execute(update(db.skin_forms).values(created_at=now - timedelta(hours=25)))
+    F.round_(now=now)
+    with db.tx() as conn:
+        assert conn.execute(select(db.skin_forms.c.reminded)).scalar() == 1        # first reminder claimed
+    F.round_(now=now)
+    with db.tx() as conn:
+        assert conn.execute(select(db.skin_forms.c.reminded)).scalar() == 1        # never twice
+    st = res["appointment"]["starts_at"]
+    F.round_(now=st - timedelta(hours=23))
+    with db.tx() as conn:
+        assert conn.execute(select(db.skin_forms.c.reminded)).scalar() == 2        # 24 h before
+    F.round_(now=st - timedelta(hours=2))
+    assert any("no contestó el cuestionario" in s or "did not answer" in s for s in _actions())
+    F.round_(now=st - timedelta(hours=1))
+    assert sum("no contestó" in s or "did not answer" in s for s in _actions()) == 1
+
+
+def test_evening_summary_says_no_health_words(client):
+    biz, svc = _spa(client)
+    _set_feats(biz, facial_summary_hour=0)
+    res = _book(biz, svc, days=1)
+    client.post(f"/piel/{res['skin_token']}?hl=es", data={**OILY, "health": ["pregnant_breastfeeding"]})
+    tz = ZoneInfo(biz["timezone"])
+    day_before = res["appointment"]["starts_at"].astimezone(tz).date() - timedelta(days=1)
+    F.round_(now=datetime.combine(day_before, time(20), tz))
+    s = [x for x in _actions() if "Mañana" in x or "Tomorrow" in x]
+    assert len(s) == 1 and "Mariana" in s[0] and "Grasa" in s[0] and "mbarazo" not in s[0]
+    F.round_(now=datetime.combine(day_before, time(21), tz))
+    assert len([x for x in _actions() if "Mañana" in x or "Tomorrow" in x]) == 1
+
+
+def test_aftercare_once_and_rebook_only_with_consent(client):
+    biz, svc = _spa(client)
+    res = _book(biz, svc)
+    client.post(f"/piel/{res['skin_token']}?hl=es", data=OILY)
+    aid = res["appointment"]["id"]
+    with db.tx() as conn:
+        F.complete(conn, biz, aid, notes="ok")
+    F.round_()
+    with db.tx() as conn:
+        pp = conn.execute(select(db.prep_plans)).mappings().one()
+    assert pp["aftercare_at"] is not None
+    nd = pp["next_date"]
+    F.round_(now=datetime.combine(nd - timedelta(days=5), time(12), timezone.utc))
+    with db.tx() as conn:
+        assert conn.execute(select(db.prep_plans.c.rebook_n)).scalar() == 2          # no marketing consent: stopped, nothing sent
+
+
+def test_packages_use_one_session_per_visit(client):
+    biz, svc = _spa(client)
+    res = _book(biz, svc)
+    aid = res["appointment"]["id"]
+    tok = csrf(client, f"/app/facial/{aid}")
+    client.post(f"/app/facial/{aid}", data={"csrf": tok, "sell": "1", "pname": "Paquete Mantenimiento", "sessions": "3"})
+    with db.tx() as conn:
+        pk = conn.execute(select(db.facial_packages)).mappings().one()
+    r = client.get(f"/app/facial/{aid}")
+    assert "quedan 3 de 3" in r.text
+    for _ in range(2):                                        # saving the visit twice uses ONE session
+        client.post(f"/app/facial/{aid}", data={"csrf": tok, "complete": "1", "notes": "", "weeks": "", "package": str(pk["id"])})
+    with db.tx() as conn:
+        assert conn.execute(select(db.facial_packages.c.sessions_used)).scalar() == 1
+    assert "quedan 2 de 3" in client.get(f"/app/facial/{aid}").text
+
+
+def test_arco_export_and_erase(client):
+    biz, svc = _spa(client)
+    res = _book(biz, svc)
+    client.post(f"/piel/{res['skin_token']}?hl=es", data=OILY)
+    cid = res["contact"]["id"]
+    r = client.get(f"/app/facial/export/{cid}")
+    assert r.status_code == 200 and r.json()["questionnaires"][0]["answers"]["skin_type_self"] == "oily"
+    tok = csrf(client, f"/app/facial/{res['appointment']['id']}")
+    client.post(f"/app/facial/{res['appointment']['id']}", data={"csrf": tok, "erase": "1"})
+    with db.tx() as conn:
+        assert conn.execute(select(db.skin_forms)).first() is None and conn.execute(select(db.prep_plans)).first() is None
+        assert conn.execute(select(db.appointments)).first() is not None
+        assert {"export", "erase"} <= set(conn.execute(select(db.health_access.c.what)).scalars())
+
+
+def test_retention_erases_old_clients_only(client):
+    biz, svc = _spa(client)
+    old = _book(biz, svc, days=2)
+    client.post(f"/piel/{old['skin_token']}?hl=es", data=OILY)
+    biz = _set_feats(biz, facial_retention_years=1)
+    F.round_(now=datetime.now(timezone.utc) + timedelta(days=200))
+    with db.tx() as conn:
+        assert conn.execute(select(db.skin_forms)).first() is not None                # within a year: kept
+    F.round_(now=datetime.now(timezone.utc) + timedelta(days=400))
+    with db.tx() as conn:
+        assert conn.execute(select(db.skin_forms)).first() is None                    # no visit in a year: erased
+        assert "retention" in set(conn.execute(select(db.health_access.c.what)).scalars())
+
+
+def test_minor_needs_a_guardian_and_event_date_is_checked(client):
+    biz, svc = _spa(client)
+    with db.tx() as conn:
+        ev = BK.add_service(conn, biz, "t", name="Facial Novias y Eventos", minutes=80, price_minor=70000)
+    res = _book(biz, ev)
+    no_adult = {k: v for k, v in OILY.items()}
+    no_adult.pop("adult")
+    assert client.post(f"/piel/{res['skin_token']}?hl=es", data=no_adult).status_code == 400
+    appt_day = res["appointment"]["starts_at"].astimezone(ZoneInfo(biz["timezone"])).date()
+    r = client.get(f"/piel/{res['skin_token']}?hl=es")
+    assert "¿Cuándo es su evento?" in r.text and "¿Qué quiere que trabajemos?" in r.text
+    r = client.post(f"/piel/{res['skin_token']}?hl=es", data={**no_adult, "guardian_name": "Rosa López", "guardian_phone": "9990001111",
+                                                               "guardian_ok": "1", "event_date": (appt_day + timedelta(days=3)).isoformat(),
+                                                               "focus": "luminosidad"})
+    assert r.status_code == 200
+    card = client.get(f"/app/facial/{res['appointment']['id']}").text
+    assert "Menor de edad" in card and "Rosa López" in card and "a 3 días" in card
+
+
+def test_returning_client_starts_from_her_last_answers(client):
+    biz, svc = _spa(client)
+    first = _book(biz, svc, days=2)
+    client.post(f"/piel/{first['skin_token']}?hl=es", data=OILY)
+    second = _book(biz, svc, days=5)
+    r = client.get(f"/piel/{second['skin_token']}?hl=es")
+    assert "Qué gusto verla de nuevo" in r.text and 'value="oily" checked' in r.text

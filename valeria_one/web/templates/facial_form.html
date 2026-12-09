@@ -83,12 +83,14 @@ textarea,input[type=text]{width:100%;font:inherit;padding:14px 16px;border:1.5px
   <div class="priv"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
     {{ 'Privado: solo lo ve su especialista' if lang == 'es' else 'Private: only your specialist sees it' }}</div>
   {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+  {% if returning %}<div class="err" style="background:var(--card);border-color:var(--line)">{{ 'Qué gusto verla de nuevo. Dejamos sus respuestas de la vez pasada: solo cambie lo que sea distinto.' if lang == 'es' else 'Welcome back. Your last answers are filled in: change only what is different.' }}</div>{% endif %}
   <form method="post" action="/piel/{{ token }}?hl={{ lang }}" id="f" novalidate style="display:flex;flex-direction:column;flex:1">
     <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
     {% for q in qs %}{% set v = values.get(q.key) %}
     <fieldset class="q" data-key="{{ q.key }}" data-kind="{{ q.kind }}" style="border:0;margin:0;padding:4px 0 18px">
       <legend><h1>{{ q.q }}</h1></legend>
       {% if q.kind == 'many2' %}<p class="hint">{{ 'Elija hasta 2, la más importante primero.' if lang == 'es' else 'Pick up to 2, the most important first.' }}</p>
+      {% elif q.kind == 'many_opt' %}<p class="hint">{{ 'Puede dejarlo vacío.' if lang == 'es' else 'You can leave it empty.' }}</p>
       {% elif q.kind == 'many' %}<p class="hint">{{ 'Elija todas las que apliquen.' if lang == 'es' else 'Pick all that apply.' }}</p>{% endif %}
       {% for o in q.opts %}
       <label class="opt"><span>{{ o.label }}</span>
@@ -98,11 +100,23 @@ textarea,input[type=text]{width:100%;font:inherit;padding:14px 16px;border:1.5px
       {% if q.key == 'allergies' %}<input type="text" name="allergies_other" maxlength="300" value="{{ values.get('allergies_other','') }}" placeholder="{{ 'Otra alergia: escríbala aquí' if lang == 'es' else 'Other allergy: write it here' }}">{% endif %}
     </fieldset>
     {% endfor %}
+    {% if event %}<fieldset class="q" data-key="event_date" style="border:0;margin:0;padding:4px 0 18px">
+      <legend><h1>{{ '¿Cuándo es su evento?' if lang == 'es' else 'When is your event?' }}</h1></legend>
+      <p class="hint">{{ 'Lo ideal es su facial de 5 a 10 días antes.' if lang == 'es' else 'Your facial is best 5 to 10 days before.' }}</p>
+      <input type="date" name="event_date" value="{{ values.get('event_date','') }}" style="width:100%;font:inherit;padding:14px 16px;border:1.5px solid var(--line);border-radius:16px;background:var(--card)"></fieldset>{% endif %}
     <fieldset class="q" data-key="_end" style="border:0;margin:0;padding:4px 0 18px">
       <legend><h1>{{ 'Un último paso' if lang == 'es' else 'One last step' }}</h1></legend>
       <label class="hint" for="pf">{{ '¿Se ha hecho faciales antes? ¿Algo que le gustó o no? (opcional)' if lang == 'es' else 'Had facials before? Anything you liked or not? (optional)' }}</label>
       <textarea id="pf" name="previous_facials" rows="3" maxlength="600">{{ values.get('previous_facials','') }}</textarea>
       <div style="height:18px"></div>
+      <label class="chk"><input type="checkbox" name="adult" value="1" id="adult" checked>
+        <span>{{ 'Soy mayor de edad' if lang == 'es' else 'I am 18 or older' }}</span></label>
+      <div id="guard" class="soft" style="margin:0 0 14px">
+        <p class="hint" style="margin:0 0 8px">{{ 'Si es menor de edad: datos de su mamá, papá o tutor.' if lang == 'es' else 'Under 18: your parent or guardian.' }}</p>
+        <input type="text" name="guardian_name" maxlength="120" placeholder="{{ 'Nombre' if lang == 'es' else 'Name' }}" value="{{ values.get('guardian_name','') }}" style="margin-bottom:8px">
+        <input type="text" name="guardian_phone" maxlength="30" inputmode="tel" placeholder="{{ 'Teléfono' if lang == 'es' else 'Phone' }}" value="{{ values.get('guardian_phone','') }}" style="margin-bottom:8px">
+        <label class="chk" style="margin:0"><input type="checkbox" name="guardian_ok" value="1"><span>{{ 'Mi mamá, papá o tutor autoriza el tratamiento' if lang == 'es' else 'My parent or guardian consents to the treatment' }}</span></label>
+      </div>
       <label class="chk"><input type="checkbox" name="consent_health_data" value="1" required>
         <span>{{ 'Acepto el aviso de privacidad y autorizo el uso de mis datos de salud para preparar mi tratamiento.' if lang == 'es' else 'I accept the privacy notice and authorize the use of my health data to prepare my treatment.' }}</span></label>
       <label class="chk"><input type="checkbox" name="consent_truthful" value="1" required>
@@ -126,11 +140,15 @@ textarea,input[type=text]{width:100%;font:inherit;padding:14px 16px;border:1.5px
   var LAST='{{ 'Ver mi ruta' if lang == 'es' else 'See my track' }}',NEXT='{{ 'Siguiente' if lang == 'es' else 'Next' }}';
   function val(q){return [].slice.call(q.querySelectorAll('input:checked')).map(function(x){return x.value})}
   function shown(){var t=f.querySelector('[name=skin_type_self]:checked');return all.filter(function(q){return q.dataset.key!=='midday_feel'||(t&&t.value==='not_sure')})}
-  function ok(q){if(q.dataset.key==='_end'){return f.consent_health_data.checked&&f.consent_truthful.checked}if(q.dataset.key==='previous_facials')return true;return val(q).length>0}
+  var ad=document.getElementById('adult'),gd=document.getElementById('guard');function gshow(){if(gd)gd.style.display=ad&&!ad.checked?'block':'none'}if(ad){ad.addEventListener('change',gshow);gshow()}
+  function ok(q){if(q.dataset.key==='_end'){return f.consent_health_data.checked&&f.consent_truthful.checked&&(ad.checked||(f.guardian_name.value&&f.guardian_phone.value&&f.guardian_ok.checked))}
+    if(q.dataset.kind==='many_opt')return true;if(q.dataset.key==='event_date')return !!f.event_date.value;return val(q).length>0}
   function draw(){var s=shown();all.forEach(function(q){q.classList.remove('on')});var q=s[i];q.classList.add('on');
     bar.style.width=Math.round(i/s.length*100)+'%';var last=i===s.length-1;next.textContent=last?LAST:NEXT;next.disabled=!ok(q);back.style.visibility=i?'visible':'hidden';window.scrollTo(0,0)}
+  f.addEventListener('input',function(e){if(e.target.type==='text'||e.target.type==='date')draw()});
   f.addEventListener('change',function(e){var x=e.target,q=x.closest('.q');if(!q)return;
     if(x.type==='checkbox'&&q.dataset.kind!=='many2'&&q.dataset.kind!=='many'){draw();return}
+    if(x.type!=='checkbox'&&x.type!=='radio'){draw();return}
     if(x.type==='checkbox'&&q.dataset.key!=='_end'){if(x.value==='none'&&x.checked){q.querySelectorAll('input').forEach(function(y){if(y!==x)y.checked=false})}
       else if(x.checked){var n=q.querySelector('input[value=none]');if(n)n.checked=false}
       if(q.dataset.kind==='many2'&&val(q).length>2)x.checked=false}

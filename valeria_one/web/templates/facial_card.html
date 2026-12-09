@@ -70,10 +70,29 @@
   {% else %}<p class="muted small" style="margin:0">{{ L.no_history }}</p>{% endif %}
 </div>
 
+<div class="card no-print">
+  <h2 style="margin-top:0">{{ L.packages }}</h2>
+  {% for pk in c.packages %}<p class="small" style="margin:0 0 4px"><b>{{ pk.name }}</b> · {{ L.left.format(n=pk.left, m=pk.sessions_total) }}</p>{% endfor %}
+  {% if ctx.role == "owner" and c.appt.contact_id %}<form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:8px">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sell" value="1">
+    <span><label for="pk-n">{{ L.name }}</label><input id="pk-n" name="pname" value="Paquete Mantenimiento" maxlength="120"></span>
+    <span><label for="pk-s">{{ L.sessions }}</label><input id="pk-s" name="sessions" value="3" inputmode="numeric" style="max-width:90px"></span>
+    <button class="btn fit">{{ L.sell }}</button></form>{% endif %}
+</div>
 <form method="post" class="card no-print"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="complete" value="1">
+  {% set open_pk = c.packages|selectattr('left', 'gt', 0)|list %}
+  {% if open_pk and not (c.row and c.row.package_id) %}<label for="fc-p">{{ L.use_pkg }}</label><select id="fc-p" name="package">
+    {% for pk in open_pk %}<option value="{{ pk.id }}">{{ pk.name }} · {{ L.left.format(n=pk.left, m=pk.sessions_total) }}</option>{% endfor %}
+    <option value="">{{ L.no_pkg }}</option></select>{% endif %}
   {% if completed %}<p><b>{{ L.completed.format(d=day(next_date) if next_date else '') }}</b></p>{% endif %}
   <label for="fc-notes">{{ L.notes }}</label><textarea id="fc-notes" name="notes" maxlength="2000" rows="3" dir="auto">{{ c.visit_notes }}</textarea>
   <label for="fc-w">{{ L.weeks }}</label><input id="fc-w" name="weeks" inputmode="numeric" value="{{ (c.row.interval_weeks if c.row and c.row.interval_weeks else v.weeks) }}" style="max-width:120px">
   <button class="btn primary fit" style="margin-top:10px">{{ L.save if completed else L.done }}</button>
 </form>
+{% if ctx.role == "owner" and c.appt.contact_id %}<div class="card no-print">
+  <h2 style="margin-top:0">{{ L.arco }}</h2>
+  <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn fit" href="/app/facial/export/{{ c.appt.contact_id }}">{{ L.export }}</a></p>
+  <form method="post" data-confirm="{{ L.erase_q }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="erase" value="1">
+    <button class="btn fit">{{ L.erase }}</button></form>
+</div>{% endif %}
 {% endblock %}

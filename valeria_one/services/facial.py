@@ -87,6 +87,9 @@ T = {
     "flag.eczema_psoriasis": ("Eczema o psoriasis: no tratar placas activas; revisar en persona.", "Eczema or psoriasis: avoid active patches; check in person."),
     "flag.acne_inflamed": ("Propensa al acné e inflamada: nunca extraer lesiones inflamadas.", "Acne-prone, inflamed: never extract inflamed lesions."),
     "flag.upgrade_blocked": ("Reservado pero no permitido: {u}. Ofrecer una alternativa.", "Booked but not allowed: {u}. Offer an alternative."),
+    "flag.minor": ("Menor de edad · tutor: {g} · {p}", "Under 18 · guardian: {g} · {p}"),
+    "flag.event_gap": ("Su evento es a {d} días de la cita: lo ideal son {lo}–{hi} días (las marcas de extracción duran 1–2 días). Escríbale para mover la fecha.",
+                       "Her event is {d} days after the visit: {lo}–{hi} days is right (extraction marks last 1–2 days). Write to her to move the date."),
     "flag.no_form": ("Sin cuestionario: consulta completa en persona. Plan suave de ruta normal.", "No questionnaire: full in-person consultation. Gentle normal-track plan."),
     "note.mismatch": ("Eligió «{f}»; su piel es {t}, así que el plan sigue la versión segura. Explíquelo en la consulta.",
                       "Client chose «{f}»; skin is {t}, so the plan follows the safe version. Explain this at the consultation."),
@@ -442,6 +445,24 @@ def clean_answers(raw: dict) -> dict:
                 vals = vals[:2]
             if vals:
                 out[key] = vals
+    focus = raw.get("focus") or ""
+    if focus in load_rules()["focus"]:
+        out["focus"] = focus
+    ups = raw.get("upgrades") or []
+    ups = [u for u in (ups if isinstance(ups, list) else [ups]) if u in load_rules()["upgrades"]]
+    if ups:
+        out["upgrades"] = list(dict.fromkeys(ups))
+    if raw.get("event_date"):
+        try:
+            out["event_date"] = date.fromisoformat(str(raw["event_date"])[:10]).isoformat()
+        except ValueError:
+            raise Invalid("Revise la fecha de su evento · Check your event date") from None
+    if raw.get("adult") != "1":                               # 5.5: under 18 = a parent or guardian, named, and consenting
+        g_name, g_phone = (raw.get("guardian_name") or "").strip()[:120], (raw.get("guardian_phone") or "").strip()[:30]
+        if not (g_name and g_phone and raw.get("guardian_ok") == "1"):
+            raise Invalid("Si es menor de edad, escriba el nombre y teléfono de su mamá, papá o tutor y su autorización · "
+                          "Under 18: a parent or guardian's name, phone and consent")
+        out["minor"] = {"guardian_name": g_name, "guardian_phone": g_phone}
     other = (raw.get("allergies_other") or "").strip()[:300]
     if other:
         out["allergies_other"] = other
@@ -458,6 +479,7 @@ def clean_answers(raw: dict) -> dict:
 
 # ================================================================ the database side
 from datetime import datetime, timezone          # noqa: E402
+from zoneinfo import ZoneInfo                    # noqa: E402
 import secrets                                   # noqa: E402
 from uuid import UUID                            # noqa: E402
 
@@ -549,7 +571,17 @@ def submit(conn: Connection, token: str, raw: dict, *, consent: bool, truthful: 
         raise Invalid("Falta su autorización · Your consent is missing")
     answers = clean_answers(raw)
     biz = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == form["business_id"])).mappings().one())
-    plan = build_plan(answers, catalog(conn, biz["id"]), focus=form["focus"], upgrades=form["upgrades"])
+    plan = build_plan(answers, catalog(conn, biz["id"]), focus=form["focus"] or answers.get("focus"),
+                      upgrades=form["upgrades"] or answers.get("upgrades") or [])
+    appt = conn.execute(select(AP).where(AP.c.id == form["appointment_id"])).mappings().one()
+    if answers.get("minor"):
+        plan["flags"].append({"level": "info", **_n("flag.minor", g=answers["minor"]["guardian_name"], p=answers["minor"]["guardian_phone"])})
+    ev = answers.get("event_date") or (form["event_date"].isoformat() if form["event_date"] else None)
+    if ev:
+        gap = (date.fromisoformat(ev) - appt["starts_at"].astimezone(ZoneInfo(biz["timezone"])).date()).days
+        lo, hi = load_rules()["event_days"]
+        if not lo <= gap <= hi:
+            plan["flags"].insert(0, {"level": "upgrade", **_n("flag.event_gap", d=gap, lo=lo, hi=hi)})
     conn.execute(update(SF).where(SF.c.id == form["id"]).values(
         answers=crypto.seal_text(json.dumps(answers, ensure_ascii=False)), consent_at=now,
         consent_version=CONSENT_VERSION, submitted_at=now))
@@ -593,6 +625,7 @@ def card(conn: Connection, biz: dict, appointment_id: UUID, *, user_id=None) -> 
             AP.c.business_id == biz["id"], AP.c.contact_id == appt["contact_id"], AP.c.status == "done")).scalar() or 0
     audit(conn, biz["id"], "view_card", user_id=user_id, contact_id=appt.get("contact_id"))
     return {"appt": appt, "plan": plan, "answers": answers, "row": dict(row) if row else None,
+            "packages": packages_of(conn, biz["id"], appt.get("contact_id")),
             "form": dict(form) if form else None, "contact": dict(contact) if contact else None,
             "history": history, "visits": visits,
             "visit_notes": crypto.open_text(row["visit_notes"]) if row and row["visit_notes"] else ""}
@@ -610,7 +643,7 @@ def tick_tray(conn: Connection, biz: dict, appointment_id: UUID, slot: str) -> l
 
 
 def complete(conn: Connection, biz: dict, appointment_id: UUID, *, notes: str = "", weeks: int | None = None,
-             user_id=None, now: datetime | None = None) -> dict:
+             user_id=None, now: datetime | None = None, package_id: UUID | None = None) -> dict:
     """She marks the visit done: her notes kept sealed, the next suggested date from the track (or her weeks)."""
     now = now or datetime.now(timezone.utc)
     c = card(conn, biz, appointment_id, user_id=user_id)
@@ -618,8 +651,18 @@ def complete(conn: Connection, biz: dict, appointment_id: UUID, *, notes: str = 
     nxt = next_visit(c["appt"]["starts_at"].date(), w)["date"]
     if not c["row"]:
         _store_plan(conn, biz, appointment_id, c["plan"], now)
-    conn.execute(update(PP).where(PP.c.appointment_id == appointment_id).values(
-        visit_notes=crypto.seal_text((notes or "").strip()[:2000]), interval_weeks=w, next_date=nxt, completed_at=now, updated_at=now))
+    used = None
+    if package_id and not (c["row"] or {}).get("package_id"):           # one session, once per visit
+        pk = conn.execute(select(db.facial_packages.c.id).where(db.facial_packages.c.id == package_id,
+                                                                db.facial_packages.c.contact_id == c["appt"].get("contact_id"))).first()
+        if pk and use_session(conn, biz["id"], package_id):
+            used = package_id
+    vals = dict(visit_notes=crypto.seal_text((notes or "").strip()[:2000]), interval_weeks=w, next_date=nxt, updated_at=now)
+    if not (c["row"] or {}).get("completed_at"):
+        vals["completed_at"] = now
+    if used:
+        vals["package_id"] = used
+    conn.execute(update(PP).where(PP.c.appointment_id == appointment_id).values(**vals))
     conn.execute(update(AP).where(AP.c.id == appointment_id, AP.c.status.in_(("booked", "confirmed"))).values(status="done", updated_at=now))
     audit(conn, biz["id"], "edit_plan", user_id=user_id, contact_id=c["appt"].get("contact_id"))
     return {"next_date": nxt, "weeks": w, "track": c["plan"]["track"]}
@@ -637,3 +680,262 @@ def upcoming(conn: Connection, biz: dict, now: datetime | None = None, days: int
         st = "review" if r["status"] == "needs_review" else "ready" if r["submitted_at"] else "missing"
         out.append({**dict(r), "state": st})
     return out
+
+
+# ================================================================ facial01b: what happens around the visit
+FPK = db.facial_packages
+TIPS = {  # 9.5: the home-care tip by track (after-care message)
+    "oily": ("Limpie su cara mañana y noche con un limpiador en gel y use una hidratante ligera libre de aceites.",
+             "Cleanse morning and night with a gel cleanser and use a light oil-free moisturizer."),
+    "combination": ("Use un limpiador suave y una hidratante ligera; en la zona T, menos producto.",
+                    "Use a gentle cleanser and a light moisturizer; less product on the T-zone."),
+    "normal": ("Mantenga su rutina simple: limpiador suave, hidratante y protector solar diario.",
+               "Keep your routine simple: gentle cleanser, moisturizer and daily sunscreen."),
+    "dry": ("Use un limpiador en crema y una hidratante rica; evite el agua muy caliente en la cara.",
+            "Use a cream cleanser and a rich moisturizer; avoid very hot water on your face."),
+    "sensitive": ("Use productos sin fragancia y pruebe cualquier producto nuevo en una zona pequeña primero.",
+                  "Use fragrance-free products and patch-test anything new first."),
+    "acne": ("No toque ni apriete los granitos; use un limpiador suave y cambie su funda de almohada seguido.",
+             "Don't touch or squeeze breakouts; use a gentle cleanser and change your pillowcase often."),
+}
+MSG = {
+    "remind": ("Hola {name}, para preparar su facial a la medida de su piel, conteste este cuestionario corto (menos de 3 minutos): {link}",
+               "Hi {name}, to prepare your facial for your skin, please answer this short questionnaire (under 3 minutes): {link}"),
+    "aftercare": ("¡Gracias por venir, {name}! Para cuidar su piel las próximas horas:\n• Evite el maquillaje 6–12 horas.\n"
+                  "• Nada de sol directo, gimnasio, sauna ni alberca por 24 horas.\n• No use exfoliantes, retinol ni ácidos por 2–3 días.\n"
+                  "• Use protector solar todos los días.\nConsejo para su piel: {tip}\nSu próximo facial recomendado: semana del {when}. Agende aquí: {link}",
+                  "Thank you for coming, {name}! To care for your skin in the next hours:\n• No makeup for 6–12 hours.\n"
+                  "• No direct sun, gym, sauna or pool for 24 hours.\n• No scrubs, retinol or acids for 2–3 days.\n"
+                  "• Use sunscreen every day.\nTip for your skin: {tip}\nYour next recommended facial: week of {when}. Book here: {link}"),
+    "rebook": ("Hola {name}, se acerca su próximo facial recomendado (semana del {when}). Mantener la frecuencia ayuda a que los resultados duren. Agende aquí: {link}",
+               "Hi {name}, your next recommended facial is coming up (week of {when}). Keeping the rhythm helps results last. Book here: {link}"),
+    "rebook_last": ("Hola {name}, ya pasó la fecha de su facial recomendado. Cuando quiera, aquí tiene un espacio: {link}",
+                    "Hi {name}, your recommended facial date has passed. Whenever you like, here is a spot: {link}"),
+    "owner_noform": ("Ficha de piel: {who} ({time}) no contestó el cuestionario. Haga la consulta completa en persona; su ficha tiene un plan suave.",
+                     "Skin prep: {who} ({time}) did not answer the questionnaire. Do the full in-person consultation; her card has a gentle plan."),
+    "owner_summary": ("Mañana, fichas de piel:\n{lines}\nÁbralas en Fichas de piel.", "Tomorrow, skin prep:\n{lines}\nOpen them in Skin prep."),
+}
+EVENT_WORDS = ("novia", "evento", "bride", "event", "boda", "wedding")
+
+
+def _w(key: str, lang: str, **kw) -> str:
+    es, en = MSG[key]
+    return (es if (lang or "").startswith("es") else en).format(**kw)
+
+
+def _first(name: str | None) -> str:
+    return ((name or "").strip().split(" ") or [""])[0] or ""
+
+
+def _booking_link(biz: dict, week: date | None = None) -> str:
+    from .. import config
+    if not biz.get("slug"):
+        return config.PUBLIC_URL()
+    return f"{config.PUBLIC_URL()}/b/{biz['slug']}" + (f"?d={week.isoformat()}" if week else "")
+
+
+def _when(d: date, lang: str) -> str:
+    from babel.dates import format_date
+    return format_date(d, "d 'de' MMMM" if (lang or "").startswith("es") else "MMMM d", locale="es" if (lang or "").startswith("es") else "en")
+
+
+def is_event_service(title: str) -> bool:
+    t_ = (title or "").lower()
+    return any(w in t_ for w in EVENT_WORDS)
+
+
+# ---- packages (5.2): sessions sold, used one per completed visit
+def sell_package(conn: Connection, biz: dict, contact_id: UUID, *, name: str, sessions: int, price_minor: int | None = None) -> dict:
+    name = (name or "").strip()[:120]
+    if not name:
+        raise Invalid("Escriba el nombre del paquete · Write the package name")
+    if not 1 <= int(sessions) <= 50:
+        raise Invalid("Sesiones: de 1 a 50 · Sessions: 1 to 50")
+    return dict(conn.execute(insert(FPK).values(business_id=biz["id"], contact_id=contact_id, name=name,
+                                                sessions_total=int(sessions), price_minor=price_minor).returning(FPK)).mappings().one())
+
+
+def packages_of(conn: Connection, business_id: UUID, contact_id: UUID | None) -> list[dict]:
+    if not contact_id:
+        return []
+    rows = conn.execute(select(FPK).where(FPK.c.business_id == business_id, FPK.c.contact_id == contact_id)
+                        .order_by(FPK.c.created_at)).mappings()
+    return [{**dict(r), "left": r["sessions_total"] - r["sessions_used"]} for r in rows]
+
+
+def use_session(conn: Connection, business_id: UUID, package_id: UUID) -> bool:
+    """One session used — atomically, never past the total."""
+    return conn.execute(update(FPK).where(FPK.c.business_id == business_id, FPK.c.id == package_id,
+                                          FPK.c.sessions_used < FPK.c.sessions_total)
+                        .values(sessions_used=FPK.c.sessions_used + 1)).rowcount == 1
+
+
+# ---- ARCO (12): her health data out, or gone
+def export_contact(conn: Connection, biz: dict, contact_id: UUID, *, user_id=None) -> dict:
+    forms = conn.execute(select(SF).where(SF.c.business_id == biz["id"], SF.c.contact_id == contact_id)).mappings().all()
+    appts = [f["appointment_id"] for f in forms]
+    plans = conn.execute(select(PP).where(PP.c.business_id == biz["id"], PP.c.appointment_id.in_(appts))).mappings().all() if appts else []
+    audit(conn, biz["id"], "export", user_id=user_id, contact_id=contact_id)
+    return {"questionnaires": [{"appointment_id": str(f["appointment_id"]), "submitted_at": str(f["submitted_at"] or ""),
+                                "consent_at": str(f["consent_at"] or ""), "consent_version": f["consent_version"],
+                                "answers": json.loads(crypto.open_text(f["answers"])) if f["answers"] else None} for f in forms],
+            "visits": [{"appointment_id": str(p["appointment_id"]), "track": p["track"], "next_date": str(p["next_date"] or ""),
+                        "notes": crypto.open_text(p["visit_notes"]) if p["visit_notes"] else ""} for p in plans]}
+
+
+def erase_contact(conn: Connection, biz: dict, contact_id: UUID, *, user_id=None, why: str = "erase") -> int:
+    """Her questionnaires and prep cards deleted (the appointments themselves stay). -> rows removed."""
+    appts = [r[0] for r in conn.execute(select(SF.c.appointment_id).where(SF.c.business_id == biz["id"], SF.c.contact_id == contact_id))]
+    appts += [r[0] for r in conn.execute(select(AP.c.id).where(AP.c.business_id == biz["id"], AP.c.contact_id == contact_id))]
+    n = 0
+    if appts:
+        n += conn.execute(PP.delete().where(PP.c.business_id == biz["id"], PP.c.appointment_id.in_(appts))).rowcount
+    n += conn.execute(SF.delete().where(SF.c.business_id == biz["id"], SF.c.contact_id == contact_id)).rowcount
+    audit(conn, biz["id"], why, user_id=user_id, contact_id=contact_id)
+    return n
+
+
+def retention_years(biz: dict) -> int | None:
+    v = (biz.get("features") or {}).get("facial_retention_years")
+    return int(v) if isinstance(v, int) and 1 <= v <= 20 else None
+
+
+def summary_hour(biz: dict) -> int:
+    v = (biz.get("features") or {}).get("facial_summary_hour")
+    return int(v) if isinstance(v, int) and 0 <= v <= 23 else 19
+
+
+# ---- the job step (every minute): reminders, the owner's notes, after-care, rebooking, retention
+def round_(now: datetime | None = None, http=None) -> dict:
+    from . import contracts as K
+    from . import owner as OW
+    now = now or datetime.now(timezone.utc)
+    stats = {"reminded": 0, "owner_noform": 0, "aftercare": 0, "rebook": 0, "summary": 0, "erased": 0}
+    with db.tx() as conn:
+        bizs = [dict(r) for r in conn.execute(select(db.businesses).where(
+            db.businesses.c.features["facial_prep"].as_boolean().is_(True), db.businesses.c.suspended_at.is_(None))).mappings()]
+    for biz in bizs:
+        lang = biz.get("language") or "es"
+        tz = ZoneInfo(biz["timezone"])
+        # 4.4 questionnaire reminders: 24 h after booking, again 24 h before; 3 h before, the owner hears it
+        with db.tx() as conn:
+            rows = [dict(r) for r in conn.execute(
+                select(SF.c.id, SF.c.token, SF.c.reminded, SF.c.created_at, SF.c.contact_id, AP.c.starts_at, AP.c.id.label("aid"))
+                .select_from(SF.join(AP, AP.c.id == SF.c.appointment_id))
+                .where(SF.c.business_id == biz["id"], SF.c.submitted_at.is_(None), AP.c.status.in_(("booked", "confirmed")),
+                       AP.c.starts_at > now, SF.c.reminded < 3)).mappings()]
+        for r in rows:
+            left = r["starts_at"] - now
+            step = None
+            if left <= timedelta(hours=3):
+                step = "owner"
+            elif r["reminded"] == 0 and r["created_at"] <= now - timedelta(hours=24):
+                step = 1
+            elif r["reminded"] <= 1 and left <= timedelta(hours=24) and r["created_at"] <= now - timedelta(hours=2):
+                step = 2
+            if step is None:
+                continue
+            with db.tx() as conn:                              # claimed first: never twice
+                if not conn.execute(update(SF).where(SF.c.id == r["id"], SF.c.reminded == r["reminded"])
+                                    .values(reminded=3 if step == "owner" else step)).rowcount:
+                    continue
+                contact = conn.execute(select(db.contacts).where(db.contacts.c.id == r["contact_id"])).mappings().first() \
+                    if r["contact_id"] else None
+            if step == "owner":
+                ol = OW.lang_of(biz)
+                text = _w("owner_noform", ol, who=(contact or {}).get("name") or "—",
+                          time=r["starts_at"].astimezone(tz).strftime("%H:%M"))
+                with db.tx() as conn:
+                    a = OW.ask(conn, biz, "notice", text, {"text": text, "appointment_id": str(r["aid"])}, by="valeria",
+                               dedupe=f"facial:noform:{r['aid']}", owner_says_go=True, now=now)
+                if a:
+                    OW.run_now(biz, a["id"], http=http, now=now)
+                    stats["owner_noform"] += 1
+                continue
+            if contact and not contact.get("deleted_at"):
+                from .. import config
+                link = f"{config.PUBLIC_URL()}/piel/{r['token']}"
+                ch, _why = K._deliver(biz, "facial", contact["id"], _w("remind", lang, name=_first(contact["name"]), link=link),
+                                      http=http, now=now)
+                stats["reminded"] += 1 if ch else 0
+        # after-care (once, within 2 days of «completed») and rebooking (marketing consent only; stops once booked)
+        with db.tx() as conn:
+            done = [dict(r) for r in conn.execute(
+                select(PP.c.id, PP.c.track, PP.c.next_date, PP.c.aftercare_at, PP.c.rebook_n, PP.c.completed_at, AP.c.contact_id)
+                .select_from(PP.join(AP, AP.c.id == PP.c.appointment_id))
+                .where(PP.c.business_id == biz["id"], PP.c.completed_at.isnot(None),
+                       ((PP.c.aftercare_at.is_(None)) & (PP.c.completed_at > now - timedelta(days=2)))
+                       | ((PP.c.rebook_n < 2) & PP.c.next_date.isnot(None)))).mappings()]
+        today = now.astimezone(tz).date()
+        for p in done:
+            with db.tx() as conn:
+                contact = conn.execute(select(db.contacts).where(db.contacts.c.id == p["contact_id"])).mappings().first() \
+                    if p["contact_id"] else None
+            if not contact or contact.get("deleted_at"):
+                continue
+            name = _first(contact["name"])
+            if p["aftercare_at"] is None and p["completed_at"] > now - timedelta(days=2):
+                with db.tx() as conn:
+                    if not conn.execute(update(PP).where(PP.c.id == p["id"], PP.c.aftercare_at.is_(None)).values(aftercare_at=now)).rowcount:
+                        continue
+                nd = p["next_date"] or today
+                tip = TIPS.get(p["track"] or "normal", TIPS["normal"])[0 if lang.startswith("es") else 1]
+                ch, _ = K._deliver(biz, "facial", contact["id"], _w("aftercare", lang, name=name, tip=tip, when=_when(nd, lang),
+                                                                     link=_booking_link(biz, nd)), http=http, now=now)
+                stats["aftercare"] += 1 if ch else 0
+                continue
+            if not p["next_date"] or p["rebook_n"] >= 2:
+                continue
+            due = (p["rebook_n"] == 0 and today >= p["next_date"] - timedelta(days=load_rules()["rebook_before_days"])) or \
+                  (p["rebook_n"] == 1 and today >= p["next_date"] + timedelta(days=load_rules()["rebook_after_days"]))
+            if not due:
+                continue
+            with db.tx() as conn:
+                booked = conn.execute(select(AP.c.id).where(AP.c.business_id == biz["id"], AP.c.contact_id == contact["id"],
+                                                            AP.c.starts_at > now, AP.c.status.in_(("booked", "confirmed"))).limit(1)).first()
+                if booked or not contact["marketing_consent"]:
+                    conn.execute(update(PP).where(PP.c.id == p["id"]).values(rebook_n=2))     # booked or no consent: stop
+                    continue
+                if not conn.execute(update(PP).where(PP.c.id == p["id"], PP.c.rebook_n == p["rebook_n"])
+                                    .values(rebook_n=p["rebook_n"] + 1)).rowcount:
+                    continue
+            key = "rebook" if p["rebook_n"] == 0 else "rebook_last"
+            ch, _ = K._deliver(biz, "facial", contact["id"], _w(key, lang, name=name, when=_when(p["next_date"], lang),
+                                                               link=_booking_link(biz, p["next_date"])), http=http, now=now)
+            stats["rebook"] += 1 if ch else 0
+        # 4.5 the evening summary of tomorrow (no health words: «revisar» / «sin cuestionario» only)
+        local = now.astimezone(tz)
+        if local.hour >= summary_hour(biz):
+            tomorrow = local.date() + timedelta(days=1)
+            start = datetime.combine(tomorrow, datetime.min.time(), tz)
+            with db.tx() as conn:
+                rows = upcoming(conn, biz, now=start, days=1)
+                rows = [r for r in rows if r["starts_at"] >= start]
+                names = {r[0]: r[1] for r in conn.execute(select(db.contacts.c.id, db.contacts.c.name).where(
+                    db.contacts.c.id.in_([r["contact_id"] for r in rows if r["contact_id"]])))} if rows else {}
+            if rows:
+                ol = OW.lang_of(biz)
+                es = ol.startswith("es")
+                st = {"review": "⚠️ revisar" if es else "⚠️ review", "ready": "lista" if es else "ready",
+                      "missing": "sin cuestionario" if es else "no questionnaire"}
+                lines = "\n".join(f"• {r['starts_at'].astimezone(tz).strftime('%H:%M')} {names.get(r['contact_id']) or r['title']}"
+                                  f" · {t('track.' + r['track'], ol) + ' · ' if r['track'] else ''}{st[r['state']]}" for r in rows)
+                text = _w("owner_summary", ol, lines=lines)
+                with db.tx() as conn:
+                    a = OW.ask(conn, biz, "notice", text, {"text": text}, by="valeria",
+                               dedupe=f"facial:summary:{tomorrow.isoformat()}", owner_says_go=True, now=now)
+                if a:
+                    OW.run_now(biz, a["id"], http=http, now=now)
+                    stats["summary"] += 1
+        # 12 retention: health data of clients with no visit in N years (the owner's setting) is erased
+        years = retention_years(biz)
+        if years:
+            cutoff = now - timedelta(days=365 * years)
+            with db.tx() as conn:
+                stale = [r[0] for r in conn.execute(
+                    select(SF.c.contact_id).where(SF.c.business_id == biz["id"], SF.c.contact_id.isnot(None))
+                    .group_by(SF.c.contact_id)) if not conn.execute(select(AP.c.id).where(
+                        AP.c.business_id == biz["id"], AP.c.contact_id == r[0], AP.c.starts_at > cutoff).limit(1)).first()]
+                for cid in stale:
+                    stats["erased"] += erase_contact(conn, biz, cid, why="retention")
+    return stats

@@ -13,7 +13,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 
-from .. import db
+import json
+
+from .. import crypto, db
 from ..services import Invalid, NotFound
 from ..services import facial as FA
 from . import _ctx, _flash, _form, _go, _guard, _lang, _limit, _own, render
@@ -37,7 +39,7 @@ L = {
            "status_review": "Esta cita espera su revisión: no se ha cancelado. Escríbale a la clienta.",
            "tray_n": "{n} de {m}", "edit": "Editar", "pressure.light": "Suave", "pressure.medium": "Media", "pressure.firm": "Firme",
            "side.hands_arms": "Manos y brazos", "side.feet": "Pies", "no_form_yet": "Aún no contesta",
-           "make_link": "Crear enlace del cuestionario"},
+           "make_link": "Crear enlace del cuestionario", "settings": "Ajustes", "years": "Borrar los datos de salud de clientas sin visita en (años; vacío = mientras sea clienta)", "hour": "Resumen de mañana por WhatsApp a las (hora)", "packages": "Paquetes", "sell": "Vender paquete", "sessions": "Sesiones", "left": "quedan {n} de {m}", "use_pkg": "Usar una sesión de", "no_pkg": "Sin paquete", "arco": "Sus datos de salud (derechos ARCO)", "export": "Descargar", "erase": "Borrar sus datos de salud", "erase_q": "¿Borrar para siempre sus cuestionarios y fichas? Las citas se quedan."},
     "en": {"title": "Skin prep cards", "intro": "Each client answers her questionnaire before coming; here is her plan, step by step.",
            "on": "Switch on skin prep", "off": "Switch off", "is_on": "On", "is_off": "Off", "products": "Products",
            "missing": "No questionnaire", "ready": "Ready", "review": "Review", "none": "No appointments in the next 7 days.",
@@ -53,7 +55,7 @@ L = {
            "status_review": "This booking waits for your review: it was not cancelled. Write to the client.",
            "tray_n": "{n} of {m}", "edit": "Edit", "pressure.light": "Light", "pressure.medium": "Medium", "pressure.firm": "Firm",
            "side.hands_arms": "Hands and arms", "side.feet": "Feet", "no_form_yet": "Not answered yet",
-           "make_link": "Make the questionnaire link"},
+           "make_link": "Make the questionnaire link", "settings": "Settings", "years": "Erase health data of clients with no visit in (years; empty = while she is a client)", "hour": "Tomorrow's summary on WhatsApp at (hour)", "packages": "Packages", "sell": "Sell a package", "sessions": "Sessions", "left": "{n} of {m} left", "use_pkg": "Use a session of", "no_pkg": "No package", "arco": "Her health data (ARCO rights)", "export": "Download", "erase": "Erase her health data", "erase_q": "Erase her questionnaires and prep cards for good? The appointments stay."},
 }
 SLOT_NAMES = {
     "eye_makeup_remover": ("Desmaquillante de ojos", "Eye makeup remover"), "cleansing_oil_balm": ("Aceite o bálsamo limpiador", "Cleansing oil or balm"),
@@ -86,6 +88,10 @@ SUPPLY_NAMES = {"cotton": ("Algodón", "Cotton pads"), "gauze": ("Gasa o pañuel
                 "gloves": ("Guantes", "Gloves"), "headband": ("Diadema", "Headband"), "hair_cover": ("Gorro", "Hair cover"), "towels": ("Toallas", "Towels")}
 
 
+FOCUS_EN = {"limpieza_profunda": "Deep cleanse", "anti_acne": "Anti-acne", "hidratacion": "Hydration", "calmante": "Calming",
+            "luminosidad": "Glow", "antiedad": "Anti-aging and firmness", "recomienden": "You recommend"}
+
+
 def _l(lang: str) -> str:
     return "es" if (lang or "").startswith("es") else "en"
 
@@ -106,8 +112,28 @@ def _public(request: Request, token: str, *, error: str | None = None, values: d
     lang = _l(hl)
     qs = [{"key": k, "kind": kind, "q": q[0] if lang == "es" else q[1],
            "opts": [{"key": o[0], "label": o[1] if lang == "es" else o[2]} for o in opts]} for k, kind, q, opts in FA.QUESTIONS]
+    es = lang == "es"
+    if not form["focus"]:                                     # 5.3: the focus, when the booking didn't pick it
+        qs.insert(0, {"key": "focus", "kind": "one", "q": "¿Qué quiere que trabajemos?" if es else "What should we focus on?",
+                      "opts": [{"key": k, "label": FA.FOCUS_NAMES[k] if es else FOCUS_EN[k]} for k in FA.FOCUS_NAMES]})
+    if not form["upgrades"]:
+        qs.append({"key": "upgrades", "kind": "many_opt", "q": "¿Quiere agregar algo? (opcional)" if es else "Add anything? (optional)",
+                   "opts": [{"key": u, "label": FA.t("up." + u, lang)} for u in FA.load_rules()["upgrades"]]})
+    event = FA.is_event_service(appt["title"]) and not form["event_date"]
+    prev = {}
+    with db.tx() as conn:                                     # 4.3: a returning client starts from her last answers
+        if form["contact_id"] and not values:
+            last = conn.execute(db.skin_forms.select().where(db.skin_forms.c.contact_id == form["contact_id"],
+                                                             db.skin_forms.c.submitted_at.isnot(None))
+                                .order_by(db.skin_forms.c.submitted_at.desc()).limit(1)).mappings().first()
+            if last and last["answers"]:
+                prev = json.loads(crypto.open_text(last["answers"]))
+                for k in ("skin_conditions", "medications", "recent_procedures", "health", "active_breakouts", "upgrades",
+                          "focus", "event_date", "minor"):
+                    prev.pop(k, None)                         # what changes often is asked fresh
     ctx = {"biz": biz, "user": None, "actor": "public", "role": None, "businesses": []}
-    resp = render(request, "facial_form.html", ctx, form=form, appt=appt, qs=qs, lang=lang, error=error, values=values or {},
+    resp = render(request, "facial_form.html", ctx, form=form, appt=appt, qs=qs, lang=lang, error=error, values=values or prev,
+                  returning=bool(prev), event=event,
                   result=result, s=biz.get("site") or {}, token=token, done=bool(form["submitted_at"]) and not result)
     resp.status_code = status
     resp.headers["X-Robots-Tag"] = "noindex"
@@ -130,7 +156,7 @@ async def piel_send(request: Request, token: str):
     for k, v in raw.multi_items():
         if isinstance(v, str):
             f.setdefault(k, []).append(v)
-    flat = {k: (v if k in ("concerns", "skin_conditions", "medications", "recent_procedures", "health", "allergies") else v[0])
+    flat = {k: (v if k in ("concerns", "skin_conditions", "medications", "recent_procedures", "health", "allergies", "upgrades") else v[0])
             for k, v in f.items()}
     if flat.get("website"):                                   # honeypot
         return _go(f"/piel/{token}")
@@ -186,6 +212,7 @@ async def facial_home(request: Request):
     for r in rows:
         r["track_name"] = FA.t("track." + r["track"], lang) if r["track"] else ""
     return render(request, "facial_home.html", ctx, page="facial", L=L[lang], rows=rows, on=FA.enabled(biz),
+                  years=FA.retention_years(biz) or "", hour=FA.summary_hour(biz),
                   empty=[_nm(SLOT_NAMES, s, lang) for s in empty])
 
 
@@ -200,6 +227,33 @@ async def facial_switch(request: Request):
     with db.tx() as conn:
         conn.execute(update(db.businesses).where(db.businesses.c.id == ctx["biz"]["id"]).values(features=feats))
     return _go("/app/facial")
+
+
+@router.post("/app/facial/settings")
+@_guard
+async def facial_settings(request: Request):
+    ctx = _own(request)
+    f = await _form(request)
+    from sqlalchemy import update
+    feats = dict(ctx["biz"].get("features") or {})
+    y, h = (f.get("years") or "").strip(), (f.get("hour") or "").strip()
+    feats["facial_retention_years"] = int(y) if y.isdigit() and 1 <= int(y) <= 20 else None
+    feats["facial_summary_hour"] = int(h) if h.isdigit() and 0 <= int(h) <= 23 else 19
+    with db.tx() as conn:
+        conn.execute(update(db.businesses).where(db.businesses.c.id == ctx["biz"]["id"]).values(features=feats))
+    return _go("/app/facial")
+
+
+@router.get("/app/facial/export/{contact_id}")
+@_guard
+async def facial_export(request: Request, contact_id: UUID):
+    """ARCO (access): her health data as a file, for her."""
+    ctx = _own(request)
+    from fastapi.responses import Response
+    with db.tx() as conn:
+        data = FA.export_contact(conn, ctx["biz"], contact_id, user_id=(ctx.get("user") or {}).get("id"))
+    return Response(json.dumps(data, ensure_ascii=False, indent=1), media_type="application/json",
+                    headers={"Content-Disposition": 'attachment; filename="datos-de-salud.json"', "Cache-Control": "no-store"})
 
 
 @router.get("/app/facial/products")
@@ -298,5 +352,22 @@ async def facial_card_post(request: Request, appt_id: UUID):
             FA.form_for(conn, biz, appt)
         elif f.get("complete"):
             w = f.get("weeks") or ""
-            FA.complete(conn, biz, appt_id, notes=f.get("notes", ""), weeks=int(w) if w.isdigit() else None, user_id=uid)
+            pk = f.get("package") or ""
+            FA.complete(conn, biz, appt_id, notes=f.get("notes", ""), weeks=int(w) if w.isdigit() else None, user_id=uid,
+                        package_id=UUID(pk) if len(pk) == 36 else None)
+        elif f.get("sell") and ctx["role"] == "owner":
+            appt = dict(conn.execute(db.appointments.select().where(db.appointments.c.business_id == biz["id"],
+                                                                    db.appointments.c.id == appt_id)).mappings().one())
+            n = f.get("sessions") or "3"
+            if appt.get("contact_id"):
+                try:
+                    FA.sell_package(conn, biz, appt["contact_id"], name=f.get("pname") or "Paquete", sessions=int(n) if n.isdigit() else 3)
+                except Invalid as e:
+                    _flash(request, "x", "warn", raw=str(e))
+        elif f.get("erase") and ctx["role"] == "owner":
+            appt = dict(conn.execute(db.appointments.select().where(db.appointments.c.business_id == biz["id"],
+                                                                    db.appointments.c.id == appt_id)).mappings().one())
+            if appt.get("contact_id"):
+                FA.erase_contact(conn, biz, appt["contact_id"], user_id=uid)
+            return _go("/app/facial")
     return _go(f"/app/facial/{appt_id}" + ("#tray" if f.get("tick") else ""))

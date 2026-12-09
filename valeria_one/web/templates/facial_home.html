@@ -9,6 +9,13 @@
   <span><span class="pill {{ 'ok' if on else '' }}">{{ L.is_on if on else L.is_off }}</span></span>
   <button class="btn {{ '' if on else 'primary' }} fit">{{ L.off if on else L.on }}</button>
 </form>{% endif %}
+{% if on and ctx.role == "owner" %}
+<details class="card"><summary><b>{{ L.settings }}</b></summary>
+  <form method="post" action="/app/facial/settings" style="margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="fs-y">{{ L.years }}</label><input id="fs-y" name="years" inputmode="numeric" value="{{ years }}" style="max-width:120px">
+    <label for="fs-h">{{ L.hour }}</label><input id="fs-h" name="hour" inputmode="numeric" value="{{ hour }}" style="max-width:120px">
+    <button class="btn fit" style="margin-top:10px">{{ L.save }}</button></form></details>
+{% endif %}
 {% if on %}
   {% if empty %}<div class="card"><b>{{ L.empty_slots }} ({{ empty|length }})</b>
     <p class="muted small" style="margin:6px 0 0">{{ empty[:8]|join(' · ') }}{% if empty|length > 8 %} …{% endif %}</p>
