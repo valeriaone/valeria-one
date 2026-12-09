@@ -1,6 +1,8 @@
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
+# wa69: ffmpeg turns her spoken answers into WhatsApp voice notes (ogg/opus)
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY valeria_one ./valeria_one
 RUN pip install --no-cache-dir .

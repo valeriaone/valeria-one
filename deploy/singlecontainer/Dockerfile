@@ -11,7 +11,7 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 # PostgreSQL server + client from the base distro (no extra apt repos), plus a tiny process supervisor.
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      postgresql postgresql-client \
+      postgresql postgresql-client ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
