@@ -504,3 +504,19 @@ def test_only_facials_get_the_questionnaire_in_a_full_salon(client):
     assert "Manicure en gel" not in client.get("/app/facial").text
     assert "skin_token" in _book(biz, svc, days=3)                           # «Facial Signature» still does
     assert F.is_facial("Hydrafacial") and F.is_facial("Limpieza profunda") and not F.is_facial("Extensiones de pestañas")
+
+
+def test_at_its_own_address_the_client_never_sees_ours(client):
+    from valeria_one.web import studio as WS
+    biz, svc = _spa(client)
+    with db.tx() as conn:
+        conn.execute(update(db.businesses).where(db.businesses.c.id == biz["id"]).values(studio_host="salon.example.test"))
+        biz = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == biz["id"])).mappings().one())
+    WS._hosts["at"] = 0
+    assert F.base_url(biz) == "https://salon.example.test" and F._booking_link(biz).startswith("https://salon.example.test/b/")
+    tok = _book(biz, svc)["skin_token"]
+    from fastapi.testclient import TestClient
+    from valeria_one.api import app
+    own = TestClient(app, raise_server_exceptions=False, base_url="https://salon.example.test")
+    r = own.get(f"/piel/{tok}?hl=es", follow_redirects=False)
+    assert r.status_code == 200 and "¿Cómo describiría su piel?" in r.text      # served on her address, not sent to ours

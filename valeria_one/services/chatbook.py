@@ -384,7 +384,8 @@ def _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http=None) -> s
     skin = ""
     if res.get("skin_token"):                                  # facial01: health questions go through a private link, never the chat
         from .. import config
-        url = f"{config.PUBLIC_URL()}/piel/{res['skin_token']}"
+        from . import facial as FA
+        url = f"{FA.base_url(biz)}/piel/{res['skin_token']}"
         skin = (f"Último paso: cuéntenos de su piel en menos de 3 minutos, en privado, para prepararle la cabina: {url}"
                 if lang.startswith("es") else f"Last step: tell us about your skin in under 3 minutes, privately, so your room is ready: {url}?hl=en")
     tail = "\n\n".join(x for x in (skin, money_lines, CC.add_lines(biz, a, lang), CC._t("sc_change_hint", lang)) if x)   # sch01: into their calendar

@@ -510,6 +510,12 @@ def is_facial(service_name: str | None) -> bool:
     return any(w in n for w in FACIAL_WORDS)
 
 
+def base_url(biz: dict) -> str:
+    """piel01: the business's own address when it has one (its clients never see ours), else this server's."""
+    from .. import config
+    return f"https://{biz['studio_host']}" if biz.get("studio_host") else config.PUBLIC_URL()
+
+
 def enabled(biz: dict) -> bool:
     """The facial prep is on only where the owner switched it on (features.facial_prep)."""
     return not biz.get("suspended_at") and (biz.get("features") or {}).get("facial_prep") is True
@@ -752,10 +758,9 @@ def _first(name: str | None) -> str:
 
 
 def _booking_link(biz: dict, week: date | None = None) -> str:
-    from .. import config
     if not biz.get("slug"):
-        return config.PUBLIC_URL()
-    return f"{config.PUBLIC_URL()}/b/{biz['slug']}" + (f"?d={week.isoformat()}" if week else "")
+        return base_url(biz)
+    return f"{base_url(biz)}/b/{biz['slug']}" + (f"?d={week.isoformat()}" if week else "")
 
 
 def _when(d: date, lang: str) -> str:
@@ -878,7 +883,7 @@ def round_(now: datetime | None = None, http=None) -> dict:
                 continue
             if contact and not contact.get("deleted_at"):
                 from .. import config
-                link = f"{config.PUBLIC_URL()}/piel/{r['token']}"
+                link = f"{base_url(biz)}/piel/{r['token']}"
                 ch, _why = K._deliver(biz, "facial", contact["id"], _w("remind", lang, name=_first(contact["name"]), link=link),
                                       http=http, now=now)
                 stats["reminded"] += 1 if ch else 0
