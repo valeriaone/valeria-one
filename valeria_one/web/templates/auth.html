@@ -16,7 +16,7 @@
   <p class="vx-tag">{{ _('tagline') }}</p></aside>{% endif %}
 <div class="box">
   {% if brand %}<div class="hero">
-    <div class="sbrand" style="border:0;text-align:center"><b style="font-size:40px">{{ brand.name }}</b><span>{{ _('st_office') }} · Studio</span></div>
+    <div class="sbrand" style="border:0;text-align:center"><b style="font-size:40px">{{ brand.name }}</b><span>{{ _('st_office') }}{% if brand_studio %} · Studio{% endif %}</span></div>
   </div>
   {% else %}<div class="hero">
     <span class="vx-mini" aria-hidden="true"></span><img src="/static/icon.svg" alt="">

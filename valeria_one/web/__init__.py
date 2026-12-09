@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo, available_timezones
 
 from babel.dates import format_date, format_datetime, format_time
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 
@@ -300,6 +300,8 @@ def render(request: Request, name: str, ctx: dict | None, **kw) -> HTMLResponse:
             "industry": packs.industry(biz["industry"]) if biz else None,
             "layout": "base_studio.html" if _in_studio(request, biz) else "base.html",
             "office_url": "" if getattr(request.state, "studio_biz", None) else config.PUBLIC_URL(),
+            "own_host": bool(getattr(request.state, "studio_biz", None)),   # ownoffice01: the business's own address
+            "brand_studio": bool(_brand(request, biz)) and blocks.on(_brand(request, biz), "studio") if not office else False,
             "brand": None if office else _brand(request, biz),     # app01: a business's own look stays on its own pages
             "office": office,
             "signed_in": bool(request.session.get("business_id")),   # app01: the public pages offer "Open my app"
@@ -607,7 +609,7 @@ async def new_password_save(request: Request):
         log(conn, ctx["biz"]["id"], "user.password_set", ctx["actor"], ctx["user"]["id"])
     _sign_in(request, ctx["user"]["id"], ctx["biz"]["id"])         # this browser stays in; every other one is signed out
     _flash(request, "password_changed")
-    return _go("/studio" if getattr(request.state, "studio_biz", None) else "/app")
+    return _go("/studio" if getattr(request.state, "studio_biz", None) and blocks.on(ctx["biz"], "studio") else "/app")
 
 
 # ---------------------------------------------------------------- plans and prices (servers that charge), or free
@@ -1792,6 +1794,31 @@ def _sig(appt_id) -> str:
 async def book_home(request: Request, slug: str):
     ctx, svcs = _pub(request, slug)
     return render(request, "book.html", ctx, step="service", svcs=svcs, slug=slug)
+
+
+@router.get("/b/{slug}/menu.json")
+async def book_menu(request: Request, slug: str):
+    """menu01 (v0.68.1): the business's own website (any site, e.g. valebelleza.valai.mx) shows its live menu — services,
+    minutes, prices and hours exactly as the owner keeps them in the office. Public data only (what /b/<slug> shows).
+    A service named «Uñas · Manicure en gel» (or «Uñas: …») is listed under «Uñas»."""
+    from ..services import booking as BK
+    try:
+        ctx, svcs = _pub(request, slug)
+    except NotFound:
+        return JSONResponse({"error": "not found"}, status_code=404, headers={"Access-Control-Allow-Origin": "*"})
+    biz = ctx["biz"]
+    loc = _locale(biz, biz.get("language") or "es")
+    base = config.PUBLIC_URL()
+    out = []
+    for x in svcs:
+        cat, _, title = next(((a, s_, b) for a, s_, b in [x["name"].partition(sep) for sep in (" · ", ": ")] if s_), ("", "", x["name"]))
+        out.append({"id": str(x["id"]), "name": x["name"], "category": cat.strip(), "title": title.strip(), "minutes": x["minutes"],
+                    "price_minor": x["price_minor"],
+                    "price": money.fmt(int(x["price_minor"]), biz["currency"], locale=loc) if x["price_minor"] is not None else "",
+                    "book_url": f"{base}/b/{biz['slug']}/{x['id']}"})
+    return JSONResponse({"business": biz["name"], "slug": biz["slug"], "booking_url": f"{base}/b/{biz['slug']}", "currency": biz["currency"],
+                         "hours": biz.get("hours") or {}, "services": out},
+                        headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=60"})
 
 
 @router.get("/b/{slug}/{service_id}")

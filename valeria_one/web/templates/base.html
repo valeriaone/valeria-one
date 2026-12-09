@@ -3,8 +3,8 @@
 <html lang="{{ lang }}" dir="{{ 'rtl' if rtl else 'ltr' }}"{% if trade %} data-trade="{{ trade }}"{% endif %}>
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}{{ _(page) if page is defined else 'Valeria One' }}{% endblock %}{% block title_tail %} · Valeria One{% endblock %}</title>
-<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<title>{% block title %}{{ _(page) if page is defined else 'Valeria One' }}{% endblock %}{% block title_tail %} · {{ (biz.name if own_host and biz else (brand.name if brand else 'Valeria One')) }}{% endblock %}</title>
+{% if not own_host %}<link rel="icon" href="/static/icon.svg" type="image/svg+xml">{% endif %}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 {#- app01 (v0.15.0): Valeria One's own look (/static/vo.css: the website's tokens, faces and accent, calm for daily work), dark unless
     the person picked light. `office` = the page lives in the office shell below (it doesn't draw its own body): render() then never passes
@@ -30,12 +30,13 @@
 {% block body %}
 <div class="mbar">
   <button class="btn ghost" data-menu aria-label="{{ _('menu') }}">{{ i('menu') }}</button>
-  <a class="mb-brand" href="/app"><img src="/static/icon.svg" alt="" width="22" height="22"><b>{{ biz.name }}</b></a>
+  <a class="mb-brand" href="/app">{% if not own_host %}<img src="/static/icon.svg" alt="" width="22" height="22">{% endif %}<b>{{ biz.name }}</b></a>
   {% include "_vsw.html" %}
 </div>
 <div class="shell">
   <aside class="side">
-    <div class="brand"><img src="/static/icon.svg" alt="">Valeria One</div>
+    {#- ownoffice01: at the business's own address the office wears its name, not ours -#}
+    {% if own_host %}<div class="brand">{{ biz.name }}</div>{% else %}<div class="brand"><img src="/static/icon.svg" alt="">Valeria One</div>{% endif %}
     <div class="biz"><b>{{ biz.name }}</b>{{ label(industry.name) }} · {{ country_name(biz.country) }}{% if biz.sandbox %} · <span class="pill">demo</span>{% endif %}</div>
     <nav class="nav">
       {#- kit01 (v0.19): the menu is kits.menu() — the registry (kits.py), in this trade's order, only what is on for this
