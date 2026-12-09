@@ -1,0 +1,38 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.equipo }}{% endblock %}
+{% block style %}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:10px 6px;border-top:1px solid var(--line);vertical-align:middle}
+th{font-weight:500;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);border-top:0}td.n,th.n{text-align:right}.wrap{overflow-x:auto}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle;margin-right:8px}
+.pf{display:flex;gap:6px;align-items:center}.pf input{width:70px;padding:7px 9px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ T.equipo }}</h1></div>
+  <form method="get" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+    <div><label for="de">{{ T.from }}</label><input id="de" type="date" name="desde" value="{{ a }}"></div>
+    <div><label for="ha">{{ T.to }}</label><input id="ha" type="date" name="hasta" value="{{ b }}"></div>
+    <button class="btn sm">{{ T.show }}</button></form></div>
+<div class="card"><div class="k">{{ T.pay }} · {{ day(a) }} – {{ day(b) }}</div><div class="wrap"><table>
+  <tr><th>{{ T.person }}</th><th>{{ T.pct_services }} / {{ T.pct_products }}</th><th class="n">{{ T.n_services }}</th><th class="n">{{ T.services }}</th>
+    <th class="n">{{ T.products }}</th><th class="n">{{ T.tips }}</th><th class="n">{{ T.commission }}</th><th class="n">{{ T.owed }}</th><th></th></tr>
+  {% for p in rows %}<tr>
+    <td><span class="dot" style="background:{{ p.color or '#C9CBA7' }}"></span>{{ p.name }}</td>
+    <td><form method="post" class="pf"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="pay"><input type="hidden" name="id" value="{{ p.id }}">
+      <input name="sv" value="{{ '%g' % (p.service_bp / 100) }}" inputmode="decimal" aria-label="{{ T.pct_services }}">%
+      <input name="pr" value="{{ '%g' % (p.product_bp / 100) }}" inputmode="decimal" aria-label="{{ T.pct_products }}">%
+      <button class="btn sm">{{ T.save }}</button></form></td>
+    <td class="n">{{ p.services_n }}</td><td class="n">{{ fm(p.services_minor) }}</td><td class="n">{{ fm(p.products_minor) }}</td>
+    <td class="n">{{ fm(p.tips_minor) }}</td><td class="n">{{ fm(p.commission_minor) }}</td><td class="n"><b>{{ fm(p.owed_minor) }}</b></td>
+    <td><form method="post" onsubmit="return confirm('{{ T.remove }} {{ p.name }}?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="remove"><input type="hidden" name="id" value="{{ p.id }}"><button class="btn sm">{{ T.remove }}</button></form></td>
+  </tr>{% else %}<tr><td colspan="9" class="muted">—</td></tr>{% endfor %}
+</table></div></div>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="add">
+  <div class="k">{{ T.add_person }}</div><div class="grid3">
+    <div><label for="pn">{{ T.name }}</label><input id="pn" name="name" required maxlength="200"></div>
+    <div><label for="pp">{{ T.phone }}</label><input id="pp" name="phone" inputmode="tel"></div>
+    <div><label for="pc">{{ T.color }}</label><input id="pc" name="color" type="color" value="#c9a78f" style="height:46px;padding:4px"></div>
+    <div><label for="ps">{{ T.pct_services }}</label><input id="ps" name="sv" value="40" inputmode="decimal"></div>
+    <div><label for="pr">{{ T.pct_products }}</label><input id="pr" name="pr" value="10" inputmode="decimal"></div></div>
+  <button class="btn dark" style="margin-top:14px">{{ T.add_person }}</button></form>
+{% endblock %}

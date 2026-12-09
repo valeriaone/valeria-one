@@ -1,0 +1,62 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ r.c.name }}{% endblock %}
+{% block style %}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px}.cols>div{min-width:0}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.stat b{display:block;font:300 22px Jost,sans-serif}
+.warn{background:#FBE2E2;color:#5a1414;border-radius:14px;padding:10px 14px;margin-bottom:8px}
+.hv{padding:12px 0;border-top:1px solid var(--line)}.hv:first-of-type{border-top:0}
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}.ph figure{margin:0}.ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}
+.ph figcaption{font-size:12px;color:var(--muted);margin-top:4px}
+.cs{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.cs input{font-size:12px;padding:7px 10px}
+@media (max-width:900px){.cols{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k"><a href="/salon/clientas">← {{ T.clientas }}</a></div><h1 dir="auto">{{ r.c.name or '—' }}</h1></div>
+  <a class="btn dark" href="/salon/agenda">{{ T.agenda }}</a></div>
+<div class="stats">
+  <div class="stat"><span class="k">{{ T.visits_n }}</span><b>{{ r.stats.visits }}</b></div>
+  <div class="stat"><span class="k">{{ T.last }}</span><b>{{ day(r.stats.last_visit) if r.stats.last_visit else T.never }}</b></div>
+  <div class="stat"><span class="k">{{ T.spent }}</span><b>{{ fm(r.stats.spent_minor) }}</b></div>
+  <div class="stat"><span class="k">{{ T.noshows }}</span><b>{{ r.stats.no_shows }}</b></div>
+</div>
+{% for w in r.warnings %}<div class="warn">⚠️ {{ w }}</div>{% endfor %}
+<div class="cols">
+<div>
+  <form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="k">{{ T.profile }}</div>
+    <label for="nm">{{ T.client }}</label><input id="nm" name="name" value="{{ r.c.name }}" maxlength="200">
+    <label for="ph">{{ T.phone }}</label><input id="ph" name="phone" value="{{ r.c.phone or '' }}" inputmode="tel">
+    <label for="bd">{{ T.birthday }}</label><input id="bd" name="birthday" type="date" value="{{ r.birthday }}">
+    <label for="nt">{{ T.notes }}</label><textarea id="nt" name="notes" rows="4" maxlength="4000">{{ r.c.notes }}</textarea>
+    <button class="btn dark" style="margin-top:12px">{{ T.save }}</button></form>
+  {% if r.upcoming %}<div class="card"><div class="k">{{ T.upcoming }}</div>
+    {% for a in r.upcoming %}<div class="hv">{{ day(a.starts_at) }} · {{ hm(a.starts_at) }} — {{ a.title }}</div>{% endfor %}</div>{% endif %}
+  {% if r.packages %}<div class="card"><div class="k">{{ T.packages }}</div>
+    {% for p in r.packages %}<div class="hv">{{ p.name }} · <b>{{ p.left }}</b> {{ T.left }} / {{ p.sessions_total }}</div>{% endfor %}</div>{% endif %}
+  <div class="card"><div class="k">{{ T.consents }}</div>
+    {% for c in r.consents %}<div class="cs"><div><b>{{ c.title }}</b><div class="small muted">{% if c.signed_at %}✓ {{ T.signed }} · {{ c.signed_name }} · {{ dt(c.signed_at, 'short') }}{% else %}{{ T.pending }}{% endif %}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">{% if not c.signed_at %}<input readonly value="{{ base }}/salon/firma/{{ c.token }}" aria-label="{{ T.link }}" onclick="this.select()" style="width:220px">{% endif %}
+        <a class="btn sm" href="/salon/consentimiento/{{ c.id }}">{{ T.print }}</a></div></div>{% endfor %}
+    <form method="post" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="consent">
+      <select name="kind" aria-label="{{ T.consents }}" style="flex:1;min-width:160px">{% for k in kinds %}<option value="{{ k }}">{{ T['c_' ~ k] }}</option>{% endfor %}</select>
+      <button class="btn sm dark">{{ T.ask_sign }}</button></form></div>
+</div>
+<div>
+  <div class="card"><div class="k">{{ T.history }}</div>
+    {% for h in r.history %}<div class="hv"><b>{{ day(h.starts_at) }}</b> · {{ h.title }} <span class="pill {{ h.status }}">{{ T[h.status] if h.status in T else h.status }}</span>
+      {% if h.fields %}<div class="small">{% for k, v in h.fields.items() %}{{ k }}: <b>{{ v }}</b>{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+      {% if h.notes %}<div class="small muted">{{ h.notes }}</div>{% endif %}
+      {% if h.reaction %}<div class="small" style="color:var(--bad)">⚠️ {{ h.reaction }}</div>{% endif %}
+      {% if h.status == 'done' %}<a class="small" href="/app/servicio/{{ h.id }}">{{ T.card }} →</a>{% endif %}</div>
+    {% else %}<p class="muted">—</p>{% endfor %}</div>
+  <div class="card" id="fotos"><div class="k">{{ T.photos }}</div>
+    <div class="ph">{% for p in r.photos %}<figure><img src="/salon/foto/{{ p.id }}" alt="{{ T[p.label == 'antes' and 'before' or 'after'] if p.label else '' }}" loading="lazy">
+      <figcaption>{{ T.before if p.label == 'antes' else (T.after if p.label == 'despues' else '') }} {{ day(p.created_at) }}</figcaption></figure>{% endfor %}</div>
+    <form method="post" action="/salon/clienta/{{ r.c.id }}/foto" enctype="multipart/form-data" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="file" name="photo" accept="image/*" capture="environment" required style="flex:1;min-width:180px">
+      <select name="label" style="width:auto"><option value="antes">{{ T.before }}</option><option value="despues">{{ T.after }}</option></select>
+      <button class="btn sm dark">{{ T.upload }}</button></form></div>
+</div>
+</div>
+{% endblock %}

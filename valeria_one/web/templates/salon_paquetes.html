@@ -1,0 +1,32 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.paquetes }}{% endblock %}
+{% block style %}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols>*{min-width:0}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ln{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.ln:first-of-type{border-top:0}.meth{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.meth label{display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 12px;margin:0}
+.meth input{width:auto}code{font-family:Jost,sans-serif;letter-spacing:2px}
+@media (max-width:900px){.cols{grid-template-columns:1fr}}
+{% endblock %}
+{% macro methods() %}<div class="meth">{% for m in ('cash','card','other') %}<label><input type="radio" name="method" value="{{ m }}" {{ 'checked' if loop.first }}>{{ T[m] }}</label>{% endfor %}</div>{% endmacro %}
+{% block main %}
+<div class="top"><div><h1>{{ T.paquetes }}</h1></div></div>
+<div class="cols">
+  <form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="package">
+    <div class="k">{{ T.sell_pack }}</div><div class="g">
+      <div><label for="a1">{{ T.client }}</label><input id="a1" name="name" required></div><div><label for="a2">{{ T.phone }}</label><input id="a2" name="phone" inputmode="tel"></div>
+      <div style="grid-column:1/-1"><label for="a3">{{ T.pack_name }}</label><input id="a3" name="package" required placeholder="Facial Signature × 3"></div>
+      <div><label for="a4">{{ T.sessions }}</label><input id="a4" name="sessions" inputmode="numeric" value="3" required></div><div><label for="a5">{{ T.price }}</label><input id="a5" name="price" inputmode="decimal" required></div></div>
+    <label>{{ T.method }}</label>{{ methods() }}<button class="btn dark" style="margin-top:14px">{{ T.sell_pack }}</button></form>
+  <form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="gift">
+    <div class="k">{{ T.sell_gift }}</div><div class="g">
+      <div><label for="b1">{{ T.amount }}</label><input id="b1" name="amount" inputmode="decimal" required></div><div><label for="b2">{{ T.for_whom }}</label><input id="b2" name="recipient"></div>
+      <div><label for="b3">{{ T.buyer }}</label><input id="b3" name="name"></div><div><label for="b4">{{ T.phone }}</label><input id="b4" name="phone" inputmode="tel"></div></div>
+    <label>{{ T.method }}</label>{{ methods() }}<button class="btn dark" style="margin-top:14px">{{ T.sell_gift }}</button></form>
+</div>
+<div class="cols">
+  <div class="card"><div class="k">{{ T.active_packs }}</div>
+    {% for p in packs %}<div class="ln"><div><a href="/salon/clienta/{{ p.cid }}"><b>{{ p.client }}</b></a><div class="small muted">{{ p.name }}</div></div><div><b>{{ p.sessions_total - p.sessions_used }}</b> {{ T.left }} / {{ p.sessions_total }}</div></div>{% else %}<p class="muted">—</p>{% endfor %}</div>
+  <div class="card"><div class="k">{{ T.cards }}</div>
+    {% for c in cards %}<div class="ln"><div><code>{{ c.pretty }}</code><div class="small muted">{{ c.recipient_name or '' }}{% if c.expires_on %} · {{ T.expires }} {{ day(c.expires_on) }}{% endif %}</div></div><div>{{ T.balance }} <b>{{ fm(c.balance_minor) }}</b></div></div>{% else %}<p class="muted">—</p>{% endfor %}</div>
+</div>
+{% endblock %}

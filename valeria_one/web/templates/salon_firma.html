@@ -1,0 +1,20 @@
+{% extends ("salon_base.html" if staff else "salon_public.html") %}
+{% block title %}{{ c.title }}{% endblock %}
+{% block main %}
+<article class="card" style="max-width:720px;margin:0 auto">
+  <div class="k">{{ biz.name }}</div>
+  <h2 style="font-size:30px;margin:6px 0 14px">{{ c.title }}</h2>
+  {% if staff and who %}<p class="small muted">{{ who }}</p>{% endif %}
+  <p style="white-space:pre-line">{{ c.body }}</p>
+  {% if c.signed_at %}
+    <p style="margin-top:22px"><b>✓ {{ T.signed }}</b> · {{ c.signed_name }} · {{ dt(c.signed_at, 'short') }}</p>
+    {% if not staff %}<p>{{ T.thanks }}</p>{% else %}<button class="btn sm" onclick="print()">{{ T.print }}</button>{% endif %}
+  {% elif not staff %}
+    <form method="post" style="margin-top:20px"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="sn">{{ T.full_name }}</label><input id="sn" name="name" required minlength="3" maxlength="200" autocomplete="name">
+      <label style="display:flex;gap:10px;align-items:center;text-transform:none;letter-spacing:0;font-size:15px;color:var(--ink);margin-top:14px">
+        <input type="checkbox" name="agree" value="1" required style="width:auto"> {{ T.agree }}</label>
+      <button class="btn dark" style="margin-top:16px;width:100%">{{ T.sign }}</button></form>
+  {% else %}<p class="muted">{{ T.pending }}</p>{% endif %}
+</article>
+{% endblock %}

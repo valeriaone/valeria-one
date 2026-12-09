@@ -12,7 +12,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 
 from .. import db, money
 from ..services import Invalid, NotFound
@@ -60,10 +60,16 @@ def _l(request: Request, biz: dict) -> str:
     return "en" if _lang(request, biz).startswith("en") else "es"
 
 
-def _need(request: Request) -> dict:
+def _need(request: Request, owner: bool = False) -> dict:
+    """salon71: stylists see the day, agenda, clients, caja and packages; pay, services, products, reports, the day close
+    and settings are the owner's."""
     ctx = _ctx(request)
     if not SA.enabled(ctx["biz"]):
         raise NotFound("page")
+    if owner and ctx["role"] != "owner":
+        from . import _Redirect
+        _flash(request, "x", "warn", raw="Solo la dueña · Owner only")
+        raise _Redirect("/salon")
     return ctx
 
 
@@ -214,13 +220,16 @@ async def caja(request: Request):
         shelf = [i for i in INV.items(conn, biz["id"]) if i.get("price_minor") is not None]
         from ..services import booking as BK
         svcs = BK.services(conn, biz["id"], active_only=True)
-        client = None
+        client, packs = None, []
         if draft["appt"] and draft["appt"]["contact_id"]:
+            from ..services import facial as FA
             client = conn.execute(select(db.contacts.c.name).where(db.contacts.c.id == draft["appt"]["contact_id"])).scalar()
+            packs = [{"id": str(p["id"]), "name": p["name"], "left": p["left"]} for p in FA.packages_of(conn, biz["id"], draft["appt"]["contact_id"])
+                     if p["left"] > 0]
     return _page(request, ctx, "salon_caja.html", "salon_caja", draft=draft, people=people, shelf=shelf, svcs=svcs, client=client,
                  shelf_json=_js([{"id": str(i["id"]), "name": INV.label(i), "price": i["price_minor"], "stock": i.get("stock")} for i in shelf]),
                  svc_json=_js([{"name": s["name"], "price": s["price_minor"]} for s in svcs]),
-                 sale=request.query_params.get("venta"))
+                 sale=request.query_params.get("venta"), packs=packs, packs_json=_js(packs))
 
 
 @router.post("/salon/caja")
@@ -234,7 +243,8 @@ async def caja_post(request: Request):
         res = SA.charge(biz, ctx["actor"], lines=data.get("lines") or [], tips=data.get("tips") or [], method=f.get("method", "cash"),
                         appt_id=UUID(f["cita"]) if f.get("cita") else None, discount_minor=int(data.get("discount") or 0),
                         cash_given_minor=int(data["cash_given"]) if data.get("cash_given") else None,
-                        user_id=(ctx.get("user") or {}).get("id"))
+                        user_id=(ctx.get("user") or {}).get("id"), gift_code=str(data.get("gift_code") or ""),
+                        gift_minor=int(data.get("gift_minor") or 0))
     except (Invalid, NotFound, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e))
         return _go("/salon/caja" + (f"?cita={f['cita']}" if f.get("cita") else ""))
@@ -246,7 +256,7 @@ async def caja_post(request: Request):
 @router.get("/salon/caja/corte")
 @_guard
 async def corte(request: Request):
-    ctx = _need(request)
+    ctx = _need(request, owner=True)
     biz = ctx["biz"]
     d = _day(request.query_params.get("d"), biz)
     with db.tx() as conn:
@@ -257,7 +267,7 @@ async def corte(request: Request):
 @router.post("/salon/caja/corte")
 @_guard
 async def corte_post(request: Request):
-    ctx = _need(request)
+    ctx = _need(request, owner=True)
     f = await _form(request)
     biz = ctx["biz"]
     from ..services import pos as POS
@@ -269,3 +279,516 @@ async def corte_post(request: Request):
     except (Invalid, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e))
     return _go(f"/salon/caja/corte?d={d.isoformat()}")
+
+
+# ---------------------------------------------------------------- salon71: Clientas, fichas, fotos, consentimientos
+from fastapi.responses import HTMLResponse, Response   # noqa: E402
+
+from ..services import salonclients as CL   # noqa: E402
+from . import _limit, _multi_form   # noqa: E402
+
+W["es"].update({"clientas": "Clientas", "search": "Buscar por nombre o teléfono", "visits_n": "visitas", "last": "Última visita",
+                "spent": "Ha gastado", "noshows": "No vino", "never": "Nunca", "profile": "Datos", "birthday": "Cumpleaños",
+                "notes": "Notas", "history": "Historial", "warnings": "Alergias y reacciones", "packages": "Paquetes",
+                "left": "quedan", "photos": "Fotos antes y después", "upload": "Subir foto", "before": "Antes", "after": "Después",
+                "consents": "Consentimientos", "ask_sign": "Pedir firma", "signed": "Firmado", "pending": "Por firmar",
+                "link": "Enlace para la clienta", "copy": "Copiar", "upcoming": "Próximas citas", "card": "Ficha",
+                "no_clients": "Todavía no hay clientas.", "agree": "Leí y acepto", "full_name": "Su nombre completo",
+                "sign": "Firmar", "thanks": "Gracias. Su consentimiento quedó firmado.", "print": "Imprimir",
+                "c_pestanas": "Pestañas", "c_quimico": "Color / químico", "c_depilacion": "Depilación", "c_facial": "Facial"})
+W["en"].update({"clientas": "Clients", "search": "Search by name or phone", "visits_n": "visits", "last": "Last visit",
+                "spent": "Spent", "noshows": "No-shows", "never": "Never", "profile": "Details", "birthday": "Birthday",
+                "notes": "Notes", "history": "History", "warnings": "Allergies and reactions", "packages": "Packages",
+                "left": "left", "photos": "Before and after photos", "upload": "Upload photo", "before": "Before", "after": "After",
+                "consents": "Consents", "ask_sign": "Ask to sign", "signed": "Signed", "pending": "To sign",
+                "link": "Link for the client", "copy": "Copy", "upcoming": "Upcoming", "card": "Card",
+                "no_clients": "No clients yet.", "agree": "I have read and agree", "full_name": "Your full name",
+                "sign": "Sign", "thanks": "Thank you. Your consent is signed.", "print": "Print",
+                "c_pestanas": "Lashes", "c_quimico": "Colour / chemical", "c_depilacion": "Waxing", "c_facial": "Facial"})
+_firma_hits: dict = {}
+
+
+@router.get("/salon/clientas")
+@_guard
+async def clientas(request: Request):
+    ctx = _need(request)
+    q = (request.query_params.get("q") or "")[:100]
+    with db.tx() as conn:
+        rows = CL.find(conn, ctx["biz"]["id"], q)
+    return _page(request, ctx, "salon_clientas.html", "salon_clientas", rows=rows, q=q)
+
+
+@router.get("/salon/clienta/{cid}")
+@_guard
+async def clienta(request: Request, cid: UUID):
+    ctx = _need(request)
+    with db.tx() as conn:
+        r = CL.record(conn, ctx["biz"], cid)
+    base = str(request.base_url).rstrip("/")
+    return _page(request, ctx, "salon_clienta.html", "salon_clientas", r=r, kinds=list(CL.CONSENTS), base=base)
+
+
+@router.post("/salon/clienta/{cid}")
+@_guard
+async def clienta_post(request: Request, cid: UUID):
+    ctx = _need(request)
+    f = await _form(request)
+    try:
+        with db.tx() as conn:
+            if f.get("do") == "consent":
+                CL.ask_consent(conn, ctx["biz"], cid, f.get("kind", ""))
+            else:
+                CL.save_profile(conn, ctx["biz"], ctx["actor"], cid, name=f.get("name", ""), phone=f.get("phone", ""),
+                                birthday=f.get("birthday", ""), notes=f.get("notes", ""))
+    except Invalid as e:
+        _flash(request, "x", "warn", raw=str(e))
+    return _go(f"/salon/clienta/{cid}")
+
+
+@router.post("/salon/clienta/{cid}/foto")
+@_guard
+async def clienta_foto(request: Request, cid: UUID):
+    ctx = _need(request)
+    f = await _multi_form(request)
+    up = f.get("photo")
+    raw = await up.read() if hasattr(up, "read") else b""
+    try:
+        with db.tx() as conn:
+            CL.add_photo(conn, ctx["biz"], cid, raw, getattr(up, "content_type", "") or "", str(f.get("label") or ""))
+    except Invalid as e:
+        _flash(request, "x", "warn", raw=str(e))
+    return _go(f"/salon/clienta/{cid}#fotos")
+
+
+@router.get("/salon/foto/{pid}")
+@_guard
+async def foto(request: Request, pid: UUID):
+    ctx = _need(request)
+    with db.tx() as conn:
+        data, mime = CL.photo(conn, ctx["biz"]["id"], pid)
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/salon/consentimiento/{csid}")
+@_guard
+async def consent_print(request: Request, csid: UUID):
+    """The signed (or pending) consent, printable, for the salon's file."""
+    ctx = _need(request)
+    with db.tx() as conn:
+        c = conn.execute(select(db.salon_consents).where(db.salon_consents.c.business_id == ctx["biz"]["id"],
+                                                         db.salon_consents.c.id == csid)).mappings().first()
+        if not c:
+            raise NotFound("consent")
+        who = conn.execute(select(db.contacts.c.name).where(db.contacts.c.id == c["contact_id"])).scalar()
+    return _page(request, ctx, "salon_firma.html", "salon_clientas", c=dict(c), who=who, staff=True)
+
+
+def _pub(request: Request, biz: dict, **kw):
+    lang = _l(request, biz)
+    return render(request, "salon_firma.html", {"biz": biz, "user": None, "actor": "consent_page", "role": None, "businesses": []},
+                  page="salon_firma", T=W[lang], lang=lang, sc=(biz.get("site") or {}).get("color") or "#384443", staff=False, **kw)
+
+
+@router.get("/salon/firma/{token}")
+@_guard
+async def firma(request: Request, token: str):
+    with db.tx() as conn:
+        try:
+            c = CL.consent_by_token(conn, token)
+        except NotFound:
+            return HTMLResponse("Not found", status_code=404)
+        biz = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == c["business_id"])).mappings().one())
+    return _pub(request, biz, c=c, token=token)
+
+
+@router.post("/salon/firma/{token}")
+@_guard
+async def firma_post(request: Request, token: str):
+    if not _limit(_firma_hits, request, 30):
+        return HTMLResponse("Too many tries; try again in an hour.", status_code=429)
+    f = await _form(request)
+    try:
+        with db.tx() as conn:
+            CL.sign(conn, token, f.get("name", ""), f.get("agree") == "1", request.client.host if request.client else "")
+    except NotFound:
+        return HTMLResponse("Not found", status_code=404)
+    except Invalid as e:
+        _flash(request, "x", "warn", raw=str(e))
+    return _go(f"/salon/firma/{token}")
+
+
+# ---------------------------------------------------------------- salon71: Equipo, Servicios y precios, Productos
+W["es"].update({"equipo": "Equipo", "servicios": "Servicios y precios", "productos": "Productos", "pct_services": "% servicios",
+                "pct_products": "% productos", "from": "Desde", "to": "Hasta", "owed": "A pagar", "n_services": "Servicios hechos",
+                "add_person": "Agregar persona", "remove": "Quitar", "color": "Color", "pay": "Comisiones", "period": "Periodo",
+                "minutes": "Minutos", "category": "Categoría", "add_svc": "Agregar servicio", "active": "Activo",
+                "ask_price": "vacío = a cotizar", "anyone_does": "cualquiera", "stock": "En existencia", "low_at": "Avisar con",
+                "cost": "Costo", "add_item": "Agregar producto", "received": "Llegaron", "damaged": "Se dañaron", "count": "Conteo: hay",
+                "gift": "Tarjeta de regalo", "gift_code": "Código", "gift_use": "Monto a usar", "use_pack": "Usar sesión", "pack": "Paquete", "low_warn": "Por acabarse", "do": "Aplicar", "show": "Ver", "name": "Nombre", "search_p": "Buscar producto"})
+W["en"].update({"equipo": "Team", "servicios": "Services & prices", "productos": "Products", "pct_services": "% services",
+                "pct_products": "% products", "from": "From", "to": "To", "owed": "To pay", "n_services": "Services done",
+                "add_person": "Add person", "remove": "Remove", "color": "Colour", "pay": "Commissions", "period": "Period",
+                "minutes": "Minutes", "category": "Category", "add_svc": "Add service", "active": "Active",
+                "ask_price": "blank = quote", "anyone_does": "anyone", "stock": "In stock", "low_at": "Warn at",
+                "cost": "Cost", "add_item": "Add product", "received": "Received", "damaged": "Damaged", "count": "Count: there are",
+                "gift": "Gift card", "gift_code": "Code", "gift_use": "Amount to use", "use_pack": "Use a session", "pack": "Package", "low_warn": "Running low", "do": "Apply", "show": "Show", "name": "Name", "search_p": "Search products"})
+
+
+def _pct(v) -> int:
+    try:
+        x = round(float(str(v or "0").replace("%", "").replace(",", ".")) * 100)
+    except ValueError:
+        raise Invalid("Porcentaje · Percent", "pct") from None
+    if not 0 <= x <= 10_000:
+        raise Invalid("Porcentaje: de 0 a 100 · Percent: 0 to 100", "pct")
+    return x
+
+
+def _price(v: str, cur: str) -> int | None:
+    v = (v or "").strip()
+    return money.to_minor(v.replace("$", "").replace(",", ""), cur) if v else None
+
+
+@router.get("/salon/equipo")
+@_guard
+async def equipo(request: Request):
+    ctx = _need(request, owner=True)
+    biz = ctx["biz"]
+    t = SA.today(biz)
+    a, b = _day(request.query_params.get("desde") or t.replace(day=1).isoformat(), biz), _day(request.query_params.get("hasta"), biz)
+    if b < a:
+        a, b = b, a
+    with db.tx() as conn:
+        rows = SA.earnings(conn, biz, a, b)
+    return _page(request, ctx, "salon_equipo.html", "salon_equipo", rows=rows, a=a, b=b)
+
+
+@router.post("/salon/equipo")
+@_guard
+async def equipo_post(request: Request):
+    ctx = _need(request, owner=True)
+    f = await _form(request)
+    biz = ctx["biz"]
+    try:
+        with db.tx() as conn:
+            if f.get("do") == "add":
+                SA.add_person(conn, biz, ctx["actor"], name=f.get("name", ""), phone=f.get("phone", ""), color=f.get("color", ""),
+                              service_bp=_pct(f.get("sv")), product_bp=_pct(f.get("pr")))
+            elif f.get("do") == "pay":
+                SA.set_pay(conn, biz, UUID(f["id"]), _pct(f.get("sv")), _pct(f.get("pr")))
+            elif f.get("do") == "remove":
+                SA.remove_person(conn, biz, ctx["actor"], UUID(f["id"]))
+    except (Invalid, NotFound, KeyError, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go("/salon/equipo")
+
+
+@router.get("/salon/servicios")
+@_guard
+async def servicios(request: Request):
+    ctx = _need(request, owner=True)
+    with db.tx() as conn:
+        groups = SA.services_by_category(conn, ctx["biz"]["id"])
+        people = SA.team(conn, ctx["biz"]["id"])
+    return _page(request, ctx, "salon_servicios.html", "salon_servicios", groups=groups, people=people)
+
+
+@router.post("/salon/servicios")
+@_guard
+async def servicios_post(request: Request):
+    ctx = _need(request, owner=True)
+    form = await request.form()
+    f = await _form(request)
+    biz = ctx["biz"]
+    try:
+        with db.tx() as conn:
+            SA.save_service(conn, biz, ctx["actor"], UUID(f["id"]) if f.get("id") else None, category=f.get("category", ""),
+                            name=f.get("name", ""), minutes=f.get("minutes"), price_minor=_price(f.get("price", ""), biz["currency"]),
+                            staff_ids=[UUID(x) for x in form.getlist("staff") if x], active=f.get("active") == "1" or not f.get("id"))
+    except (Invalid, NotFound, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go("/salon/servicios" + (f"#s-{f['id']}" if f.get("id") else ""))
+
+
+@router.get("/salon/productos")
+@_guard
+async def productos(request: Request):
+    ctx = _need(request)
+    q = (request.query_params.get("q") or "")[:60]
+    with db.tx() as conn:
+        rows = INV.items(conn, ctx["biz"]["id"], q=q, low=request.query_params.get("bajo") == "1")
+        low = INV.low(conn, ctx["biz"]["id"])
+    return _page(request, ctx, "salon_productos.html", "salon_productos", rows=rows, low=low, q=q)
+
+
+@router.post("/salon/productos")
+@_guard
+async def productos_post(request: Request):
+    ctx = _need(request, owner=True)
+    f = await _form(request)
+    biz, cur = ctx["biz"], ctx["biz"]["currency"]
+    try:
+        with db.tx() as conn:
+            if f.get("do") == "add":
+                INV.add(conn, biz, ctx["actor"], {"name": f.get("name", ""), "price_minor": _price(f.get("price", ""), cur),
+                                                  "cost_minor": _price(f.get("cost", ""), cur), "stock": f.get("stock") or None,
+                                                  "low_at": f.get("low_at") or None})
+            elif f.get("do") == "edit":
+                INV.patch(conn, biz, ctx["actor"], UUID(f["id"]), {"name": f.get("name", ""), "price_minor": _price(f.get("price", ""), cur),
+                                                                    "cost_minor": _price(f.get("cost", ""), cur), "low_at": f.get("low_at") or None})
+            elif f.get("do") == "stock":
+                INV.adjust(conn, biz, ctx["actor"], UUID(f["id"]), f.get("reason", ""), f.get("qty"))
+    except (Invalid, NotFound, KeyError, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go("/salon/productos")
+
+
+# ---------------------------------------------------------------- salon71: Paquetes y tarjetas de regalo
+W["es"].update({"paquetes": "Paquetes y regalos", "sell_pack": "Vender paquete", "sessions": "Sesiones", "sell_gift": "Vender tarjeta de regalo",
+                "amount": "Monto", "for_whom": "Para (nombre)", "buyer": "Quién la compra", "balance": "Saldo", "expires": "Vence",
+                "active_packs": "Paquetes activos", "cards": "Tarjetas de regalo", "pack_name": "Nombre del paquete", "sold": "Vendido."})
+W["en"].update({"paquetes": "Packages & gifts", "sell_pack": "Sell a package", "sessions": "Sessions", "sell_gift": "Sell a gift card",
+                "amount": "Amount", "for_whom": "For (name)", "buyer": "Who buys it", "balance": "Balance", "expires": "Expires",
+                "active_packs": "Active packages", "cards": "Gift cards", "pack_name": "Package name", "sold": "Sold."})
+
+
+@router.get("/salon/paquetes")
+@_guard
+async def paquetes(request: Request):
+    ctx = _need(request)
+    from ..services import giftcards as GC
+    bid = ctx["biz"]["id"]
+    with db.tx() as conn:
+        P, Cn = db.facial_packages, db.contacts
+        packs = [dict(r) for r in conn.execute(select(P, Cn.c.name.label("client"), Cn.c.id.label("cid")).select_from(P.join(Cn, Cn.c.id == P.c.contact_id))
+                                               .where(P.c.business_id == bid, P.c.sessions_used < P.c.sessions_total)
+                                               .order_by(P.c.created_at.desc()).limit(300)).mappings()]
+        cards = [c for c in GC.list_(conn, bid) if c["status"] in ("active", "pending")]
+    for c in cards:
+        c["pretty"] = GC.pretty(c["code"])
+    return _page(request, ctx, "salon_paquetes.html", "salon_paquetes", packs=packs, cards=cards)
+
+
+@router.post("/salon/paquetes")
+@_guard
+async def paquetes_post(request: Request):
+    ctx = _need(request)
+    f = await _form(request)
+    biz = ctx["biz"]
+    uid = (ctx.get("user") or {}).get("id")
+    try:
+        if f.get("do") == "gift":
+            SA.sell_gift(biz, ctx["actor"], amount_minor=_price(f.get("amount", ""), biz["currency"]) or 0, recipient=f.get("recipient", ""),
+                         buyer=f.get("name", ""), phone=f.get("phone", ""), method=f.get("method", "cash"), user_id=uid)
+        else:
+            SA.sell_package(biz, ctx["actor"], name=f.get("name", ""), phone=f.get("phone", ""), package=f.get("package", ""),
+                            sessions=f.get("sessions"), price_minor=_price(f.get("price", ""), biz["currency"]) or 0,
+                            method=f.get("method", "cash"), user_id=uid)
+        _flash(request, "x", "ok", raw=W[_l(request, biz)]["sold"])
+    except (Invalid, NotFound, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go("/salon/paquetes")
+
+
+# ---------------------------------------------------------------- salon71: Reportes
+W["es"].update({"reportes": "Reportes", "collected": "Cobrado", "avg_ticket": "Ticket promedio", "by_day": "Por día", "by_cat": "Por categoría",
+                "top_svc": "Servicios más pedidos", "prod_sold": "Productos vendidos", "new_cl": "Clientas nuevas", "ret_cl": "Regresaron",
+                "noshow_rate": "No vinieron", "this_month": "Este mes", "last_month": "Mes pasado", "last7": "Últimos 7 días"})
+W["en"].update({"reportes": "Reports", "collected": "Collected", "avg_ticket": "Average ticket", "by_day": "By day", "by_cat": "By category",
+                "top_svc": "Most booked services", "prod_sold": "Products sold", "new_cl": "New clients", "ret_cl": "Came back",
+                "noshow_rate": "No-shows", "this_month": "This month", "last_month": "Last month", "last7": "Last 7 days"})
+
+
+@router.get("/salon/reportes")
+@_guard
+async def reportes(request: Request):
+    ctx = _need(request, owner=True)
+    biz = ctx["biz"]
+    t = SA.today(biz)
+    a, b = _day(request.query_params.get("desde") or t.replace(day=1).isoformat(), biz), _day(request.query_params.get("hasta"), biz)
+    if b < a:
+        a, b = b, a
+    if (b - a).days > 366:
+        a = b - timedelta(days=366)
+    with db.tx() as conn:
+        r = SA.report(conn, biz, a, b)
+    lm_end = t.replace(day=1) - timedelta(days=1)
+    quick = [(W[_l(request, biz)]["this_month"], t.replace(day=1), t), (W[_l(request, biz)]["last_month"], lm_end.replace(day=1), lm_end),
+             (W[_l(request, biz)]["last7"], t - timedelta(days=6), t)]
+    return _page(request, ctx, "salon_reportes.html", "salon_reportes", r=r, a=a, b=b, quick=quick)
+
+
+# ---------------------------------------------------------------- salon71: WhatsApp, Reseñas, Mi página, Ajustes
+W["es"].update({"whatsapp": "WhatsApp", "resenas": "Reseñas", "mipagina": "Mi página", "ajustes": "Ajustes", "needs_you": "Te necesita",
+                "reply": "Responder", "send": "Enviar", "no_chats": "Todavía no hay conversaciones. Cuando conecte su WhatsApp, aquí llegan.",
+                "ai": "Valeria", "you": "Salón", "window_closed": "Pasaron 24 h desde su último mensaje: WhatsApp solo deja mandar una plantilla aprobada.",
+                "nps": "Satisfacción (0–10, 90 días)", "promoters": "Encantadas (9–10)", "detractors": "Molestas (0–6)", "review_link": "Enlace de reseñas en Google",
+                "asked": "Pedidas", "clicked": "Abrieron el enlace", "ask_review": "Pedir reseña", "recent_done": "Vinieron hace poco",
+                "low_recent": "Calificaron bajo esta semana — llámeles", "website": "Su página", "booking": "Reservar en línea", "menu": "Menú",
+                "share": "Compartir", "hours": "Horario", "closed_day": "Cerrado", "logins": "Accesos del equipo", "username": "Usuario",
+                "password": "Contraseña (10+)", "set_login": "Dar acceso", "change_pw": "Cambiar contraseña", "no_login": "Sin acceso",
+                "my_pw": "Mi contraseña", "current_pw": "Contraseña actual", "new_pw": "Nueva contraseña (10+)", "saved": "Guardado.",
+                "mon": "Lunes", "tue": "Martes", "wed": "Miércoles", "thu": "Jueves", "fri": "Viernes", "sat": "Sábado", "sun": "Domingo",
+                "staff_sees": "El equipo ve Hoy, Agenda, Clientas, Caja y Paquetes. Pagos, reportes y ajustes solo la dueña."})
+W["en"].update({"whatsapp": "WhatsApp", "resenas": "Reviews", "mipagina": "My page", "ajustes": "Settings", "needs_you": "Needs you",
+                "reply": "Reply", "send": "Send", "no_chats": "No conversations yet. Once your WhatsApp is connected, they arrive here.",
+                "ai": "Valeria", "you": "Salon", "window_closed": "24 h since her last message: WhatsApp only allows an approved template.",
+                "nps": "Satisfaction (0–10, 90 days)", "promoters": "Delighted (9–10)", "detractors": "Unhappy (0–6)", "review_link": "Google review link",
+                "asked": "Asked", "clicked": "Opened the link", "ask_review": "Ask for a review", "recent_done": "Came in recently",
+                "low_recent": "Scored low this week — call them", "website": "Your page", "booking": "Book online", "menu": "Menu",
+                "share": "Share", "hours": "Hours", "closed_day": "Closed", "logins": "Team sign-ins", "username": "Username",
+                "password": "Password (10+)", "set_login": "Give access", "change_pw": "Change password", "no_login": "No access",
+                "my_pw": "My password", "current_pw": "Current password", "new_pw": "New password (10+)", "saved": "Saved.",
+                "mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday", "fri": "Friday", "sat": "Saturday", "sun": "Sunday",
+                "staff_sees": "The team sees Today, Calendar, Clients, Register and Packages. Pay, reports and settings are the owner's."})
+
+
+@router.get("/salon/whatsapp")
+@_guard
+async def wa(request: Request):
+    ctx = _need(request)
+    from ..services import inbox as X
+    bid = ctx["biz"]["id"]
+    with db.tx() as conn:
+        convs = X.conversations(conn, bid, limit=60)
+        cur = None
+        c = request.query_params.get("c")
+        if c:
+            cur = X.conversation(conn, bid, UUID(c), limit=200)
+            cur["contact"] = conn.execute(select(db.contacts.c.name, db.contacts.c.phone).where(db.contacts.c.id == cur["contact_id"])).mappings().first()
+    open_ = bool(cur and cur["last_inbound_at"] and (datetime.now(cur["last_inbound_at"].tzinfo) - cur["last_inbound_at"]).total_seconds() < 86400)
+    return _page(request, ctx, "salon_whatsapp.html", "salon_whatsapp", convs=convs, cur=cur, open_=open_)
+
+
+@router.post("/salon/whatsapp")
+@_guard
+async def wa_post(request: Request):
+    ctx = _need(request)
+    f = await _form(request)
+    from ..services import Blocked
+    from ..services import inbox as X
+    cid = f.get("c", "")
+    try:
+        with db.tx() as conn:
+            cv = X.conversation(conn, ctx["biz"]["id"], UUID(cid), limit=1)
+        X.send(ctx["biz"], ctx["actor"], contact_id=cv["contact_id"], body=(f.get("body") or "").strip()[:4000],
+               channel_account_id=cv["channel_account_id"])
+        with db.tx() as conn:
+            conn.execute(update(db.conversations).where(db.conversations.c.id == cv["id"]).values(needs_human=False))
+    except Blocked as e:
+        _flash(request, "x", "warn", raw=str(e))
+    except (Invalid, NotFound, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "No se pudo enviar · Couldn't send")
+    return _go(f"/salon/whatsapp?c={cid}")
+
+
+@router.get("/salon/resenas")
+@_guard
+async def resenas(request: Request):
+    ctx = _need(request)
+    from ..services import nps as NP
+    from ..services import reviews as RV
+    biz = ctx["biz"]
+    since = datetime.combine(SA.today(biz) - timedelta(days=14), time(0), SA.tz(biz))
+    with db.tx() as conn:
+        nps, st = NP.summary(conn, biz["id"]), RV.stats(conn, biz["id"])
+        AP_, C_ = db.appointments, db.contacts
+        recent = [dict(r) for r in conn.execute(select(C_.c.id, C_.c.name, func.max(AP_.c.starts_at).label("at")).join(C_, C_.c.id == AP_.c.contact_id)
+                                                .where(AP_.c.business_id == biz["id"], AP_.c.status == "done", AP_.c.starts_at >= since)
+                                                .group_by(C_.c.id, C_.c.name).order_by(func.max(AP_.c.starts_at).desc()).limit(40)).mappings()]
+        for r in recent:
+            r["asked"] = RV.recently_asked(conn, biz["id"], r["id"])
+    return _page(request, ctx, "salon_resenas.html", "salon_resenas", nps=nps, st=st, recent=recent)
+
+
+@router.post("/salon/resenas")
+@_guard
+async def resenas_post(request: Request):
+    f = await _form(request)
+    from ..services import Blocked
+    from ..services import reviews as RV
+    try:
+        if f.get("do") == "link":
+            ctx = _need(request, owner=True)
+            with db.tx() as conn:
+                RV.set_url(conn, ctx["biz"]["id"], ctx["actor"], f.get("url", ""))
+        else:
+            ctx = _need(request)
+            RV.ask(ctx["biz"], ctx["actor"], UUID(f["contact"]))
+        _flash(request, "x", "ok", raw=W[_l(request, ctx["biz"])]["saved"])
+    except Blocked as e:
+        _flash(request, "x", "warn", raw=str(e))
+    except (Invalid, NotFound, KeyError, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "No se pudo · Couldn't")
+    return _go("/salon/resenas")
+
+
+@router.get("/salon/mi-pagina")
+@_guard
+async def mipagina(request: Request):
+    ctx = _need(request, owner=True)
+    biz = ctx["biz"]
+    host = biz.get("studio_host")
+    base = f"https://{host}" if host else str(request.base_url).rstrip("/")
+    links = {"website": base + "/" if host else None, "booking": f"{base}/b/{biz['slug']}" if biz.get("slug") else None,
+             "menu": f"{base}/b/{biz['slug']}/menu.json" if biz.get("slug") else None}
+    from ..services import booking as BK
+    return _page(request, ctx, "salon_mipagina.html", "salon_mipagina", links=links, days=BK.DAYS, hours=biz.get("hours") or {})
+
+
+@router.post("/salon/mi-pagina")
+@_guard
+async def mipagina_post(request: Request):
+    ctx = _need(request, owner=True)
+    f = await _form(request)
+    from ..services import booking as BK
+    hours = {}
+    try:
+        for d in BK.DAYS:
+            if f.get(f"{d}_on") == "1" and f.get(f"{d}_a") and f.get(f"{d}_b"):
+                a, b = f[f"{d}_a"][:5], f[f"{d}_b"][:5]
+                if time.fromisoformat(b) <= time.fromisoformat(a):
+                    raise Invalid("La hora de cierre va después de la de apertura · Closing comes after opening", "hours")
+                hours[d] = [[a, b]]
+        with db.tx() as conn:
+            BK.save_settings(conn, ctx["biz"], ctx["actor"], hours=hours)
+        _flash(request, "x", "ok", raw=W[_l(request, ctx["biz"])]["saved"])
+    except (Invalid, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise las horas · Check the hours")
+    return _go("/salon/mi-pagina")
+
+
+@router.get("/salon/ajustes")
+@_guard
+async def ajustes(request: Request):
+    ctx = _need(request, owner=True)
+    with db.tx() as conn:
+        people = SA.team(conn, ctx["biz"]["id"])
+        lg = SA.logins(conn, ctx["biz"]["id"])
+    return _page(request, ctx, "salon_ajustes.html", "salon_ajustes", people=people, lg=lg, host=SA.login_host(ctx["biz"]))
+
+
+@router.post("/salon/ajustes")
+@_guard
+async def ajustes_post(request: Request):
+    ctx = _need(request, owner=True)
+    f = await _form(request)
+    from ..services import users as US
+    try:
+        with db.tx() as conn:
+            if f.get("do") == "login":
+                SA.set_login(conn, ctx["biz"], ctx["actor"], UUID(f["id"]), f.get("username", ""), f.get("password", ""))
+            elif f.get("do") == "nologin":
+                SA.remove_login(conn, ctx["biz"], ctx["actor"], UUID(f["id"]))
+            elif f.get("do") == "mypw":
+                me = US.get(conn, ctx["user"]["id"])
+                if not US._verify(me["password_hash"], f.get("current", "")):
+                    raise Invalid("La contraseña actual no es correcta · Current password is wrong", "current")
+                US.set_password(conn, me["id"], f.get("new", ""))
+        if f.get("do") == "mypw":
+            from . import _sign_in
+            _sign_in(request, ctx["user"]["id"], ctx["biz"]["id"])         # keep this browser in; the others end
+        _flash(request, "x", "ok", raw=W[_l(request, ctx["biz"])]["saved"])
+    except (Invalid, NotFound, KeyError, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go("/salon/ajustes")

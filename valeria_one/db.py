@@ -2263,7 +2263,7 @@ Index("ix_service_notes_contact", service_notes.c.business_id, service_notes.c.c
 # ---------------------------------------------------------------- salon70 (v0.70): the salon's own admin (Hoy, Agenda, Caja)
 salon_checkouts = Table(                                      # one visit charged: who did each line, the tips; the sale itself is in pos_sales
     "salon_checkouts", metadata, _id(), _biz(),
-    Column("sale_id", UUID(as_uuid=True), ForeignKey("pos_sales.id", ondelete="CASCADE"), nullable=False),
+    Column("sale_id", UUID(as_uuid=True), ForeignKey("pos_sales.id", ondelete="CASCADE")),   # salon71: none = paid by a package session
     Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="SET NULL")),
     Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL")),
     Column("lines", JSONB, nullable=False, server_default=text("'[]'::jsonb")),   # [{"kind": service|product, "name", "staff_id", "qty", "unit_minor"}]
@@ -2285,6 +2285,29 @@ salon_arrivals = Table(                                       # «llegó»: the 
     Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="CASCADE"), primary_key=True),
     _biz(),
     Column("arrived_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+# ---------------------------------------------------------------- salon71 (v0.71): the client's record (photos) and signed consents
+salon_photos = Table(                                         # before/after photos of a client (staff only)
+    "salon_photos", metadata, _id(), _biz(),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False),
+    Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="SET NULL")),
+    Column("label", String(10), nullable=False, server_default=""),          # antes | despues | ""
+    Column("mime", String(40), nullable=False),
+    Column("data", LargeBinary, nullable=False),
+    _ts(),
+)
+salon_consents = Table(                                       # lashes, colour, waxing…: read and signed on the client's phone
+    "salon_consents", metadata, _id(), _biz(),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False),
+    Column("kind", String(20), nullable=False),
+    Column("title", String(160), nullable=False),
+    Column("body", Text, nullable=False),
+    Column("token", String(64), nullable=False, unique=True),
+    Column("signed_name", String(200)),
+    Column("signed_at", DateTime(timezone=True)),
+    Column("signed_ip", String(64)),
+    _ts(),
 )
 
 _engine = None

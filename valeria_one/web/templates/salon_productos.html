@@ -1,0 +1,35 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.productos }}{% endblock %}
+{% block style %}
+details.it{border-top:1px solid var(--line)}details.it:first-of-type{border-top:0}
+details.it summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) 100px 110px;gap:10px;padding:12px 4px;align-items:center}
+details.it summary::-webkit-details-marker{display:none}.r{text-align:right}.lo{color:var(--bad)}
+.ed{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;padding:0 4px 12px}
+{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ T.productos }}</h1></div>
+  <form method="get" style="min-width:min(320px,100%)"><input name="q" value="{{ q }}" placeholder="{{ T.search_p }}" aria-label="{{ T.productos }}"></form></div>
+{% if low %}<div class="card" style="border-color:#E9B9B9"><div class="k lo">{{ T.low_warn }}</div>{% for i in low %}<div>{{ i.name }} — <b>{{ i.stock }}</b></div>{% endfor %}</div>{% endif %}
+<div class="card">
+{% for i in rows %}<details class="it"><summary><span dir="auto">{{ i.name }}</span><span class="r {{ 'lo' if i.low_at is not none and i.stock is not none and i.stock <= i.low_at }}">{{ i.stock if i.stock is not none else '—' }}</span><span class="r">{{ fm(i.price_minor) if i.price_minor is not none else '—' }}</span></summary>
+  <form method="post" class="ed"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="edit"><input type="hidden" name="id" value="{{ i.id }}">
+    <div style="grid-column:span 2"><label>{{ T.productos }}</label><input name="name" value="{{ i.name }}" required></div>
+    <div><label>{{ T.price }}</label><input name="price" value="{{ major(i.price_minor) if i.price_minor is not none else '' }}" inputmode="decimal"></div>
+    <div><label>{{ T.cost }}</label><input name="cost" value="{{ major(i.cost_minor) if i.cost_minor is not none else '' }}" inputmode="decimal"></div>
+    <div><label>{{ T.low_at }}</label><input name="low_at" value="{{ i.low_at if i.low_at is not none else '' }}" inputmode="numeric"></div>
+    <div style="align-self:end"><button class="btn sm dark">{{ T.save }}</button></div></form>
+  <form method="post" class="ed"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="stock"><input type="hidden" name="id" value="{{ i.id }}">
+    <div><label>{{ T.stock }}</label><select name="reason"><option value="received">{{ T.received }}</option><option value="damaged">{{ T.damaged }}</option><option value="count">{{ T.count }}</option></select></div>
+    <div><label>{{ T.qty }}</label><input name="qty" inputmode="numeric" required></div>
+    <div style="align-self:end"><button class="btn sm">{{ T.do }}</button></div></form>
+</details>{% else %}<p class="muted">—</p>{% endfor %}
+</div>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="add"><div class="k">{{ T.add_item }}</div>
+  <div class="ed" style="padding:0">
+    <div style="grid-column:span 2"><label for="nn">{{ T.productos }}</label><input id="nn" name="name" required maxlength="200"></div>
+    <div><label for="np">{{ T.price }}</label><input id="np" name="price" inputmode="decimal"></div>
+    <div><label for="nc">{{ T.cost }}</label><input id="nc" name="cost" inputmode="decimal"></div>
+    <div><label for="ns">{{ T.stock }}</label><input id="ns" name="stock" inputmode="numeric"></div>
+    <div><label for="nl">{{ T.low_at }}</label><input id="nl" name="low_at" inputmode="numeric"></div></div>
+  <button class="btn dark" style="margin-top:12px">{{ T.add_item }}</button></form>
+{% endblock %}

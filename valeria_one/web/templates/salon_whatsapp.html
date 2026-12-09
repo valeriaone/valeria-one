@@ -1,0 +1,30 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.whatsapp }}{% endblock %}
+{% block style %}
+.back{display:none}.wa{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start}
+.cl a{display:block;padding:12px 10px;border-top:1px solid var(--line);text-decoration:none;border-radius:10px}.cl a:first-child{border-top:0}
+.cl a.on{background:var(--sand)}.cl .nm{display:flex;justify-content:space-between;gap:8px}.cl .need{background:#FBE2E2;color:#5a1414;font-size:11px;border-radius:999px;padding:2px 8px}
+.th{display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;padding:6px 2px}
+.m{max-width:78%;padding:10px 14px;border-radius:16px;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
+.m.in{background:#fff;border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:4px}
+.m.out{background:#E5ECD9;align-self:flex-end;border-bottom-right-radius:4px}.m small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+@media (max-width:900px){.back{display:inline-flex}.wa{grid-template-columns:1fr}{% if cur %}.cl{display:none}{% endif %}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ T.whatsapp }}</h1></div>{% if cur %}<a class="btn sm back" href="/salon/whatsapp">← {{ T.whatsapp }}</a>{% endif %}</div>
+{% if not convs %}<div class="card"><p class="muted" style="margin:0">{{ T.no_chats }}</p></div>{% else %}
+<div class="wa">
+  <div class="card cl">{% for c in convs %}<a href="?c={{ c.id }}" class="{{ 'on' if cur and cur.id == c.id }}">
+    <div class="nm"><b dir="auto">{{ c.contact_name or '—' }}</b>{% if c.needs_human %}<span class="need">{{ T.needs_you }}</span>{% endif %}</div>
+    <div class="small muted">{{ c.channel }}{% if c.last_message_at %} · {{ dt(c.last_message_at, 'short') }}{% endif %}</div></a>{% endfor %}</div>
+  {% if cur %}<div class="card">
+    <div class="k">{{ cur.contact.name if cur.contact else '' }} {{ cur.contact.phone if cur.contact and cur.contact.phone else '' }}</div>
+    <div class="th" id="th">{% for m in cur.messages %}<div class="m {{ 'in' if m.direction == 'in' else 'out' }}" dir="auto">{{ m.transcript or m.body }}{% if m.media and not m.body and not m.transcript %}📎{% endif %}
+      <small>{% if m.direction != 'in' %}{{ T.ai if m.by_ai else T.you }} · {% endif %}{{ dt(m.created_at, 'short') }}</small></div>{% endfor %}</div>
+    {% if open_ %}<form method="post" style="display:flex;gap:8px;margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="c" value="{{ cur.id }}">
+      <textarea name="body" rows="2" required maxlength="4000" aria-label="{{ T.reply }}" style="flex:1"></textarea><button class="btn dark">{{ T.send }}</button></form>
+    {% else %}<p class="small muted" style="margin-top:12px">{{ T.window_closed }}</p>{% endif %}
+  </div>{% endif %}
+</div>{% endif %}
+{% endblock %}
+{% block script %}<script>var t=document.getElementById('th');if(t)t.scrollTop=t.scrollHeight;</script>{% endblock %}

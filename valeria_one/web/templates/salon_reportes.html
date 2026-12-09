@@ -1,0 +1,41 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.reportes }}{% endblock %}
+{% block style %}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}.stat b{display:block;font:300 26px Jost,sans-serif;margin-top:2px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols>*{min-width:0}
+.bars{display:flex;align-items:flex-end;gap:3px;height:160px;padding-top:10px}.bars div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px;position:relative}
+.bars div:hover::after{content:attr(data-t);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--cream);font-size:11px;padding:3px 6px;border-radius:6px;white-space:nowrap}
+.hb{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px;align-items:center;padding:7px 0}.hb .tr{background:var(--sand);border-radius:6px;height:10px;margin-top:5px}.hb .tr i{display:block;height:100%;background:var(--acc);border-radius:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line)}th{font-weight:500;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);border-top:0}
+td.n,th.n{text-align:right}.wrap{overflow-x:auto}
+@media (max-width:900px){.cols{grid-template-columns:1fr}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k">{{ day(a) }} – {{ day(b) }}</div><h1>{{ T.reportes }}</h1></div>
+  <form method="get" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+    {% for q in quick %}<a class="btn sm" href="?desde={{ q[1] }}&hasta={{ q[2] }}">{{ q[0] }}</a>{% endfor %}
+    <div><label for="de">{{ T.from }}</label><input id="de" type="date" name="desde" value="{{ a }}"></div>
+    <div><label for="ha">{{ T.to }}</label><input id="ha" type="date" name="hasta" value="{{ b }}"></div><button class="btn sm dark">{{ T.show }}</button></form></div>
+<div class="stats">
+  <div class="stat"><span class="k">{{ T.collected }}</span><b>{{ fm(r.total_minor) }}</b></div>
+  <div class="stat"><span class="k">{{ T.avg_ticket }}</span><b>{{ fm(r.avg_minor) }}</b></div>
+  <div class="stat"><span class="k">{{ T.visits }}</span><b>{{ r.visits }}</b></div>
+  <div class="stat"><span class="k">{{ T.new_cl }} / {{ T.ret_cl }}</span><b>{{ r.new_clients }} / {{ r.returning }}</b></div>
+  <div class="stat"><span class="k">{{ T.noshow_rate }}</span><b>{{ r.no_shows }} · {{ r.no_show_pct }}%</b></div>
+  <div class="stat"><span class="k">{{ T.tips }}</span><b>{{ fm(r.tips_minor) }}</b></div>
+</div>
+<div class="card"><div class="k">{{ T.by_day }}</div>
+  <div class="bars" role="img" aria-label="{{ T.by_day }}">{% for x in r.by_day %}<div style="height:{{ x.pct }}%" data-t="{{ day(x.d) }} · {{ fm(x.minor) }}"></div>{% endfor %}</div></div>
+<div class="cols">
+  <div class="card"><div class="k">{{ T.by_cat }}</div>{% set top = (r.by_cat[0][1] if r.by_cat else 0) %}
+    {% for name, m in r.by_cat %}<div class="hb"><div>{{ name }}<div class="tr"><i style="width:{{ (100 * m / top)|round|int if top else 0 }}%"></i></div></div><div class="n" style="text-align:right">{{ fm(m) }}</div></div>{% else %}<p class="muted">—</p>{% endfor %}</div>
+  <div class="card"><div class="k">{{ T.person }}</div><div class="wrap"><table>
+    <tr><th></th><th class="n">{{ T.services }}</th><th class="n">{{ T.products }}</th><th class="n">{{ T.tips }}</th></tr>
+    {% for p in r.people %}<tr><td>{{ p.name }}</td><td class="n">{{ fm(p.services_minor) }}</td><td class="n">{{ fm(p.products_minor) }}</td><td class="n">{{ fm(p.tips_minor) }}</td></tr>{% else %}<tr><td colspan="4" class="muted">—</td></tr>{% endfor %}</table></div></div>
+  <div class="card"><div class="k">{{ T.top_svc }}</div><div class="wrap"><table>
+    {% for name, x in r.top_services %}<tr><td>{{ name }}</td><td class="n">{{ x.n }}</td><td class="n">{{ fm(x.minor) }}</td></tr>{% else %}<tr><td class="muted">—</td></tr>{% endfor %}</table></div></div>
+  <div class="card"><div class="k">{{ T.prod_sold }}</div><div class="wrap"><table>
+    {% for name, x in r.products %}<tr><td>{{ name }}</td><td class="n">{{ x.n }}</td><td class="n">{{ fm(x.minor) }}</td></tr>{% else %}<tr><td class="muted">—</td></tr>{% endfor %}</table></div></div>
+</div>
+{% endblock %}

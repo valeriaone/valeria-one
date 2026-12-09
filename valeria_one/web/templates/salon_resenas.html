@@ -1,0 +1,25 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.resenas }}{% endblock %}
+{% block style %}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}.stat b{display:block;font:300 26px Jost,sans-serif}
+.ln{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.ln:first-of-type{border-top:0}
+{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ T.resenas }}</h1></div></div>
+<div class="stats">
+  <div class="stat"><span class="k">NPS</span><b>{{ nps.nps if nps.nps is not none else '—' }}</b><span class="small muted">{{ T.nps }} · {{ nps.n }}</span></div>
+  <div class="stat"><span class="k">{{ T.promoters }}</span><b>{{ nps.promoters }}</b></div>
+  <div class="stat"><span class="k">{{ T.detractors }}</span><b>{{ nps.detractors }}</b></div>
+  <div class="stat"><span class="k">{{ T.asked }} / {{ T.clicked }}</span><b>{{ st.asked }} / {{ st.clicked }}</b></div>
+</div>
+{% if nps.recent_low %}<div class="card" style="border-color:#E9B9B9"><div class="k" style="color:var(--bad)">{{ T.low_recent }}</div>
+  {% for r in nps.recent_low %}<div class="ln"><a href="/salon/clienta/{{ r.id }}"><b>{{ r.name }}</b></a><span>{{ r.score }}/10 · {{ r.phone or '' }}</span></div>{% endfor %}</div>{% endif %}
+<div class="card"><div class="k">{{ T.recent_done }}</div>
+  {% for r in recent %}<div class="ln"><div><a href="/salon/clienta/{{ r.id }}"><b>{{ r.name }}</b></a><div class="small muted">{{ day(r.at) }}</div></div>
+    {% if r.asked %}<span class="small muted">✓ {{ T.asked }}</span>{% elif biz.review_url %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="contact" value="{{ r.id }}"><button class="btn sm">{{ T.ask_review }}</button></form>{% endif %}</div>
+  {% else %}<p class="muted">—</p>{% endfor %}</div>
+{% if role == 'owner' %}<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="link">
+  <label for="rl">{{ T.review_link }}</label><input id="rl" name="url" value="{{ biz.review_url or '' }}" placeholder="https://g.page/r/…/review" inputmode="url">
+  <button class="btn dark" style="margin-top:12px">{{ T.save }}</button></form>{% endif %}
+{% endblock %}

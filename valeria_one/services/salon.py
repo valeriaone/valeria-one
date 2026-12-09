@@ -27,6 +27,9 @@ from . import Invalid, NotFound, log
 
 AP, CO, PAY, ARR = db.appointments, db.salon_checkouts, db.salon_staff_pay, db.salon_arrivals
 SV, ST = db.booking_services, db.staff_members
+GIFT_WHY = {"gc_not_found": "No encuentro esa tarjeta · Card not found", "gc_not_paid": "Esa tarjeta no está pagada · Card not paid",
+            "gc_void": "Esa tarjeta está cancelada · Card voided", "gc_expired": "Esa tarjeta venció · Card expired",
+            "gc_not_enough": "La tarjeta no tiene saldo suficiente · Not enough balance", "gc_bad_amount": "Monto · Amount"}
 METHODS = ("cash", "card", "other")                         # efectivo, tarjeta (her own terminal), transferencia
 SLOT = 15
 
@@ -118,6 +121,23 @@ def hours_of(biz: dict, d: date) -> tuple[time, time]:
     return time(int(a[:2]), int(a[3:5])), time(int(b[:2]), int(b[3:5]))
 
 
+def client_for(conn: Connection, biz: dict, actor: str, name: str, phone: str) -> UUID:
+    """The client by her phone (found or added), or a new client by name when there's no phone."""
+    from . import booking as BK
+    if not (name or "").strip():
+        raise Invalid("Escriba el nombre de la clienta · Write the client's name", "name")
+    e164 = None
+    if (phone or "").strip():
+        try:
+            e164 = phones.e164(phone, packs.country(biz["country"]))
+        except phones.BadPhone:
+            raise Invalid("Revise el teléfono · Check the phone", "phone") from None
+    if e164:
+        return BK.customer(conn, biz, name=name.strip(), e164=e164)["id"]
+    from . import contacts as C
+    return C.create(conn, biz, actor, {"name": name.strip()[:200]})["id"]
+
+
 def book(conn: Connection, biz: dict, actor: str, *, service_id: UUID, start: datetime, staff_id: UUID | None,
          contact_id: UUID | None = None, name: str = "", phone: str = "", note: str = "") -> dict:
     """The salon books by hand (phone, walk-in): a known client or a new one; that stylist's time must be free."""
@@ -127,20 +147,7 @@ def book(conn: Connection, biz: dict, actor: str, *, service_id: UUID, start: da
     if not svc:
         raise NotFound("service")
     if not contact_id:
-        if not (name or "").strip():
-            raise Invalid("Escriba el nombre de la clienta · Write the client's name", "name")
-        e164 = None
-        if (phone or "").strip():
-            try:
-                e164 = phones.e164(phone, packs.country(biz["country"]))
-            except phones.BadPhone:
-                raise Invalid("Revise el teléfono · Check the phone", "phone") from None
-        if e164:
-            c = BK.customer(conn, biz, name=name.strip(), e164=e164)
-        else:
-            from . import contacts as C
-            c = C.create(conn, biz, actor, {"name": name.strip()[:200]})
-        contact_id = c["id"]
+        contact_id = client_for(conn, biz, actor, name, phone)
     end = start + timedelta(minutes=svc["minutes"])
     if BK.clash(conn, biz, start, end, staff_id):
         raise Invalid("Ese horario ya está ocupado para esa persona · That time is taken for that person", "start")
@@ -190,7 +197,7 @@ def checkout_draft(conn: Connection, biz: dict, appt_id: UUID | None) -> dict:
 
 def charge(biz: dict, actor: str, *, lines: list[dict], tips: list[dict], method: str, appt_id: UUID | None = None,
            contact_id: UUID | None = None, discount_minor: int = 0, cash_given_minor: int | None = None, note: str = "",
-           user_id: UUID | None = None) -> dict:
+           user_id: UUID | None = None, gift_code: str = "", gift_minor: int = 0) -> dict:
     """Ring up the visit. Services and products go to the register (products by their shelf item: stock goes down,
     priced from the shelf); tips go in as their own lines so the drawer adds up, and are kept apart for the reports."""
     from . import pos as POS
@@ -212,7 +219,12 @@ def charge(biz: dict, actor: str, *, lines: list[dict], tips: list[dict], method
         staff = str(ln.get("staff_id") or "")
         if staff and staff not in names:
             raise Invalid("persona del equipo desconocida · unknown team member", "staff")
-        if ln.get("kind") == "product":
+        if ln.get("kind") == "package":                       # salon71: a prepaid session — nothing at the register
+            if not ln.get("package_id"):
+                raise Invalid("paquete sin elegir · pick the package", "lines")
+            kept.append({"kind": "service", "name": (ln.get("name") or "")[:200], "staff_id": staff, "qty": 1, "unit_minor": 0,
+                         "package_id": str(ln["package_id"])})
+        elif ln.get("kind") == "product":
             if not ln.get("item_id"):
                 raise Invalid("producto sin elegir · pick the product", "lines")
             pos_lines.append({"item_id": ln["item_id"], "qty": qty})
@@ -235,41 +247,321 @@ def charge(biz: dict, actor: str, *, lines: list[dict], tips: list[dict], method
         pos_lines.append({"description": f"Propina · {names[sid]}"[:200], "qty": 1, "unit_minor": m})
     if not kept:
         raise Invalid("Agregue un servicio o producto · Add a service or product", "lines")
-    sale = POS.sell(biz, actor, lines=pos_lines, method=method, discount_minor=discount_minor, contact_id=contact_id,
-                    cash_given_minor=cash_given_minor, note=note, user_id=user_id)
+    packs = [k for k in kept if k.get("package_id")]
+    if packs:                                                  # salon71: the package is hers and has sessions left — checked before any money moves
+        from . import facial as FA
+        with db.tx() as conn:
+            mine = {str(p["id"]): p for p in FA.packages_of(conn, biz["id"], contact_id)}
+        for k in packs:
+            p = mine.get(k["package_id"])
+            if not p or p["left"] < 1:
+                raise Invalid("Ese paquete no tiene sesiones · That package has no sessions left", "lines")
+            k["name"] = k["name"] or p["name"]
+            k["value_minor"] = (p["price_minor"] or 0) // max(1, p["sessions_total"])     # what one session is worth (for commission)
+    gift = None
+    if gift_code.strip() or gift_minor:                        # salon71: a gift card pays part (or all): its balance goes down first,
+        from . import giftcards as GC                          # the register takes only the rest; put back if the sale can't be made
+        if not isinstance(gift_minor, int) or gift_minor <= 0:
+            raise Invalid("Tarjeta de regalo: ¿cuánto usa? · Gift card: how much?", "gift")
+        if gift_minor > sum(x.get("unit_minor", 0) * x.get("qty", 1) for x in pos_lines) - discount_minor:
+            raise Invalid("La tarjeta paga más que la cuenta · The card pays more than the bill", "gift")
+        try:
+            with db.tx() as conn:
+                gift = GC.redeem(conn, biz, actor, gift_code, gift_minor, note="Caja")
+        except Invalid as e:
+            raise Invalid(GIFT_WHY.get(str(e), str(e)), "gift") from None
+        discount_minor += gift_minor
+        note = (f"Tarjeta de regalo {gift['code'][-4:]}: {money.to_major(gift_minor, biz['currency'])} · " + note)[:500]
+    try:
+        sale = POS.sell(biz, actor, lines=pos_lines, method=method, discount_minor=discount_minor, contact_id=contact_id,
+                        cash_given_minor=cash_given_minor, note=note, user_id=user_id) if pos_lines else None
+    except Exception:
+        if gift:
+            with db.tx() as conn:
+                conn.execute(update(db.gift_cards).where(db.gift_cards.c.id == gift["id"])
+                             .values(balance_minor=db.gift_cards.c.balance_minor + gift_minor, updated_at=func.now()))
+                conn.execute(db.gift_card_uses.delete().where(db.gift_card_uses.c.id == conn.execute(
+                    select(db.gift_card_uses.c.id).where(db.gift_card_uses.c.gift_card_id == gift["id"])
+                    .order_by(db.gift_card_uses.c.created_at.desc()).limit(1)).scalar()))
+        raise
     with db.tx() as conn:
-        for k, sl in zip([x for x in kept if x["kind"] == "product"], [x for x in sale["lines"] if x.get("item_id")]):
+        from . import facial as FA
+        for k in packs:
+            if not FA.use_session(conn, biz["id"], UUID(k["package_id"])):
+                raise Invalid("Ese paquete no tiene sesiones · That package has no sessions left", "lines")
+        for k, sl in zip([x for x in kept if x["kind"] == "product"], [x for x in (sale["lines"] if sale else []) if x.get("item_id")]):
             k["name"], k["unit_minor"] = sl["description"], sl["unit_minor"]
-        row = dict(conn.execute(insert(CO).values(business_id=biz["id"], sale_id=sale["id"], appointment_id=appt_id, contact_id=contact_id,
-                                                  lines=kept, tips=tip_rows, day=sale["day"]).returning(CO)).mappings().one())
+        row = dict(conn.execute(insert(CO).values(business_id=biz["id"], sale_id=sale["id"] if sale else None, appointment_id=appt_id,
+                                                  contact_id=contact_id, lines=kept, tips=tip_rows,
+                                                  day=sale["day"] if sale else today(biz)).returning(CO)).mappings().one())
         if appt_id:
             conn.execute(update(AP).where(AP.c.id == appt_id, AP.c.status.in_(("booked", "confirmed"))).values(status="done", updated_at=func.now()))
-        log(conn, biz["id"], "salon.checkout", actor, sale["id"], {"appointment_id": str(appt_id) if appt_id else None})
+        log(conn, biz["id"], "salon.checkout", actor, sale["id"] if sale else row["id"], {"appointment_id": str(appt_id) if appt_id else None})
     return {"sale": sale, "checkout": row}
 
 
-def checkouts(conn: Connection, business_id: UUID, d: date) -> list[dict]:
-    rows = conn.execute(select(CO).select_from(CO.join(db.pos_sales, db.pos_sales.c.id == CO.c.sale_id))
-                        .where(CO.c.business_id == business_id, CO.c.day == d, db.pos_sales.c.status.in_(("paid", "pending"))))
+def checkouts(conn: Connection, business_id: UUID, d: date, until: date | None = None) -> list[dict]:
+    """The checkouts of a day (or of the days d..until), of sales not refunded or voided."""
+    rows = conn.execute(select(CO).select_from(CO.outerjoin(db.pos_sales, db.pos_sales.c.id == CO.c.sale_id))
+                        .where(CO.c.business_id == business_id, CO.c.day >= d, CO.c.day <= (until or d),
+                               CO.c.sale_id.is_(None) | db.pos_sales.c.status.in_(("paid", "pending"))))
     return [dict(r) for r in rows.mappings()]
 
 
-def day_close(conn: Connection, biz: dict, d: date) -> dict:
-    """The end of the day: the register by method, tips per stylist, services and products per stylist, commission."""
-    from . import pos as POS
-    s = POS.day_summary(conn, biz, d)
-    people = {str(r["id"]): {**r, "services_minor": 0, "products_minor": 0, "tips_minor": 0} for r in team(conn, biz["id"])}
-    for c in checkouts(conn, biz["id"], d):
+def earnings(conn: Connection, biz: dict, start: date, end: date) -> list[dict]:
+    """salon71: what each person did between two days (both included): services, products, tips, commission, visits."""
+    people = {str(r["id"]): {**r, "services_minor": 0, "products_minor": 0, "tips_minor": 0, "services_n": 0}
+              for r in team(conn, biz["id"])}
+    for c in checkouts(conn, biz["id"], start, end):
         for ln in c["lines"]:
             p = people.get(ln.get("staff_id") or "")
             if p:
-                p["products_minor" if ln["kind"] == "product" else "services_minor"] += int(ln.get("unit_minor") or 0) * int(ln.get("qty") or 1)
+                amt = int(ln.get("value_minor") or ln.get("unit_minor") or 0) * int(ln.get("qty") or 1)   # a package session counts at its worth
+                if ln["kind"] == "product":
+                    p["products_minor"] += amt
+                else:
+                    p["services_minor"] += amt
+                    p["services_n"] += int(ln.get("qty") or 1)
         for t in c["tips"]:
             p = people.get(t["staff_id"])
             if p:
                 p["tips_minor"] += t["minor"]
     for p in people.values():
         p["commission_minor"] = money.part(p["services_minor"], p["service_bp"]) + money.part(p["products_minor"], p["product_bp"])
+        p["owed_minor"] = p["commission_minor"] + p["tips_minor"]
+    return list(people.values())
+
+
+def day_close(conn: Connection, biz: dict, d: date) -> dict:
+    """The end of the day: the register by method, tips per stylist, services and products per stylist, commission."""
+    from . import pos as POS
+    s = POS.day_summary(conn, biz, d)
+    people = {str(p["id"]): p for p in earnings(conn, biz, d, d)}
     tips = sum(p["tips_minor"] for p in people.values())
     return {"register": s, "people": [p for p in people.values() if p["services_minor"] or p["products_minor"] or p["tips_minor"]],
             "tips_minor": tips, "closes": POS.closes(conn, biz["id"], day=d)}
+
+
+# ---------------------------------------------------------------- salon71: Equipo, Servicios y precios
+def add_person(conn: Connection, biz: dict, actor: str, *, name: str, phone: str = "", color: str = "",
+               service_bp: int = 0, product_bp: int = 0) -> dict:
+    """A stylist: on the agenda (bookable) with her commission."""
+    from . import staff as SF
+    m = SF.add_member(conn, biz, actor, {"name": name, "phone": phone, **({"color": color} if color else {})})
+    SF.set_booking(conn, biz, actor, m["id"], bookable=True)
+    set_pay(conn, biz, m["id"], service_bp, product_bp)
+    return m
+
+
+def remove_person(conn: Connection, biz: dict, actor: str, staff_id: UUID) -> None:
+    """Off the team and the agenda; her past visits, sales and pay stay as they were."""
+    from . import staff as SF
+    SF.patch_member(conn, biz, actor, staff_id, {"active": False})
+
+
+def services_by_category(conn: Connection, business_id: UUID) -> list[dict]:
+    from . import booking as BK
+    staff_of = {}
+    for r in conn.execute(select(db.booking_service_staff)):
+        staff_of.setdefault(r.service_id, []).append(r.staff_id)
+    groups: dict[str, list] = {}
+    for s in BK.services(conn, business_id):
+        cat, _, nm = s["name"].partition(" · ")
+        cat, nm = (cat, nm) if nm else ("Otros", s["name"])
+        groups.setdefault(cat, []).append({**s, "short": nm, "category": cat, "staff_ids": staff_of.get(s["id"], [])})
+    return [{"name": k, "items": v} for k, v in groups.items()]
+
+
+def save_service(conn: Connection, biz: dict, actor: str, service_id: UUID | None, *, category: str, name: str,
+                 minutes, price_minor, staff_ids: list | None = None, active: bool = True) -> dict:
+    """Add or change a service: «Categoría · Servicio», minutes, price (blank = ask), who does it (none = anyone), on/off."""
+    from . import booking as BK
+    BS = db.booking_services
+    cat, nm = " ".join((category or "").split())[:40], " ".join((name or "").split())
+    if not nm:
+        raise Invalid("Nombre del servicio · Service name", "name")
+    full = f"{cat} · {nm}"[:120] if cat else nm[:120]
+    try:
+        mins = int(minutes)
+    except (TypeError, ValueError):
+        raise Invalid("Minutos · Minutes", "minutes") from None
+    if not 5 <= mins <= 1440:
+        raise Invalid("Minutos: de 5 a 1440 · Minutes: 5 to 1440", "minutes")
+    if price_minor is not None and (not isinstance(price_minor, int) or price_minor < 0):
+        raise Invalid("Precio · Price", "price")
+    if service_id is None:
+        svc = BK.add_service(conn, biz, actor, name=full, minutes=mins, price_minor=price_minor)
+        service_id = svc["id"]
+        if staff_ids is not None:
+            BK.save_options(conn, biz, actor, service_id, {"staff_ids": [str(x) for x in staff_ids]})
+        return {"id": service_id}
+    if not conn.execute(update(BS).where(BS.c.business_id == biz["id"], BS.c.id == service_id)
+                        .values(name=full, minutes=mins, price_minor=price_minor, active=True)).rowcount:
+        raise NotFound("service")
+    if staff_ids is not None:                                  # who does it — saved while it's on (the engine only edits active services)
+        BK.save_options(conn, biz, actor, service_id, {"staff_ids": [str(x) for x in staff_ids]})
+    if not active:
+        conn.execute(update(BS).where(BS.c.id == service_id).values(active=False))
+    log(conn, biz["id"], "booking.service_changed", actor, service_id)
+    return {"id": service_id}
+
+
+# ---------------------------------------------------------------- salon71: Paquetes y tarjetas de regalo (sold at the counter)
+def sell_package(biz: dict, actor: str, *, name: str, phone: str, package: str, sessions, price_minor: int, method: str,
+                 user_id=None) -> dict:
+    """N sessions for a client, paid now: the money goes through the register, the sessions are used at Caja."""
+    from . import facial as FA
+    from . import pos as POS
+    if method not in METHODS:
+        raise Invalid("efectivo, tarjeta o transferencia · cash, card or transfer", "method")
+    if not isinstance(price_minor, int) or price_minor <= 0:
+        raise Invalid("Precio del paquete · Package price", "price")
+    try:
+        sessions = int(sessions)
+    except (TypeError, ValueError):
+        raise Invalid("Sesiones: de 1 a 50 · Sessions: 1 to 50", "sessions") from None
+    with db.tx() as conn:
+        cid = client_for(conn, biz, actor, name, phone)
+        pk = FA.sell_package(conn, biz, cid, name=package, sessions=sessions, price_minor=price_minor)
+    try:
+        sale = POS.sell(biz, actor, lines=[{"description": f"Paquete · {pk['name']} ({sessions})"[:200], "qty": 1, "unit_minor": price_minor}],
+                        method=method, contact_id=cid, user_id=user_id)
+    except Exception:
+        with db.tx() as conn:
+            conn.execute(db.facial_packages.delete().where(db.facial_packages.c.id == pk["id"]))
+        raise
+    return {"package": pk, "sale": sale}
+
+
+def sell_gift(biz: dict, actor: str, *, amount_minor: int, recipient: str, buyer: str, phone: str, method: str,
+              months: int | None = 12, user_id=None) -> dict:
+    """A gift card paid now at the counter: the money goes through the register; the card is used later at Caja."""
+    from . import giftcards as GC
+    from . import pos as POS
+    if method not in METHODS:
+        raise Invalid("efectivo, tarjeta o transferencia · cash, card or transfer", "method")
+    cid = None
+    if (buyer or "").strip():
+        with db.tx() as conn:
+            cid = client_for(conn, biz, actor, buyer, phone)
+    try:
+        card = GC.create(biz, actor, amount_minor=amount_minor, recipient_name=recipient, buyer_contact_id=cid, paid_now=True,
+                         expires_months=months)
+    except Invalid as e:
+        raise Invalid(GIFT_WHY.get(str(e), str(e)), "amount") from None
+    try:
+        sale = POS.sell(biz, actor, lines=[{"description": f"Tarjeta de regalo {GC.pretty(card['code'])}"[:200], "qty": 1,
+                                            "unit_minor": amount_minor}], method=method, contact_id=cid, user_id=user_id)
+    except Exception:
+        with db.tx() as conn:
+            GC.void(conn, biz, actor, card["id"])
+        raise
+    return {"card": card, "sale": sale}
+
+
+# ---------------------------------------------------------------- salon71: Reportes
+def report(conn: Connection, biz: dict, start: date, end: date) -> dict:
+    """The period at a glance: money (register), by category, by person, top services, products sold, clients, no-shows."""
+    from . import pos as POS
+    PS_ = db.pos_sales
+    days, total, n = {}, 0, 0
+    for r in conn.execute(select(PS_.c.day, PS_.c.total_minor).where(PS_.c.business_id == biz["id"], PS_.c.status == "paid",
+                                                                     PS_.c.day >= start, PS_.c.day <= end)):
+        days[r.day] = days.get(r.day, 0) + r.total_minor
+        total += r.total_minor
+        n += 1
+    cats, svcs, prods, tips = {}, {}, {}, 0
+    for c in checkouts(conn, biz["id"], start, end):
+        for ln in c["lines"]:
+            amt = int(ln.get("value_minor") or ln.get("unit_minor") or 0) * int(ln.get("qty") or 1)
+            if ln["kind"] == "product":
+                p = prods.setdefault(ln.get("name") or "—", {"n": 0, "minor": 0})
+                p["n"] += int(ln.get("qty") or 1)
+                p["minor"] += amt
+                cats["Productos"] = cats.get("Productos", 0) + amt
+            else:
+                nm = ln.get("name") or "—"
+                cat = nm.split(" · ")[0] if " · " in nm else "Otros"
+                cats[cat] = cats.get(cat, 0) + amt
+                s_ = svcs.setdefault(nm, {"n": 0, "minor": 0})
+                s_["n"] += int(ln.get("qty") or 1)
+                s_["minor"] += amt
+        tips += sum(t["minor"] for t in c["tips"])
+    st, en = _span(biz, start, (end - start).days + 1)
+    ap = [dict(r) for r in conn.execute(select(AP.c.status, AP.c.contact_id).where(AP.c.business_id == biz["id"], AP.c.starts_at >= st,
+                                                                                   AP.c.starts_at < en, AP.c.status != "cancelled")).mappings()]
+    done = [a for a in ap if a["status"] == "done"]
+    ns = sum(1 for a in ap if a["status"] == "no_show")
+    who = {a["contact_id"] for a in done if a["contact_id"]}
+    new = 0
+    for cid in who:
+        first = conn.execute(select(func.min(AP.c.starts_at)).where(AP.c.business_id == biz["id"], AP.c.contact_id == cid,
+                                                                    AP.c.status == "done")).scalar()
+        new += 1 if first and first >= st else 0
+    span = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    top = max(days.values(), default=0)
+    return {"total_minor": total, "sales": n, "avg_minor": total // n if n else 0, "tips_minor": tips,
+            "by_day": [{"d": d, "minor": days.get(d, 0), "pct": round(100 * days.get(d, 0) / top) if top else 0} for d in span],
+            "by_cat": sorted(cats.items(), key=lambda x: -x[1]),
+            "people": sorted([p for p in earnings(conn, biz, start, end) if p["services_minor"] or p["products_minor"] or p["tips_minor"]],
+                             key=lambda p: -(p["services_minor"] + p["products_minor"])),
+            "top_services": sorted(svcs.items(), key=lambda x: -x[1]["n"])[:10],
+            "products": sorted(prods.items(), key=lambda x: -x[1]["n"])[:10],
+            "visits": len(done), "no_shows": ns, "no_show_pct": round(100 * ns / (len(done) + ns)) if (len(done) + ns) else 0,
+            "clients": len(who), "new_clients": new, "returning": len(who) - new}
+
+
+# ---------------------------------------------------------------- salon71: Ajustes — each stylist's own sign-in; hours
+USERNAME_OK = set("abcdefghijklmnopqrstuvwxyz0123456789._-")
+
+
+def login_host(biz: dict) -> str:
+    return (biz.get("studio_host") or f"{biz['slug'] or 'salon'}.salon").lower()
+
+
+def logins(conn: Connection, business_id: UUID) -> dict:
+    """staff_id → the username she signs in with (the part before @)."""
+    U = db.users
+    rows = conn.execute(select(ST.c.id, U.c.email).join(U, U.c.id == ST.c.user_id).where(ST.c.business_id == business_id))
+    return {r.id: r.email.split("@")[0] for r in rows}
+
+
+def set_login(conn: Connection, biz: dict, actor: str, staff_id: UUID, username: str, password: str) -> str:
+    """A stylist's sign-in: a username the owner picks + a password (10+). She sees the salon's day, agenda, clients and caja —
+    not pay, reports or settings. Changing it again changes her password (and signs her other browsers out)."""
+    from . import users as US
+    U, MB = db.users, db.memberships
+    m = conn.execute(select(ST).where(ST.c.business_id == biz["id"], ST.c.id == staff_id)).mappings().first()
+    if not m:
+        raise NotFound("staff")
+    if len(password or "") < 10:
+        raise Invalid("La contraseña necesita 10 caracteres o más · The password needs 10+ characters", "password")
+    if m["user_id"]:
+        US.set_password(conn, m["user_id"], password)
+        log(conn, biz["id"], "salon.login_changed", actor, staff_id)
+        return conn.execute(select(U.c.email).where(U.c.id == m["user_id"])).scalar().split("@")[0]
+    un = (username or "").strip().lower()
+    if not 3 <= len(un) <= 40 or set(un) - USERNAME_OK:
+        raise Invalid("Usuario: 3–40 letras, números, punto o guion · Username: 3–40 letters, numbers, dot or dash", "username")
+    email = f"{un}@{login_host(biz)}"
+    if conn.execute(select(U.c.id).where(func.lower(U.c.email) == email)).first():
+        raise Invalid("Ese usuario ya existe · That username is taken", "username")
+    uid = conn.execute(insert(U).values(email=email, name=m["name"], password_hash=US._ph.hash(password)).returning(U.c.id)).scalar()
+    conn.execute(insert(MB).values(business_id=biz["id"], user_id=uid, role="staff"))
+    conn.execute(update(ST).where(ST.c.id == staff_id).values(user_id=uid))
+    log(conn, biz["id"], "salon.login_made", actor, staff_id)
+    return un
+
+
+def remove_login(conn: Connection, biz: dict, actor: str, staff_id: UUID) -> None:
+    """She can't sign in any more (her account leaves this salon); her work stays."""
+    MB = db.memberships
+    uid = conn.execute(select(ST.c.user_id).where(ST.c.business_id == biz["id"], ST.c.id == staff_id)).scalar()
+    if not uid:
+        return
+    if conn.execute(select(MB.c.role).where(MB.c.business_id == biz["id"], MB.c.user_id == uid)).scalar() == "owner":
+        raise Invalid("La dueña no se quita aquí · The owner can't be removed here", "staff")
+    conn.execute(MB.delete().where(MB.c.business_id == biz["id"], MB.c.user_id == uid))
+    conn.execute(update(ST).where(ST.c.id == staff_id).values(user_id=None))
+    conn.execute(update(db.users).where(db.users.c.id == uid).values(password_hash=db.users.c.password_hash + "!"))   # old sessions end
+    log(conn, biz["id"], "salon.login_removed", actor, staff_id)

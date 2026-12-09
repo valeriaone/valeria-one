@@ -12,9 +12,9 @@
 *{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:400 15px/1.55 Jost,system-ui,sans-serif}
 a{color:inherit}h1,h2,h3,.disp{font-family:Italiana,serif;font-weight:400;letter-spacing:1.5px}
 .shell{display:flex;min-height:100vh}
-.side{width:236px;flex:none;background:var(--sand);border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.side{width:236px;flex:none;background:var(--sand);border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh;overflow-y:auto}
 .brand{font:400 26px Italiana,serif;letter-spacing:3px;text-transform:uppercase;margin:0 8px 22px;line-height:1.1}
-.side a.nv{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;text-decoration:none;font-size:15px;letter-spacing:.3px}
+.side a.nv{display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:14px;text-decoration:none;font-size:15px;letter-spacing:.3px}
 .side a.nv:hover{background:rgba(255,255,255,.55)}.side a.nv.on{background:var(--ink);color:var(--cream)}
 .side .foot{margin-top:auto;display:flex;gap:8px;align-items:center;padding:0 8px}
 .side .foot button{font:inherit;background:none;border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;color:var(--ink)}
@@ -44,9 +44,13 @@ input,select,textarea{width:100%;font:inherit;padding:11px 14px;border:1px solid
 <div class="shell">
 <aside class="side">
   <div class="brand">{{ biz.name }}</div>
-  <a class="nv {{ 'on' if page == 'salon_hoy' }}" href="/salon">◷ {{ T.hoy }}</a>
-  <a class="nv {{ 'on' if page == 'salon_agenda' }}" href="/salon/agenda">▦ {{ T.agenda }}</a>
-  <a class="nv {{ 'on' if page == 'salon_caja' }}" href="/salon/caja">$ {{ T.caja }}</a>
+  {% set NAV = [('salon_hoy','/salon','◷','hoy',0),('salon_agenda','/salon/agenda','▦','agenda',0),('salon_caja','/salon/caja','$','caja',0),
+                 ('salon_clientas','/salon/clientas','♡','clientas',0),('salon_whatsapp','/salon/whatsapp','✉','whatsapp',0),
+                 ('salon_paquetes','/salon/paquetes','❖','paquetes',0),('salon_resenas','/salon/resenas','★','resenas',0),
+                 ('salon_equipo','/salon/equipo','✦','equipo',1),('salon_servicios','/salon/servicios','✂','servicios',1),
+                 ('salon_productos','/salon/productos','◇','productos',0),('salon_reportes','/salon/reportes','▤','reportes',1),
+                 ('salon_mipagina','/salon/mi-pagina','◎','mipagina',1),('salon_ajustes','/salon/ajustes','⚙','ajustes',1)] %}
+  {% for pg, href, ic, key, own in NAV if not own or role == 'owner' %}<a class="nv {{ 'on' if page == pg }}" href="{{ href }}"><span aria-hidden="true" style="width:16px;text-align:center">{{ ic }}</span> {{ T[key] }}</a>{% endfor %}
   <div class="foot">
     <form method="post" action="/lang/{{ 'en' if lang == 'es' else 'es' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ T.lang }}</button></form>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ T.signout }}</button></form>

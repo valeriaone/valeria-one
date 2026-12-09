@@ -1,0 +1,21 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.clientas }}{% endblock %}
+{% block style %}
+.row{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:12px;align-items:center;padding:14px 4px;border-top:1px solid var(--line);text-decoration:none}
+.row:first-child{border-top:0}.row:hover{background:#FBF7F1}.n{font:300 17px Jost,sans-serif}
+@media (max-width:640px){.row{grid-template-columns:1fr 1fr}.row .hide{display:none}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ T.clientas }}</h1></div>
+  <form method="get" style="min-width:min(360px,100%)"><input name="q" value="{{ q }}" placeholder="{{ T.search }}" aria-label="{{ T.search }}"></form></div>
+<div class="card">
+{% for c in rows %}
+  <a class="row" href="/salon/clienta/{{ c.id }}">
+    <div><b dir="auto">{{ c.name or '—' }}</b><div class="small muted">{{ c.phone or '' }}</div></div>
+    <div><span class="k">{{ T.visits_n }}</span><div class="n">{{ c.visits }}</div></div>
+    <div class="hide"><span class="k">{{ T.last }}</span><div class="n">{{ day(c.last_visit) if c.last_visit else T.never }}</div></div>
+    <div><span class="k">{{ T.spent }}</span><div class="n">{{ fm(c.spent_minor) }}</div></div>
+  </a>
+{% else %}<p class="muted" style="margin:6px 0">{{ T.no_clients }}</p>{% endfor %}
+</div>
+{% endblock %}

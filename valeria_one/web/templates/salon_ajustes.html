@@ -1,0 +1,24 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.ajustes }}{% endblock %}
+{% block style %}
+.ln{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.ln:first-of-type{border-top:0}
+.ln form{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.ln input{flex:1;min-width:130px}
+@media (max-width:700px){.ln{grid-template-columns:1fr}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ T.ajustes }}</h1></div></div>
+<div class="card"><div class="k">{{ T.logins }}</div><p class="small muted">{{ T.staff_sees }}</p>
+  {% for p in people %}<div class="ln"><div><b>{{ p.name }}</b><div class="small muted">{% if lg.get(p.id) %}{{ T.username }}: <b>{{ lg[p.id] }}</b>{% else %}{{ T.no_login }}{% endif %}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="login"><input type="hidden" name="id" value="{{ p.id }}">
+      {% if not lg.get(p.id) %}<input name="username" placeholder="{{ T.username }}" autocomplete="off" required pattern="[a-z0-9._\-]{3,40}" aria-label="{{ T.username }}">{% endif %}
+      <input name="password" type="password" placeholder="{{ T.password }}" minlength="10" autocomplete="new-password" required aria-label="{{ T.password }}">
+      <button class="btn sm dark">{{ T.change_pw if lg.get(p.id) else T.set_login }}</button></form>
+    {% if lg.get(p.id) %}<form method="post" onsubmit="return confirm('{{ T.remove }}?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="nologin"><input type="hidden" name="id" value="{{ p.id }}"><button class="btn sm">{{ T.remove }}</button></form>{% endif %}
+    </div></div>{% else %}<p class="muted">— <a href="/salon/equipo">{{ T.equipo }}</a></p>{% endfor %}</div>
+<form method="post" class="card" style="max-width:460px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="mypw">
+  <div class="k">{{ T.my_pw }}</div>
+  <label for="cp">{{ T.current_pw }}</label><input id="cp" name="current" type="password" autocomplete="current-password" required>
+  <label for="np">{{ T.new_pw }}</label><input id="np" name="new" type="password" minlength="10" autocomplete="new-password" required>
+  <button class="btn dark" style="margin-top:12px">{{ T.change_pw }}</button></form>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.mipagina }}{% endblock %}
+{% block style %}
+.ln{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}.ln:first-of-type{border-top:0}
+.ln input{max-width:420px}.hr{display:grid;grid-template-columns:130px 90px 1fr 1fr;gap:10px;align-items:center;padding:6px 0}
+.hr label{margin:0;display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink)}.hr input[type=checkbox]{width:auto}
+@media (max-width:640px){.hr{grid-template-columns:1fr 1fr}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ T.mipagina }}</h1></div>{% if links.website %}<a class="btn dark" href="{{ links.website }}" target="_blank" rel="noopener">{{ T.website }} ↗</a>{% endif %}</div>
+<div class="card">{% for k in ('website','booking','menu') if links[k] %}<div class="ln"><b>{{ T[k] }}</b>
+  <div style="display:flex;gap:6px;flex:1;justify-content:flex-end"><input readonly value="{{ links[k] }}" onclick="this.select()" aria-label="{{ T[k] }}">
+  <a class="btn sm" href="{{ links[k] }}" target="_blank" rel="noopener">↗</a>
+  <a class="btn sm" href="https://wa.me/?text={{ links[k]|urlencode }}" target="_blank" rel="noopener">{{ T.share }}</a></div></div>{% endfor %}</div>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="k">{{ T.hours }}</div>
+  {% for d in days %}{% set sp = (hours.get(d) or [[]])[0] %}<div class="hr"><b>{{ T[d] }}</b>
+    <label><input type="checkbox" name="{{ d }}_on" value="1" {{ 'checked' if sp }}>✓</label>
+    <input type="time" name="{{ d }}_a" value="{{ sp[0] if sp else '10:00' }}" aria-label="{{ T[d] }} {{ T.from }}">
+    <input type="time" name="{{ d }}_b" value="{{ sp[1] if sp else '19:00' }}" aria-label="{{ T[d] }} {{ T.to }}"></div>{% endfor %}
+  <button class="btn dark" style="margin-top:12px">{{ T.save }}</button></form>
+{% endblock %}
