@@ -491,3 +491,16 @@ def test_extras_take_their_time_in_the_calendar(client):
             == res3["appointment"]["ends_at"]
     card = client.get(f"/app/facial/{res3['appointment']['id']}").text
     assert "la siguiente cita ya está ocupada" in card
+
+
+def test_only_facials_get_the_questionnaire_in_a_full_salon(client):
+    biz, svc = _spa(client)
+    with db.tx() as conn:
+        nails = BK.add_service(conn, biz, "t", name="Manicure en gel", minutes=60, price_minor=35000)
+    res = _book(biz, nails, days=2, hour=12)
+    assert "skin_token" not in res
+    with db.tx() as conn:
+        assert conn.execute(select(db.skin_forms)).first() is None
+    assert "Manicure en gel" not in client.get("/app/facial").text
+    assert "skin_token" in _book(biz, svc, days=3)                           # «Facial Signature» still does
+    assert F.is_facial("Hydrafacial") and F.is_facial("Limpieza profunda") and not F.is_facial("Extensiones de pestañas")

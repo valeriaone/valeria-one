@@ -501,6 +501,15 @@ SLOT_KEYS = tuple(dict.fromkeys(
     + load_rules()["always_tray"] + ["pre_extraction_antiseptic", "soothing_gel", "gloves_nitrile", "spf_mineral", "spf_mineral_oilfree"]))
 
 
+FACIAL_WORDS = ("facial", "hydrafacial", "dermaplan", "limpieza profunda", "limpieza de cutis", "peeling", "microderm")
+
+
+def is_facial(service_name: str | None) -> bool:
+    """A salon books nails, hair and lashes too: only a facial gets the skin questionnaire and a prep card."""
+    n = (service_name or "").lower()
+    return any(w in n for w in FACIAL_WORDS)
+
+
 def enabled(biz: dict) -> bool:
     """The facial prep is on only where the owner switched it on (features.facial_prep)."""
     return not biz.get("suspended_at") and (biz.get("features") or {}).get("facial_prep") is True
@@ -690,6 +699,8 @@ def upcoming(conn: Connection, biz: dict, now: datetime | None = None, days: int
                 AP.c.starts_at < now + timedelta(days=days)).order_by(AP.c.starts_at))
     out = []
     for r in conn.execute(q).mappings():
+        if not (r["submitted_at"] or r["status"] or is_facial(r["title"])):    # nails, hair, lashes: not a facial, no card
+            continue
         st = "review" if r["status"] == "needs_review" else "ready" if r["submitted_at"] else "missing"
         out.append({**dict(r), "state": st})
     return out

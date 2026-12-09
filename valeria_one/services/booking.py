@@ -618,7 +618,7 @@ def book(conn: Connection, biz: dict, *, service_id: UUID, starts_at: datetime, 
                                                                        **({"party": party} if party > 1 else {})})
     out = {"appointment": appt, "contact": contact, "service": svc, "staff": staff_name(conn, biz["id"], lane)}
     from . import facial                                        # facial01: a facial spa's skin questionnaire, one link per booking
-    if facial.enabled(biz):
+    if facial.enabled(biz) and facial.is_facial(svc["name"]):      # a manicure gets no skin questionnaire
         out["skin_token"] = facial.form_for(conn, biz, appt)["token"]
     return out
 
