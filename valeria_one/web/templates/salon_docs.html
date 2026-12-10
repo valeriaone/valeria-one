@@ -13,7 +13,7 @@
 .ttl{font-weight:500;overflow-wrap:anywhere}.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .pill.team{background:#E5ECD9;color:var(--ok)}.pill.me{background:var(--ink);color:var(--cream)}
 details.ed>summary{list-style:none;cursor:pointer}details.ed>summary::-webkit-details-marker{display:none}
-.edf{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto auto;gap:8px;align-items:center;padding-top:8px}
+.edf[hidden]{display:none}.edf{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto auto;gap:8px;align-items:center;padding-top:8px}
 .fh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 @media (max-width:760px){.add{grid-template-columns:1fr}.add .wide{grid-column:auto}.doc{grid-template-columns:42px minmax(0,1fr)}.acts{grid-column:1/-1;justify-content:flex-start}.edf{grid-template-columns:1fr}}
 {% endblock %}
