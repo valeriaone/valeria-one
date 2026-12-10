@@ -49,7 +49,8 @@ input,select,textarea{width:100%;font:inherit;padding:11px 14px;border:1px solid
                  ('salon_paquetes','/salon/paquetes','❖','paquetes',0),('salon_resenas','/salon/resenas','★','resenas',0),
                  ('salon_equipo','/salon/equipo','✦','equipo',1),('salon_servicios','/salon/servicios','✂','servicios',1),
                  ('salon_productos','/salon/productos','◇','productos',0),('salon_reportes','/salon/reportes','▤','reportes',1),
-                 ('salon_mipagina','/salon/mi-pagina','◎','mipagina',1),('salon_ajustes','/salon/ajustes','⚙','ajustes',1)] %}
+                 ('salon_mipagina','/salon/mi-pagina','◎','mipagina',1),('salon_ajustes','/salon/ajustes','⚙','ajustes',1),
+                 ('salon_docs','/salon/documentos','▢','documentos',0)] %}
   {% for pg, href, ic, key, own in NAV if not own or role == 'owner' %}<a class="nv {{ 'on' if page == pg }}" href="{{ href }}"><span aria-hidden="true" style="width:16px;text-align:center">{{ ic }}</span> {{ T[key] }}</a>{% endfor %}
   <div class="foot">
     <form method="post" action="/lang/{{ 'en' if lang == 'es' else 'es' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ T.lang }}</button></form>

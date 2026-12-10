@@ -1,0 +1,81 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.documentos }}{% endblock %}
+{% block style %}
+.add{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;align-items:end}
+.add .wide{grid-column:span 2}.add .full{grid-column:1/-1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px;background:#fff}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}.seg label{margin:0;padding:7px 14px;border-radius:999px;cursor:pointer;text-transform:none;letter-spacing:.3px;font-size:14px;color:var(--ink)}
+.seg input:checked+label{background:var(--ink);color:var(--cream)}.seg input:focus-visible+label{outline:2px solid var(--acc)}
+.doc{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.doc:first-of-type{border-top:0}
+.ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font:600 12px Jost;letter-spacing:.5px;background:var(--sand);color:var(--ink)}
+.ic.pdf{background:#F3D9D2}.ic.w{background:#D9E3F0}.ic.x{background:#DCEAD9}.ic.p{background:#F4E3CF}.ic.img{background:var(--blush)}.ic.lnk{background:var(--sage)}
+.ttl{font-weight:500;overflow-wrap:anywhere}.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill.team{background:#E5ECD9;color:var(--ok)}.pill.me{background:var(--ink);color:var(--cream)}
+details.ed>summary{list-style:none;cursor:pointer}details.ed>summary::-webkit-details-marker{display:none}
+.edf{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto auto;gap:8px;align-items:center;padding-top:8px}
+.fh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+@media (max-width:760px){.add{grid-template-columns:1fr}.add .wide{grid-column:auto}.doc{grid-template-columns:42px minmax(0,1fr)}.acts{grid-column:1/-1;justify-content:flex-start}.edf{grid-template-columns:1fr}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k">{{ biz.name }}</div><h1>{{ T.documentos }}</h1></div></div>
+<p class="muted" style="margin-top:-8px">{{ T.doc_intro if owner else T.doc_intro_staff }}</p>
+
+{% if owner %}
+<form method="post" enctype="multipart/form-data" class="card" id="agregar">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="fh"><div class="k">{{ T.doc_add }}</div>
+    <div class="seg" role="radiogroup" aria-label="{{ T.doc_add }}">
+      <input type="radio" name="do" value="file" id="d-file" checked onchange="kind()"><label for="d-file">{{ T.doc_file }}</label>
+      <input type="radio" name="do" value="link" id="d-link" onchange="kind()"><label for="d-link">{{ T.doc_link }}</label></div></div>
+  <div class="add">
+    <div class="wide" id="w-file"><label for="file">{{ T.doc_file }}</label><input id="file" type="file" name="file" required
+         accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/*"><div class="small muted" style="margin-top:4px">{{ T.doc_types }}</div></div>
+    <div class="wide" id="w-link" hidden><label for="url">{{ T.doc_link }}</label><input id="url" name="url" type="url" placeholder="https://"></div>
+    <div class="wide"><label for="title">{{ T.doc_title }}</label><input id="title" name="title" maxlength="160"></div>
+    <div><label for="folder">{{ T.doc_folder }}</label><select id="folder" name="folder">{% for f in folders %}<option value="{{ f }}">{{ T['f_' ~ f] }}</option>{% endfor %}</select></div>
+    <div><label>{{ T.doc_who }}</label><div class="seg">
+      <input type="radio" name="team" value="1" id="t-1" checked><label for="t-1">{{ T.doc_team }}</label>
+      <input type="radio" name="team" value="0" id="t-0"><label for="t-0">{{ T.doc_me }}</label></div></div>
+    <div class="wide" style="text-align:right"><button class="btn dark">{{ T.doc_upload }}</button></div>
+  </div>
+</form>
+{% endif %}
+
+{% for f in folders if owner or by[f] %}
+<div class="card" id="f-{{ f }}"><div class="fh"><h2 style="margin:0;font-size:26px">{{ T['f_' ~ f] }}</h2><span class="small muted">{{ by[f]|length }}</span></div>
+  {% for d in by[f] %}
+  {% set m = d.mime %}{% set ic = 'lnk' if d.url else ('pdf' if m == 'application/pdf' else ('img' if m.startswith('image/') else ('w' if 'word' in m else ('x' if 'sheet' in m or 'excel' in m else 'p')))) %}
+  <div class="doc">
+    <div class="ic {{ ic }}" aria-hidden="true">{{ {'lnk':'↗','pdf':'PDF','img':'IMG','w':'DOC','x':'XLS','p':'PPT'}[ic] }}</div>
+    <div><div class="ttl">{{ d.title }}</div>
+      <div class="small muted">{% if d.url %}{{ d.url|truncate(60, True) }}{% else %}{{ d.filename }} · {{ sz(d.size) }}{% endif %}
+      {% if owner %} · <span class="pill {{ 'team' if d.team else 'me' }}">{{ T.doc_team if d.team else T.doc_me }}</span>{% endif %}</div></div>
+    <div class="acts">
+      <a class="btn sm dark" href="/salon/documento/{{ d.id }}" target="_blank" rel="noopener">{{ T.doc_open }}</a>
+      {% if not d.url and m in ('application/pdf','image/jpeg','image/png') %}<a class="btn sm" href="/salon/documento/{{ d.id }}?dl=1">{{ T.doc_dl }}</a>{% endif %}
+      {% if owner %}<details class="ed"><summary class="btn sm">{{ T.doc_edit }}</summary></details>{% endif %}
+    </div>
+    {% if owner %}
+    <div class="edf" hidden>
+      <form method="post" enctype="multipart/form-data" style="display:contents"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="edit"><input type="hidden" name="id" value="{{ d.id }}">
+        <input name="title" value="{{ d.title }}" maxlength="160" required aria-label="{{ T.doc_title }}">
+        <select name="folder" aria-label="{{ T.doc_folder }}">{% for g in folders %}<option value="{{ g }}" {{ 'selected' if g == f }}>{{ T['f_' ~ g] }}</option>{% endfor %}</select>
+        <select name="team" aria-label="{{ T.doc_who }}"><option value="1" {{ 'selected' if d.team }}>{{ T.doc_team }}</option><option value="0" {{ 'selected' if not d.team }}>{{ T.doc_me }}</option></select>
+        <button class="btn sm dark">{{ T.save }}</button></form>
+      <form method="post" enctype="multipart/form-data" onsubmit="return confirm('{{ T.doc_del_q }}')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="del"><input type="hidden" name="id" value="{{ d.id }}"><input type="hidden" name="folder" value="{{ f }}"><button class="btn sm">{{ T.doc_del }}</button></form>
+    </div>{% endif %}
+  </div>
+  {% else %}<p class="muted small" style="margin:10px 0 0">{{ T.doc_none }}</p>{% endfor %}
+</div>
+{% endfor %}
+{% if not owner and not n %}<div class="card"><p class="muted" style="margin:0">{{ T.doc_none }}</p></div>{% endif %}
+{% endblock %}
+{% block script %}
+<script>
+function kind(){var l=document.getElementById('d-link');if(!l)return;var on=l.checked;
+ document.getElementById('w-file').hidden=on;document.getElementById('w-link').hidden=!on;
+ document.getElementById('file').required=!on;document.getElementById('url').required=on;}
+document.querySelectorAll('details.ed').forEach(function(d){d.addEventListener('toggle',function(){d.closest('.doc').querySelector('.edf').hidden=!d.open;});});
+</script>
+{% endblock %}

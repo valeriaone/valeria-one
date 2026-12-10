@@ -2309,6 +2309,22 @@ salon_photos = Table(                                         # before/after pho
     Column("data", LargeBinary, nullable=False),
     _ts(),
 )
+salon_docs = Table(                                            # saldocs01: the salon's papers — protocols, suppliers, team rules…
+    "salon_docs", metadata, _id(), _biz(),                       # a file (bytes kept here, so backups hold them) or a link
+    Column("folder", String(20), nullable=False),                # protocolos | proveedores | equipo | clientas | otros
+    Column("title", String(160), nullable=False),
+    Column("team", Boolean, nullable=False, server_default=text("false")),   # true = her whole team sees it; false = owner only
+    Column("url", String(1000)),                                 # a link (no file)
+    Column("filename", String(160), nullable=False, server_default=""),
+    Column("mime", String(100), nullable=False, server_default=""),
+    Column("size", Integer, nullable=False, server_default=text("0")),
+    Column("data", LargeBinary),
+    Column("created_by", String(100), nullable=False),
+    _ts(),
+    CheckConstraint("folder IN ('protocolos','proveedores','equipo','clientas','otros')", name="folder"),
+    CheckConstraint("(url IS NULL) <> (data IS NULL)", name="file_or_link"),
+)
+Index("ix_salon_docs_biz", salon_docs.c.business_id, salon_docs.c.folder)
 salon_consents = Table(                                       # lashes, colour, waxing…: read and signed on the client's phone
     "salon_consents", metadata, _id(), _biz(),
     Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False),

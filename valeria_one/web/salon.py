@@ -808,3 +808,82 @@ async def ajustes_post(request: Request):
     except (Invalid, NotFound, KeyError, ValueError, ArithmeticError) as e:
         _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
     return _go("/salon/ajustes" + ("#cobros" if f.get("do") in ("mp", "nomp", "deposit") else ""))
+
+
+# ---------------------------------------------------------------- Documentos (saldocs01, v0.73.0)
+from urllib.parse import quote as _quote   # noqa: E402
+
+from ..services import salondocs as DOC   # noqa: E402
+
+W["es"].update({"documentos": "Documentos", "f_protocolos": "Protocolos", "f_proveedores": "Proveedores y facturas",
+                "f_equipo": "Equipo", "f_clientas": "Clientas", "f_otros": "Otros", "doc_add": "Agregar documento",
+                "doc_file": "Archivo", "doc_link": "Enlace", "doc_title": "Nombre", "doc_folder": "Carpeta", "doc_who": "Quién lo ve",
+                "doc_team": "Todo el equipo", "doc_me": "Solo yo", "doc_upload": "Subir", "doc_open": "Abrir", "doc_dl": "Descargar",
+                "doc_edit": "Cambiar", "doc_del": "Borrar", "doc_none": "Todavía no hay documentos aquí.",
+                "doc_types": "PDF, Word, Excel, PowerPoint o una foto · hasta 15 MB",
+                "doc_intro": "Protocolos, proveedores, reglas del equipo, formatos. «Todo el equipo» lo ve quien tiene usuario; «Solo yo», solo usted.",
+                "doc_intro_staff": "Los documentos que la dueña comparte con el equipo.", "doc_del_q": "¿Borrar este documento?"})
+W["en"].update({"documentos": "Documents", "f_protocolos": "Protocols", "f_proveedores": "Suppliers & invoices",
+                "f_equipo": "Team", "f_clientas": "Clients", "f_otros": "Other", "doc_add": "Add a document",
+                "doc_file": "File", "doc_link": "Link", "doc_title": "Name", "doc_folder": "Folder", "doc_who": "Who sees it",
+                "doc_team": "Whole team", "doc_me": "Only me", "doc_upload": "Upload", "doc_open": "Open", "doc_dl": "Download",
+                "doc_edit": "Change", "doc_del": "Delete", "doc_none": "No documents here yet.",
+                "doc_types": "PDF, Word, Excel, PowerPoint or a photo · up to 15 MB",
+                "doc_intro": "Protocols, suppliers, team rules, forms. «Whole team» = everyone with a sign-in; «Only me» = just you.",
+                "doc_intro_staff": "The documents the owner shares with the team.", "doc_del_q": "Delete this document?"})
+
+
+@router.get("/salon/documentos")
+@_guard
+async def documentos(request: Request):
+    ctx = _need(request)
+    owner = ctx["role"] == "owner"
+    with db.tx() as conn:
+        docs = DOC.listing(conn, ctx["biz"]["id"], owner)
+    by = {f: [d for d in docs if d["folder"] == f] for f in DOC.FOLDERS}
+    return _page(request, ctx, "salon_docs.html", "salon_docs", by=by, folders=DOC.FOLDERS, owner=owner, n=len(docs),
+                 sz=lambda b: f"{b / 1048576:.1f} MB" if b >= 1048576 else f"{max(1, -(-b // 1024))} KB")
+
+
+@router.post("/salon/documentos")
+@_guard
+async def documentos_post(request: Request):
+    ctx = _need(request, owner=True)
+    f = await _multi_form(request)
+    team = f.get("team") == "1"
+    try:
+        with db.tx() as conn:
+            do = f.get("do")
+            if do == "file":
+                up = f.get("file")
+                raw = await up.read(DOC.MAX + 1) if hasattr(up, "read") else b""
+                DOC.add_file(conn, ctx["biz"], ctx["actor"], folder=str(f.get("folder", "")), title=str(f.get("title") or ""),
+                             team=team, raw=raw, filename=getattr(up, "filename", "") or "")
+            elif do == "link":
+                DOC.add_link(conn, ctx["biz"], ctx["actor"], folder=str(f.get("folder", "")), title=str(f.get("title") or ""),
+                             team=team, url=str(f.get("url") or ""))
+            elif do == "edit":
+                DOC.edit(conn, ctx["biz"], ctx["actor"], UUID(str(f.get("id"))), folder=str(f.get("folder", "")),
+                         title=str(f.get("title") or ""), team=team)
+            elif do == "del":
+                DOC.remove(conn, ctx["biz"], ctx["actor"], UUID(str(f.get("id"))))
+        _flash(request, "x", "ok", raw=W[_l(request, ctx["biz"])]["saved"])
+    except (Invalid, NotFound, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go("/salon/documentos" + (f"#f-{f.get('folder')}" if f.get("folder") in DOC.FOLDERS else ""))
+
+
+@router.get("/salon/documento/{did}")
+@_guard
+async def documento(request: Request, did: UUID):
+    ctx = _need(request)
+    with db.tx() as conn:
+        d = DOC.get(conn, ctx["biz"]["id"], did, ctx["role"] == "owner")
+    if d["url"]:
+        return _go(d["url"])
+    inline = d["mime"] in DOC.INLINE and request.query_params.get("dl") != "1"
+    safe = "".join(c if c.isascii() and (c.isalnum() or c in " ._-") else "_" for c in d["filename"]) or "documento"
+    disp = f"{'inline' if inline else 'attachment'}; filename=\"{safe}\"; filename*=UTF-8''{_quote(d['filename'])}"
+    return Response(d["data"], media_type=d["mime"], headers={
+        "Content-Disposition": disp, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+        **({} if d["mime"] == "application/pdf" else {"Content-Security-Policy": "sandbox"})})   # Chrome won't show a PDF under sandbox
