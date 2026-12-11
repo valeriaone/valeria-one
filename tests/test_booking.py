@@ -116,7 +116,7 @@ def test_public_page_flow(client):
     t = re.search(r'name="starts_at" value="([^"]+)"', page).group(1)
     done = client.post(f"/b/salon-prueba/{svc['id']}", data={"csrf": tok, "starts_at": t, "name": "Dora", "phone": "9991112233",
                                                              "email": "", "notes": "primera vez"})
-    assert "¡Listo, tienes cita!" in done.text
+    assert "¡Listo, ya tiene su cita!" in done.text
     ics_url = re.search(r'href="(/b/salon-prueba/ics/[^"]+)"', done.text).group(1)
     ics = client.get(ics_url)
     assert ics.status_code == 200 and "BEGIN:VEVENT" in ics.text and "Corte" in ics.text

@@ -49,6 +49,9 @@ def test_her_booking_pages_wear_her_website(client):
     t = client.get(f"/b/vale-t/{hair['id']}?hl=es").text
     _keep("es_time", t)
     assert "sb-top" in t and "Corte de dama" in t and 'name="starts_at"' in t
+    assert "Elija día y hora" in t and "Sus datos" in t                          # usted, like the rest of her page
+    for tu in ("Elige", "Tus datos", "tienes cita", "escríbenos", "únete", "Estás"):
+        assert tu not in t, tu
     e = client.get("/b/vale-t?hl=en").text
     _keep("en_service", e)
     assert "Our services" in e and "Book your visit" in e and "Book →" in e
