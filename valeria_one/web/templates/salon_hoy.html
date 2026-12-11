@@ -24,7 +24,11 @@
     <div><b dir="auto">{{ v.client or '—' }}</b> <span class="pill {{ v.state }}">{{ T[v.state] }}</span>
       <div class="small muted">{{ v.title }}{% if v.stylist %} · {{ v.stylist }}{% endif %} · {{ v.hm }}–{{ v.end }}</div>
       {% for w in v.warnings %}<div class="warn">⚠️ {{ w }}</div>{% endfor %}
-      {% if v.skin_pending %}<div class="warn">● {{ T.skin_pending }}</div>{% endif %}</div>
+      {% if v.skin_pending %}<div class="warn">● {{ T.skin_pending }}</div>{% endif %}
+      {% if v.patch and v.patch != 'ok' %}<div class="warn">⚠️ {{ T['patch_' ~ v.patch] }}</div>{% elif v.patch == 'ok' %}<div class="small muted">{{ T.patch_ok }}</div>{% endif %}
+      {% if v.home %}<div class="small">🏠 {{ T.home }}: <span dir="auto">{{ v.home }}</span> · <a href="https://www.google.com/maps/search/?api=1&query={{ v.home|urlencode }}" rel="noopener" target="_blank">{{ T.map }}</a>{% if v.travel_minutes %} · {{ v.travel_minutes }} min{% endif %}</div>{% endif %}
+      {% if v.trial_for %}<div class="small muted">{{ T.is_trial }} ✓</div>{% endif %}
+      {% if v.needs_trial %}<div class="warn">⚠️ {{ T.needs_trial }} · <a href="/salon/agenda?prueba={{ v.id }}">{{ T.book_trial }}</a></div>{% endif %}</div>
     <div class="acts">
       {% if v.state == 'coming' %}<form method="post" action="/salon/cita/{{ v.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="arrived"><button class="btn sm">{{ T.arrived }}</button></form>{% endif %}
       {% if v.state in ('coming','here','done') %}<a class="btn sm dark" href="/salon/caja?cita={{ v.id }}">{{ T.charge }}</a>{% endif %}
@@ -33,4 +37,16 @@
   </div>
 {% else %}<p class="muted" style="margin:6px 0">{{ T.nothing }}</p>{% endfor %}
 </div>
+{% if pend.patch or pend.trial or pend.waiting %}<div class="card" id="pendientes"><div class="k">{{ T.pend }}</div>
+  {% for v in pend.patch %}<div class="vt"><div class="h small">{{ day(v.starts_at) }}</div>
+    <div><b dir="auto">{{ v.client or '—' }}</b> · {{ v.title }}<div class="warn">⚠️ {{ T['patch_' ~ v.patch] }}</div></div>
+    <div class="acts">{% if v.contact_id %}<a class="btn sm" href="/salon/clienta/{{ v.contact_id }}#pruebas">{{ T.test_add }}</a>{% endif %}</div></div>{% endfor %}
+  {% for v in pend.trial %}<div class="vt"><div class="h small">{{ day(v.starts_at) }}</div>
+    <div><b dir="auto">{{ v.client or '—' }}</b> · {{ v.title }}<div class="warn">⚠️ {{ T.needs_trial }}</div></div>
+    <div class="acts"><a class="btn sm dark" href="/salon/agenda?prueba={{ v.id }}">{{ T.book_trial }}</a></div></div>{% endfor %}
+  {% for w in pend.waiting %}<div class="vt"><div class="h small">{{ day(w.day) }}</div>
+    <div><b dir="auto">{{ w.client }}</b> · {{ w.service }}{% if w.stylist %} · {{ w.stylist }}{% endif %} <span class="pill">{{ T.pend_wait }}</span>
+      <div class="small muted">{{ T['morning' if w.part == 'manana' else ('afternoon' if w.part == 'tarde' else 'any_time')] }} · {{ T['wl_' ~ w.status] }}{% if w.phone %} · {{ w.phone }}{% endif %}</div></div>
+    <div class="acts"><a class="btn sm" href="/salon/agenda?d={{ w.day }}">{{ T.agenda }}</a></div></div>{% endfor %}
+</div>{% endif %}
 {% endblock %}

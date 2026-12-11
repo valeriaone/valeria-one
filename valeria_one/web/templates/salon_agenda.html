@@ -25,6 +25,7 @@ dialog{border:0;border-radius:22px;padding:24px;width:min(440px,92vw);box-shadow
     {% for p in people %}<a class="btn sm {{ 'dark' if view == 'week' and sid == p.id|string }}" href="?d={{ d }}&v=week&s={{ p.id }}">{{ T.week }} · {{ p.name.split(' ')[0] }}</a>{% endfor %}
   </div></div>
 <p class="small muted" style="margin:-8px 0 12px">{{ T.drag }}</p>
+{% if trial %}<div class="card" style="padding:12px 16px;margin-bottom:12px">{{ T.book_trial }} · <b dir="auto">{{ trial.client }}</b> — {{ T.is_trial }} {{ trial.title }} ({{ trial.when }}). {{ T.drag.split(';')[-1] }}</div>{% endif %}
 <div class="grid" style="grid-template-columns:58px repeat({{ cols|length }}, minmax(150px,1fr))">
   <div class="hd t"></div>
   {% for c in cols %}<div class="hd">{% if view == 'week' %}{{ day(c.day) }}{% else %}{{ c.title or T.anyone }}{% endif %}</div>{% endfor %}
@@ -33,35 +34,54 @@ dialog{border:0;border-radius:22px;padding:24px;width:min(440px,92vw);box-shadow
     {% for r in rows %}<div class="slot {{ 'full' if r.endswith(':45') }}" data-hm="{{ r }}" data-col="{{ c.key }}"></div>{% endfor %}
     {% for b in blocks if b.col == c.key %}<div class="ap c-{{ b.category }} {{ b.state }}" draggable="true" data-id="{{ b.id }}" data-staff="{{ b.staff_id }}"
         style="top:{{ (b.top * 28)|round(1) }}px;height:{{ (b.h * 28 - 3)|round(1) }}px" title="{{ b.title }}">
-      <b dir="auto">{{ b.hm }} · {{ b.client or '—' }}</b>{{ b.title.split(' · ')[-1] }}{% if b.warnings %} ⚠️{% endif %}</div>{% endfor %}
+      <b dir="auto">{{ b.hm }} · {{ b.client or '—' }}</b>{{ b.title.split(' · ')[-1] }}{% if b.warnings or (b.patch and b.patch != 'ok') or b.needs_trial %} ⚠️{% endif %}{% if b.home %} 🏠{% endif %}</div>{% endfor %}
   </div>{% endfor %}
 </div>
 
 <dialog id="dlg"><form method="post" action="/salon/agenda" id="bf">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="day" id="f-day"><input type="hidden" name="v" value="{{ view }}"><input type="hidden" name="s" value="{{ sid }}">
   <input type="hidden" name="do" id="f-do" value="book">
-  <div class="tabs"><button type="button" class="btn sm dark" id="tb-book">{{ T.book }}</button><button type="button" class="btn sm" id="tb-block">{{ T.block }}</button></div>
+  <div class="tabs"><button type="button" class="btn sm dark" id="tb-book">{{ T.book }}</button><button type="button" class="btn sm" id="tb-wait">{{ T.wait }}</button><button type="button" class="btn sm" id="tb-block">{{ T.block }}</button></div>
+  {% if trial %}<input type="hidden" name="trial_of" id="f-trial" value="{{ trial.id }}">{% endif %}
   <label for="f-hm">{{ T.when }}</label><input id="f-hm" name="hm" type="time" step="900" required>
   <label for="f-staff">{{ T.who }}</label><select id="f-staff" name="staff"><option value="">{{ T.anyone }}</option>{% for p in people %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
   <div id="bk">
     <label for="f-svc">{{ T.service }}</label><select id="f-svc" name="service">{% for s in svcs %}<option value="{{ s.id }}">{{ s.name }} · {{ s.minutes }} min</option>{% endfor %}</select>
-    <label for="f-name">{{ T.client }}</label><input id="f-name" name="name" maxlength="200">
-    <label for="f-ph">{{ T.phone }}</label><input id="f-ph" name="phone" inputmode="tel">
+    <label for="f-name">{{ T.client }}</label><input id="f-name" name="name" maxlength="200" value="{{ trial.client if trial else '' }}">
+    <label for="f-ph">{{ T.phone }}</label><input id="f-ph" name="phone" inputmode="tel" value="{{ trial.phone if trial else '' }}">
+    <div id="wt" hidden><label for="f-part">{{ T.part }}</label><select id="f-part" name="part"><option value="">{{ T.any_time }}</option><option value="manana">{{ T.morning }}</option><option value="tarde">{{ T.afternoon }}</option></select></div>
+    <div id="hm-box"><label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="f-home" name="home" value="1" style="width:auto"> 🏠 {{ T.home }}</label>
+      <div id="hm" hidden><label for="f-addr">{{ T.address }}</label><input id="f-addr" name="address" maxlength="300" autocomplete="street-address">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label for="f-tr">{{ T.travel }}</label><input id="f-tr" name="travel" inputmode="decimal"></div>
+        <div><label for="f-trm">{{ T.travel_min }}</label><input id="f-trm" name="travel_minutes" inputmode="numeric" value="30"></div></div></div></div>
   </div>
   <div id="bl" hidden><label for="f-until">{{ T.until }}</label><input id="f-until" name="until" type="time" step="900"></div>
   <label for="f-note">{{ T.note }}</label><input id="f-note" name="note" maxlength="300">
   <div style="display:flex;gap:8px;margin-top:16px"><button class="btn dark">{{ T.save }}</button><button type="button" class="btn" onclick="dlg.close()">{{ T.cancel }}</button></div>
 </form></dialog>
+{% if wl %}<div class="card" style="margin-top:16px"><div class="k">{{ T.wait }} · {{ day(d) }}</div>
+  {% for w in wl %}<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap">
+    <div><b dir="auto">{{ w.client }}</b> · {{ w.service }}{% if w.stylist %} · {{ w.stylist }}{% endif %}
+      <div class="small muted">{{ T['morning' if w.part == 'manana' else ('afternoon' if w.part == 'tarde' else 'any_time')] }} · {{ T['wl_' ~ w.status] }}{% if w.phone %} · {{ w.phone }}{% endif %}</div></div>
+    <form method="post" action="/salon/agenda"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="wait_remove"><input type="hidden" name="id" value="{{ w.id }}">
+      <input type="hidden" name="day" value="{{ d }}"><input type="hidden" name="v" value="{{ view }}"><input type="hidden" name="s" value="{{ sid }}"><button class="btn sm">{{ T.remove }}</button></form></div>{% endfor %}</div>{% endif %}
 {% endblock %}
 {% block script %}
 <script>
 (function(){
   var VIEW='{{ view }}', DAY='{{ d }}', SID='{{ sid }}', CSRF='{{ csrf }}';
   var dlg=document.getElementById('dlg');window.dlg=dlg;
-  function mode(m){document.getElementById('f-do').value=m;document.getElementById('bk').hidden=m!=='book';document.getElementById('bl').hidden=m!=='block';
-    document.getElementById('tb-book').className='btn sm'+(m==='book'?' dark':'');document.getElementById('tb-block').className='btn sm'+(m==='block'?' dark':'');
-    document.getElementById('f-name').required=m==='book'}
+  var HOMES={{ homes|tojson }};
+  function homeBox(){var on=HOMES.indexOf(document.getElementById('f-svc').value)>=0&&document.getElementById('f-do').value==='book';
+    document.getElementById('hm-box').hidden=!on;if(!on)document.getElementById('f-home').checked=false;
+    document.getElementById('hm').hidden=!document.getElementById('f-home').checked;document.getElementById('f-addr').required=document.getElementById('f-home').checked}
+  function mode(m){document.getElementById('f-do').value=m;document.getElementById('bk').hidden=m==='block';document.getElementById('bl').hidden=m!=='block';
+    document.getElementById('wt').hidden=m!=='wait';
+    ['book','wait','block'].forEach(function(k){document.getElementById('tb-'+k).className='btn sm'+(m===k?' dark':'')});
+    document.getElementById('f-name').required=m!=='block';document.getElementById('f-hm').required=m!=='wait';document.getElementById('f-ph').required=m==='wait';homeBox()}
   document.getElementById('tb-book').onclick=function(){mode('book')};document.getElementById('tb-block').onclick=function(){mode('block')};
+  document.getElementById('tb-wait').onclick=function(){mode('wait')};
+  document.getElementById('f-svc').onchange=homeBox;document.getElementById('f-home').onchange=homeBox;
   [].forEach.call(document.querySelectorAll('.slot'),function(s){s.onclick=function(){
     var col=s.dataset.col;document.getElementById('f-day').value=VIEW==='week'?col:DAY;document.getElementById('f-hm').value=s.dataset.hm;
     document.getElementById('f-staff').value=VIEW==='week'?SID:col;var u=s.dataset.hm.split(':');var m=+u[0]*60+ +u[1]+60;

@@ -96,6 +96,8 @@ def visits(conn: Connection, biz: dict, start: datetime, end: datetime, staff_id
         v["state"] = ("paid" if v["checkout_id"] else "done" if v["status"] == "done" else "no_show" if v["status"] == "no_show"
                       else "here" if v["arrived_at"] else "coming")
         out.append(v)
+    from . import salonplus as SP4
+    SP4.annotate(conn, biz, out)                               # salon4: patch test, at her place, trial
     return out
 
 
@@ -139,20 +141,29 @@ def client_for(conn: Connection, biz: dict, actor: str, name: str, phone: str) -
 
 
 def book(conn: Connection, biz: dict, actor: str, *, service_id: UUID, start: datetime, staff_id: UUID | None,
-         contact_id: UUID | None = None, name: str = "", phone: str = "", note: str = "") -> dict:
-    """The salon books by hand (phone, walk-in): a known client or a new one; that stylist's time must be free."""
+         contact_id: UUID | None = None, name: str = "", phone: str = "", note: str = "", home_address: str = "",
+         travel_minor: int | None = None, travel_minutes=0, trial_of: UUID | None = None) -> dict:
+    """The salon books by hand (phone, walk-in): a known client or a new one; that stylist's time must be free.
+    salon4: at the client's place (address, travel cost + minutes blocked around it) and/or the trial of an event visit."""
     from . import booking as BK
     from . import deals as D
     svc = conn.execute(select(SV).where(SV.c.business_id == biz["id"], SV.c.id == service_id)).mappings().first()
     if not svc:
         raise NotFound("service")
+    if trial_of and not contact_id:                            # salon4: the trial is for the event's client
+        contact_id = conn.execute(select(AP.c.contact_id).where(AP.c.business_id == biz["id"], AP.c.id == trial_of)).scalar()
     if not contact_id:
         contact_id = client_for(conn, biz, actor, name, phone)
     end = start + timedelta(minutes=svc["minutes"])
     if BK.clash(conn, biz, start, end, staff_id):
         raise Invalid("Ese horario ya está ocupado para esa persona · That time is taken for that person", "start")
-    return D.book(conn, biz, actor, {"title": svc["name"], "contact_id": contact_id, "starts_at": start, "ends_at": end,
-                                     "service_id": svc["id"], "staff_id": staff_id, "notes": (note or "")[:1000], "checked": True})
+    ap = D.book(conn, biz, actor, {"title": svc["name"], "contact_id": contact_id, "starts_at": start, "ends_at": end,
+                                   "service_id": svc["id"], "staff_id": staff_id, "notes": (note or "")[:1000], "checked": True})
+    if (home_address or "").strip() or trial_of:
+        from . import salonplus as SP4
+        SP4.save_visit(conn, biz, actor, ap, home_address=home_address, travel_minor=travel_minor, travel_minutes=travel_minutes,
+                       trial_of=trial_of)
+    return ap
 
 
 def move(conn: Connection, biz: dict, actor: str, appt_id: UUID, start: datetime, staff_id: UUID | None) -> dict:
@@ -166,7 +177,10 @@ def move(conn: Connection, biz: dict, actor: str, appt_id: UUID, start: datetime
         raise Invalid("Ese horario ya está ocupado para esa persona · That time is taken for that person", "start")
     if staff_id != ap["staff_id"]:
         conn.execute(update(AP).where(AP.c.id == appt_id).values(staff_id=staff_id))
-    return CC.move(conn, biz, {**dict(ap), "staff_id": staff_id}, start, actor)
+    out = CC.move(conn, biz, {**dict(ap), "staff_id": staff_id}, start, actor)
+    from . import salonplus as SP4
+    SP4.moved(conn, biz, actor, appt_id)                       # salon4: the travel time goes with the visit
+    return out
 
 
 def arrived(conn: Connection, biz: dict, appt_id: UUID) -> None:
@@ -192,9 +206,13 @@ def checkout_draft(conn: Connection, biz: dict, appt_id: UUID | None) -> dict:
     if ap["service_id"]:
         price = conn.execute(select(SV.c.price_minor).where(SV.c.id == ap["service_id"])).scalar()
     from . import salonpay as SP
-    return {"appt": dict(ap), "deposit_paid_minor": SP.deposit_paid(conn, dict(ap)),
-            "lines": [{"kind": "service", "name": ap["title"], "staff_id": str(ap["staff_id"]) if ap["staff_id"] else "",
-                       "qty": 1, "unit_minor": price}]}
+    from . import salonplus as SP4
+    lines = [{"kind": "service", "name": ap["title"], "staff_id": str(ap["staff_id"]) if ap["staff_id"] else "",
+              "qty": 1, "unit_minor": price}]
+    ex = SP4.extras(conn, [ap["id"]]).get(ap["id"])
+    if ex and ex["home_address"] and ex["travel_minor"]:       # salon4: the travel, no stylist (no commission on it)
+        lines.append({"kind": "service", "name": "Traslado · Travel", "staff_id": "", "qty": 1, "unit_minor": ex["travel_minor"]})
+    return {"appt": dict(ap), "deposit_paid_minor": SP.deposit_paid(conn, dict(ap)), "lines": lines}
 
 
 def charge(biz: dict, actor: str, *, lines: list[dict], tips: list[dict], method: str, appt_id: UUID | None = None,
@@ -375,6 +393,8 @@ def remove_person(conn: Connection, biz: dict, actor: str, staff_id: UUID) -> No
 
 def services_by_category(conn: Connection, business_id: UUID) -> list[dict]:
     from . import booking as BK
+    from . import salonplus as SP4
+    o = SP4.opts(conn, business_id)
     staff_of = {}
     for r in conn.execute(select(db.booking_service_staff)):
         staff_of.setdefault(r.service_id, []).append(r.staff_id)
@@ -382,12 +402,13 @@ def services_by_category(conn: Connection, business_id: UUID) -> list[dict]:
     for s in BK.services(conn, business_id):
         cat, _, nm = s["name"].partition(" · ")
         cat, nm = (cat, nm) if nm else ("Otros", s["name"])
-        groups.setdefault(cat, []).append({**s, "short": nm, "category": cat, "staff_ids": staff_of.get(s["id"], [])})
+        groups.setdefault(cat, []).append({**s, "short": nm, "category": cat, "staff_ids": staff_of.get(s["id"], []),
+                                           **{k: bool((o.get(s["id"]) or {}).get(k)) for k in ("patch_test", "home", "trial")}})
     return [{"name": k, "items": v} for k, v in groups.items()]
 
 
 def save_service(conn: Connection, biz: dict, actor: str, service_id: UUID | None, *, category: str, name: str,
-                 minutes, price_minor, staff_ids: list | None = None, active: bool = True) -> dict:
+                 minutes, price_minor, staff_ids: list | None = None, active: bool = True, flags: dict | None = None) -> dict:
     """Add or change a service: «Categoría · Servicio», minutes, price (blank = ask), who does it (none = anyone), on/off."""
     from . import booking as BK
     BS = db.booking_services
@@ -408,6 +429,9 @@ def save_service(conn: Connection, biz: dict, actor: str, service_id: UUID | Non
         service_id = svc["id"]
         if staff_ids is not None:
             BK.save_options(conn, biz, actor, service_id, {"staff_ids": [str(x) for x in staff_ids]})
+        if flags is not None:
+            from . import salonplus as SP4
+            SP4.set_opts(conn, biz, service_id, **flags)
         return {"id": service_id}
     if not conn.execute(update(BS).where(BS.c.business_id == biz["id"], BS.c.id == service_id)
                         .values(name=full, minutes=mins, price_minor=price_minor, active=True)).rowcount:
@@ -416,6 +440,9 @@ def save_service(conn: Connection, biz: dict, actor: str, service_id: UUID | Non
         BK.save_options(conn, biz, actor, service_id, {"staff_ids": [str(x) for x in staff_ids]})
     if not active:
         conn.execute(update(BS).where(BS.c.id == service_id).values(active=False))
+    if flags is not None:                                      # salon4: patch test / at her place / trial
+        from . import salonplus as SP4
+        SP4.set_opts(conn, biz, service_id, **flags)
     log(conn, biz["id"], "booking.service_changed", actor, service_id)
     return {"id": service_id}
 

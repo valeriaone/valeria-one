@@ -2338,6 +2338,55 @@ salon_consents = Table(                                       # lashes, colour, 
     _ts(),
 )
 
+# ---------------------------------------------------------------- salon4 (v0.74): patch test, home visits, bridal trial, waiting list
+salon_service_opts = Table(                                   # what a service needs: a patch test 48 h before, can go to the client, needs a trial
+    "salon_service_opts", metadata,
+    Column("service_id", UUID(as_uuid=True), ForeignKey("booking_services.id", ondelete="CASCADE"), primary_key=True),
+    _biz(),
+    Column("patch_test", Boolean, nullable=False, server_default=text("false")),
+    Column("home", Boolean, nullable=False, server_default=text("false")),
+    Column("trial", Boolean, nullable=False, server_default=text("false")),
+)
+salon_patch_tests = Table(                                    # the allergy test done on the client: when, with what, how it went
+    "salon_patch_tests", metadata, _id(), _biz(),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False),
+    Column("done_on", Date, nullable=False),
+    Column("result", String(10), nullable=False),               # ok | reaccion
+    Column("product", String(160), nullable=False, server_default=""),
+    Column("created_by", String(100), nullable=False),
+    _ts(),
+    CheckConstraint("result IN ('ok','reaccion')", name="result"),
+)
+Index("ix_salon_patch_tests_contact", salon_patch_tests.c.business_id, salon_patch_tests.c.contact_id)
+salon_visit_extras = Table(                                   # a visit at the client's place (address, travel), a trial for an event, the patch ask
+    "salon_visit_extras", metadata,
+    Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="CASCADE"), primary_key=True),
+    _biz(),
+    Column("home_address", String(300)),
+    Column("travel_minor", BigInteger),
+    Column("travel_minutes", Integer, nullable=False, server_default=text("0")),
+    Column("travel_blocks", JSONB, nullable=False, server_default=text("'[]'::jsonb")),   # the stylist's time-off rows for the travel
+    Column("trial_of", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="SET NULL")),
+    Column("patch_asked_at", DateTime(timezone=True)),
+    CheckConstraint("travel_minor IS NULL OR travel_minor >= 0", name="travel_minor"),
+    CheckConstraint("travel_minutes BETWEEN 0 AND 240", name="travel_minutes"),
+)
+salon_waitlist = Table(                                       # «avíseme si se abre un lugar» for a day (any time, morning or afternoon)
+    "salon_waitlist", metadata, _id(), _biz(),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False),
+    Column("service_id", UUID(as_uuid=True), ForeignKey("booking_services.id", ondelete="CASCADE"), nullable=False),
+    Column("staff_id", UUID(as_uuid=True), ForeignKey("staff_members.id", ondelete="SET NULL")),
+    Column("day", Date, nullable=False),
+    Column("part", String(8), nullable=False, server_default=""),      # "" any time | manana (before 14:00) | tarde
+    Column("status", String(12), nullable=False, server_default="waiting"),   # waiting | told | unreachable | removed
+    Column("told_at", DateTime(timezone=True)),
+    Column("channel", String(20)),
+    _ts(),
+    CheckConstraint("part IN ('','manana','tarde')", name="part"),
+    CheckConstraint("status IN ('waiting','told','unreachable','removed')", name="status"),
+)
+Index("ix_salon_waitlist_day", salon_waitlist.c.business_id, salon_waitlist.c.day, salon_waitlist.c.status)
+
 _engine = None
 
 

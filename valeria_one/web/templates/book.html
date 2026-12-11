@@ -54,6 +54,17 @@
           <p class="small muted">{{ _('bkg_wl_how') }}</p>
           <p><button class="btn">{{ _('bkg_wl_join') }}</button></p></form></details>{% endif %}
     {% else %}<p class="muted">{{ _('book_no_days') }}</p>{% endif %}
+    {% if (biz.features or {}).get('salon_admin') %}{% set es = lang.startswith('es') %}{#- salon4: wait for a DAY, any time -#}
+    <details style="margin-top:14px" id="espera"><summary>{{ '¿No hay lugar el día que quiere? Le avisamos si se abre' if es else 'No room on the day you want? We will tell you if a spot opens' }}</summary>
+      <form method="post" action="/b/{{ slug }}/{{ svc.id }}/espera" style="margin-top:8px">
+        <input type="hidden" name="csrf" value="{{ csrf }}">{% if person %}<input type="hidden" name="staff" value="{{ person.id }}">{% endif %}
+        <label for="es-day">{{ 'Día' if es else 'Day' }}</label><input id="es-day" name="day" type="date" required value="{{ sel.isoformat() if sel else '' }}">
+        <label for="es-part">{{ 'Horario' if es else 'Time of day' }}</label><select id="es-part" name="part"><option value="">{{ 'Cualquier hora' if es else 'Any time' }}</option><option value="manana">{{ 'Mañana (antes de las 2)' if es else 'Morning (before 2 pm)' }}</option><option value="tarde">{{ 'Tarde' if es else 'Afternoon' }}</option></select>
+        <label for="es-name">{{ _('name') }}</label><input id="es-name" name="name" required maxlength="200" autocomplete="name">
+        <label for="es-phone">{{ _('phone') }} (WhatsApp)</label><input id="es-phone" name="phone" required inputmode="tel" autocomplete="tel" placeholder="+{{ country.phone_cc }}">
+        <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-5000px" aria-hidden="true">
+        <p class="small muted">{{ 'Si se abre un lugar ese día le escribimos por WhatsApp con el enlace para apartarlo.' if es else 'If a spot opens that day we message you on WhatsApp with the link to book it.' }}</p>
+        <p><button class="btn">{{ 'Anotarme en la lista de espera' if es else 'Put me on the waiting list' }}</button></p></form></details>{% endif %}
   </div>
 
   {% elif step == 'done' %}
@@ -69,6 +80,13 @@
       {% else %}<p style="margin:0">{{ _('bkg_pay_manual').format(amount=money(dep.amount_minor), business=biz.name) }}</p>{% endif %}</div>{% endif %}
     {% if policy %}<p class="small" style="text-align:start">{% for x in policy %}<span dir="auto">{{ x }}</span><br>{% endfor %}</p>{% endif %}
     <p class="row" style="flex-wrap:wrap;gap:8px"><a class="btn fit" href="{{ ics_url }}">{{ _('book_add_cal') }}</a>{% if gcal_url %}<a class="btn ghost fit" href="{{ gcal_url }}" rel="noopener">{{ _('sc_add_google') }}</a>{% endif %}</p>
+  </div>
+  {% elif step == 'espera' %}{% set es = lang.startswith('es') %}
+  <div class="card" style="text-align:center">
+    <h2>{{ 'Listo, está en la lista de espera' if es else "Done, you're on the waiting list" }}</h2>
+    <p><b>{{ svc.name }}</b><br>{{ day(wday) }}</p>
+    <p class="small muted">{{ 'Si se abre un lugar ese día le escribimos por WhatsApp con el enlace para apartarlo.' if es else 'If a spot opens that day we message you on WhatsApp with the link to book it.' }}</p>
+    <p><a class="btn ghost fit" href="/b/{{ slug }}/{{ svc.id }}">{{ _('book_change') }}</a></p>
   </div>
   {% elif step == 'waitlisted' %}
   <div class="card" style="text-align:center">

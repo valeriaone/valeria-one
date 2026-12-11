@@ -34,6 +34,14 @@
     {% for a in r.upcoming %}<div class="hv">{{ day(a.starts_at) }} · {{ hm(a.starts_at) }} — {{ a.title }}</div>{% endfor %}</div>{% endif %}
   {% if r.packages %}<div class="card"><div class="k">{{ T.packages }}</div>
     {% for p in r.packages %}<div class="hv">{{ p.name }} · <b>{{ p.left }}</b> {{ T.left }} / {{ p.sessions_total }}</div>{% endfor %}</div>{% endif %}
+  <div class="card" id="pruebas"><div class="k">{{ T.tests }}</div>
+    {% for t in tests %}<div class="cs"><div><b>{{ day(t.done_on) }}</b> · {{ t.product or '—' }}</div>
+      <span class="pill" style="{{ 'background:#FBE2E2;color:#5a1414' if t.result == 'reaccion' }}">{{ T['res_' ~ t.result] }}</span></div>{% endfor %}
+    <form method="post" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="patch">
+      <div><label for="pt-d">{{ T.test_date }}</label><input id="pt-d" name="done_on" type="date" value="{{ today }}" max="{{ today }}" required></div>
+      <div><label for="pt-r">{{ T.result }}</label><select id="pt-r" name="result"><option value="ok">{{ T.res_ok }}</option><option value="reaccion">{{ T.res_reaccion }}</option></select></div>
+      <div style="grid-column:1/-1"><label for="pt-p">{{ T.test_product }}</label><input id="pt-p" name="product" maxlength="160"></div>
+      <div><button class="btn sm dark">{{ T.test_add }}</button></div></form></div>
   <div class="card"><div class="k">{{ T.consents }}</div>
     {% for c in r.consents %}<div class="cs"><div><b>{{ c.title }}</b><div class="small muted">{% if c.signed_at %}✓ {{ T.signed }} · {{ c.signed_name }} · {{ dt(c.signed_at, 'short') }}{% else %}{{ T.pending }}{% endif %}</div></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">{% if not c.signed_at %}<input readonly value="{{ base }}/salon/firma/{{ c.token }}" aria-label="{{ T.link }}" onclick="this.select()" style="width:220px">{% endif %}

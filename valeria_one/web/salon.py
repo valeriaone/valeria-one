@@ -18,6 +18,7 @@ from .. import db, money
 from ..services import Invalid, NotFound
 from ..services import inventory as INV
 from ..services import salon as SA
+from ..services import salonplus as SP4
 from . import _ctx, _flash, _form, _go, _guard, _lang, render
 
 router = APIRouter(include_in_schema=False)
@@ -100,11 +101,12 @@ async def hoy(request: Request):
     d = _day(request.query_params.get("d"), biz)
     with db.tx() as conn:
         board = SA.day_board(conn, biz, d)
+        pend = SP4.pending(conn, biz)                          # salon4: patch tests, trials, the waiting list
     tz = SA.tz(biz)
     for v in board["visits"]:
         v["hm"] = v["starts_at"].astimezone(tz).strftime("%H:%M")
         v["end"] = v["ends_at"].astimezone(tz).strftime("%H:%M")
-    return _page(request, ctx, "salon_hoy.html", "salon_hoy", b=board, d=d)
+    return _page(request, ctx, "salon_hoy.html", "salon_hoy", b=board, d=d, pend=pend)
 
 
 @router.post("/salon/cita/{appt_id}")
@@ -120,6 +122,8 @@ async def cita_state(request: Request, appt_id: UUID):
             D.set_appointment_status(conn, ctx["biz"]["id"], ctx["actor"], appt_id, "no_show")
         elif f.get("do") == "cancel":
             D.set_appointment_status(conn, ctx["biz"]["id"], ctx["actor"], appt_id, "cancelled")
+        if f.get("do") in ("no_show", "cancel"):
+            SP4.release_cancelled(conn, ctx["biz"]["id"])        # salon4: her travel time is free again
     return _go(f.get("back") if (f.get("back") or "").startswith("/salon") else "/salon")
 
 
@@ -146,6 +150,20 @@ async def agenda(request: Request):
             st, en = SA._span(biz, d)
             vs = SA.visits(conn, biz, st, en)
             cols = [{"key": str(p["id"]), "title": p["name"], "color": p["color"]} for p in people] + [{"key": "", "title": None}]
+        trial = None                                           # salon4: «Agendar prueba» — the event's client, pre-filled
+        tid = request.query_params.get("prueba")
+        if tid:
+            try:
+                ev = conn.execute(select(db.appointments, db.contacts.c.name.label("client"), db.contacts.c.phone.label("phone"))
+                                  .select_from(db.appointments.outerjoin(db.contacts, db.contacts.c.id == db.appointments.c.contact_id))
+                                  .where(db.appointments.c.business_id == biz["id"], db.appointments.c.id == UUID(tid))).mappings().first()
+            except ValueError:
+                ev = None
+            if ev:
+                trial = {"id": str(ev["id"]), "client": ev["client"] or "", "phone": ev["phone"] or "", "title": ev["title"],
+                         "when": ev["starts_at"].astimezone(tz).strftime("%d/%m %H:%M")}
+        wl = [w for w in SP4.waiting(conn, biz, d) if w["day"] == d]
+        sopts = SP4.opts(conn, biz["id"])
     a, b = SA.hours_of(biz, d)
     rows = []
     t = datetime.combine(d, a)
@@ -157,11 +175,13 @@ async def agenda(request: Request):
     for v in vs:
         s_, e_ = v["starts_at"].astimezone(tz), v["ends_at"].astimezone(tz)
         col = s_.date().isoformat() if view == "week" else (str(v["staff_id"]) if v["staff_id"] else "")
-        blocks.append({**{k: v[k] for k in ("id", "title", "client", "state", "category", "warnings", "skin_pending")},
+        blocks.append({**{k: v[k] for k in ("id", "title", "client", "state", "category", "warnings", "skin_pending", "home", "patch",
+                                            "needs_trial", "trial_for")},
                        "col": col, "top": (s_.hour * 60 + s_.minute - top) / SA.SLOT, "h": max(1, (e_ - s_).seconds / 60 / SA.SLOT),
                        "hm": s_.strftime("%H:%M"), "staff_id": str(v["staff_id"] or "")})
+    homes = [str(s["id"]) for s in svcs if (sopts.get(s["id"]) or {}).get("home")]
     return _page(request, ctx, "salon_agenda.html", "salon_agenda", d=d, view=view, cols=cols, rows=rows, blocks=blocks,
-                 people=people, svcs=svcs, sid=sid, prev=(d - timedelta(days=7 if view == "week" else 1)).isoformat(),
+                 people=people, svcs=svcs, sid=sid, trial=trial, wl=wl, homes=homes, prev=(d - timedelta(days=7 if view == "week" else 1)).isoformat(),
                  nxt=(d + timedelta(days=7 if view == "week" else 1)).isoformat(), today=SA.today(biz).isoformat())
 
 
@@ -184,9 +204,22 @@ async def agenda_post(request: Request):
             staff = UUID(f["staff"]) if f.get("staff") else None
             if f.get("do") == "block":
                 SA.block_time(conn, biz, ctx["actor"], staff, _at(biz, f["day"], f["hm"]), _at(biz, f["day"], f["until"]), f.get("note", ""))
+            elif f.get("do") == "wait":                        # salon4: the waiting list for a day
+                SP4.join(conn, biz, ctx["actor"], service_id=UUID(f["service"]), day=f.get("day", ""), name=f.get("name", ""),
+                         phone=f.get("phone", ""), staff_id=staff, part=f.get("part", ""))
+                _flash(request, "x", "ok", raw=W[_l(request, biz)]["wl_added"])
+            elif f.get("do") == "wait_remove":
+                SP4.remove(conn, biz, ctx["actor"], UUID(f["id"]))
             else:
+                home = f.get("home") == "1"
+                if home and not " ".join(f.get("address", "").split()):
+                    raise Invalid("Escriba la dirección · Write the address", "address")
                 SA.book(conn, biz, ctx["actor"], service_id=UUID(f["service"]), start=_at(biz, f["day"], f["hm"]), staff_id=staff,
-                        name=f.get("name", ""), phone=f.get("phone", ""), note=f.get("note", ""))
+                        name=f.get("name", ""), phone=f.get("phone", ""), note=f.get("note", ""),
+                        home_address=f.get("address", "") if home else "",
+                        travel_minor=_price(f.get("travel", ""), biz["currency"]) if home else None,
+                        travel_minutes=(f.get("travel_minutes") or 0) if home else 0,
+                        trial_of=UUID(f["trial_of"]) if f.get("trial_of") else None)
     except (Invalid, NotFound, KeyError, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
     return _go(back)
@@ -329,8 +362,10 @@ async def clienta(request: Request, cid: UUID):
     ctx = _need(request)
     with db.tx() as conn:
         r = CL.record(conn, ctx["biz"], cid)
+        tests = SP4.patch_tests(conn, ctx["biz"]["id"], cid)    # salon4: allergy tests
     base = str(request.base_url).rstrip("/")
-    return _page(request, ctx, "salon_clienta.html", "salon_clientas", r=r, kinds=list(CL.CONSENTS), base=base)
+    return _page(request, ctx, "salon_clienta.html", "salon_clientas", r=r, kinds=list(CL.CONSENTS), base=base, tests=tests,
+                 today=SA.today(ctx["biz"]).isoformat())
 
 
 @router.post("/salon/clienta/{cid}")
@@ -342,12 +377,15 @@ async def clienta_post(request: Request, cid: UUID):
         with db.tx() as conn:
             if f.get("do") == "consent":
                 CL.ask_consent(conn, ctx["biz"], cid, f.get("kind", ""))
+            elif f.get("do") == "patch":
+                SP4.add_patch_test(conn, ctx["biz"], ctx["actor"], cid, done_on=f.get("done_on", ""), result=f.get("result", ""),
+                                   product=f.get("product", ""))
             else:
                 CL.save_profile(conn, ctx["biz"], ctx["actor"], cid, name=f.get("name", ""), phone=f.get("phone", ""),
                                 birthday=f.get("birthday", ""), notes=f.get("notes", ""))
     except Invalid as e:
         _flash(request, "x", "warn", raw=str(e))
-    return _go(f"/salon/clienta/{cid}")
+    return _go(f"/salon/clienta/{cid}" + ("#pruebas" if f.get("do") == "patch" else ""))
 
 
 @router.post("/salon/clienta/{cid}/foto")
@@ -509,7 +547,8 @@ async def servicios_post(request: Request):
         with db.tx() as conn:
             SA.save_service(conn, biz, ctx["actor"], UUID(f["id"]) if f.get("id") else None, category=f.get("category", ""),
                             name=f.get("name", ""), minutes=f.get("minutes"), price_minor=_price(f.get("price", ""), biz["currency"]),
-                            staff_ids=[UUID(x) for x in form.getlist("staff") if x], active=f.get("active") == "1" or not f.get("id"))
+                            staff_ids=[UUID(x) for x in form.getlist("staff") if x], active=f.get("active") == "1" or not f.get("id"),
+                            flags={k: f.get(k) == "1" for k in SP4.FLAGS})
     except (Invalid, NotFound, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
     return _go("/salon/servicios" + (f"#s-{f['id']}" if f.get("id") else ""))
@@ -887,3 +926,54 @@ async def documento(request: Request, did: UUID):
     return Response(d["data"], media_type=d["mime"], headers={
         "Content-Disposition": disp, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
         **({} if d["mime"] == "application/pdf" else {"Content-Security-Policy": "sandbox"})})   # Chrome won't show a PDF under sandbox
+
+
+# ---------------------------------------------------------------- salon4 (v0.74): patch test, at her place, trial, waiting list
+W["es"].update({"pend": "Pendientes", "pend_patch": "Prueba de alergia", "pend_trial": "Falta la prueba", "pend_wait": "Lista de espera",
+                "patch_missing": "Falta la prueba de alergia (48 h antes)", "patch_too_late": "Sin prueba de alergia y ya no da tiempo para 48 h",
+                "patch_reaccion": "Reaccionó a una prueba de alergia: revise antes de aplicar", "patch_ok": "Prueba de alergia ✓",
+                "needs_trial": "Falta agendar la prueba antes del evento", "book_trial": "Agendar prueba", "is_trial": "Prueba para",
+                "home": "A domicilio", "address": "Dirección", "travel": "Traslado (precio)", "travel_min": "Minutos de camino (ida)",
+                "wait": "Lista de espera", "wait_add": "Anotar en lista de espera", "part": "Horario", "any_time": "Cualquier hora",
+                "morning": "Mañana", "afternoon": "Tarde", "wl_added": "Anotada. Le avisamos en cuanto se abra un lugar ese día.",
+                "wl_told": "Avisada", "wl_unreachable": "No se pudo avisar — llámele", "wl_waiting": "Esperando",
+                "tests": "Pruebas de alergia", "test_add": "Anotar prueba", "test_date": "Fecha", "test_product": "Producto (tinte, adhesivo…)",
+                "res_ok": "Sin reacción", "res_reaccion": "Reaccionó", "map": "Mapa",
+                "f_patch": "Pide prueba de alergia 48 h antes", "f_home": "Se puede a domicilio", "f_trial": "Lleva prueba antes (novias, eventos)",
+                "nothing_pend": "Nada pendiente.", "result": "Resultado", "trial_short": "Prueba"})
+W["en"].update({"pend": "To sort out", "pend_patch": "Patch test", "pend_trial": "Trial missing", "pend_wait": "Waiting list",
+                "patch_missing": "Patch test missing (48 h before)", "patch_too_late": "No patch test and no time left for 48 h",
+                "patch_reaccion": "Reacted to a patch test: check before applying", "patch_ok": "Patch test ✓",
+                "needs_trial": "Book the trial before the event", "book_trial": "Book trial", "is_trial": "Trial for",
+                "home": "At her place", "address": "Address", "travel": "Travel (price)", "travel_min": "Travel minutes (one way)",
+                "wait": "Waiting list", "wait_add": "Add to waiting list", "part": "Time of day", "any_time": "Any time",
+                "morning": "Morning", "afternoon": "Afternoon", "wl_added": "Added. She hears the moment a spot opens that day.",
+                "wl_told": "Told", "wl_unreachable": "Couldn't reach her — call her", "wl_waiting": "Waiting",
+                "tests": "Patch tests", "test_add": "Add test", "test_date": "Date", "test_product": "Product (dye, glue…)",
+                "res_ok": "No reaction", "res_reaccion": "Reacted", "map": "Map",
+                "f_patch": "Needs a patch test 48 h before", "f_home": "Can be done at her place", "f_trial": "Needs a trial first (brides, events)",
+                "nothing_pend": "Nothing to sort out.", "result": "Result", "trial_short": "Trial"})
+
+
+@router.post("/b/{slug}/{service_id}/espera")
+@_guard
+async def espera_public(request: Request, slug: str, service_id: UUID):
+    """salon4: a client puts herself on the waiting list for a day, from the salon's booking page."""
+    from . import _pub
+    ctx, svcs = _pub(request, slug)
+    biz = ctx["biz"]
+    svc = next((x for x in svcs if x["id"] == service_id), None)
+    if not svc or not SA.enabled(biz):
+        raise NotFound("service")
+    f = await _form(request)
+    if f.get("website"):                                       # the bot field
+        return _go(f"/b/{slug}/{service_id}")
+    try:
+        staff = UUID(f["staff"]) if f.get("staff") else None
+        with db.tx() as conn:
+            row = SP4.join(conn, biz, "booking_page", service_id=service_id, day=f.get("day", ""), name=f.get("name", ""),
+                           phone=f.get("phone", ""), staff_id=staff, part=f.get("part", ""))
+    except (Invalid, NotFound, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+        return _go(f"/b/{slug}/{service_id}#espera")
+    return render(request, "book.html", ctx, step="espera", svc=svc, slug=slug, wday=row["day"])
