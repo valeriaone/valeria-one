@@ -34,7 +34,7 @@ def last_out(client, h):
 def test_full_booking_in_chat(client, monkeypatch):
     h = biz_with_booking(client, monkeypatch)
     assert say(client, h, "Hola, quiero una cita") == "booking:asked"
-    assert "¿Qué te gustaría agendar?" in last_out(client, h) and "1) Corte" in last_out(client, h) and "$350.00" in last_out(client, h)
+    assert "¿Qué le gustaría agendar?" in last_out(client, h) and "1) Corte" in last_out(client, h) and "$350.00" in last_out(client, h)
     assert say(client, h, "2") == "booking:asked"                                 # Tinte
     assert "Tinte — ¿Qué día?" in last_out(client, h)
     assert say(client, h, "2") == "booking:asked"                                 # second day offered
