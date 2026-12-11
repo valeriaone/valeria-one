@@ -111,9 +111,28 @@ def test_auto_reply_and_hand_off(client, fake, monkeypatch):
     assert r.json()["ai"] == ["handed_off"]
     full = client.get(f"/v1/conversations/{conv['id']}", headers=h).json()
     assert full["needs_human"] is True and full["messages"][-1]["body"].endswith("en un momento.")
+    # human02 (Tad «she should always answer»): still flagged for the owner, but Valeria keeps answering — and is told
+    # not to promise a person again
+    fake.answer = "Puede reservar aquí: /b/salon-prueba"
+    r = client.post("/v1/sandbox/simulate", headers=h, json={"from": "c1", "name": "Ana", "body": "¿Cómo hago una reservación?"})
+    assert r.json()["ai"] == ["replied"]
+    assert "already been told" in json.dumps(fake.calls[-1][2])
+    assert client.get(f"/v1/conversations/{conv['id']}", headers=h).json()["needs_human"] is True
+    # someone from the business answers by hand → Valeria steps back while they talk (30 min)
+    from valeria_one.services import inbox as X
+    with db.tx() as conn:
+        biz = dict(conn.execute(db.businesses.select().where(db.businesses.c.id == bid)).mappings().one())
+        cv = conn.execute(db.conversations.select().where(db.conversations.c.id == conv["id"])).mappings().one()
+    X.send(biz, "user:00000000-0000-0000-0000-000000000001", contact_id=cv["contact_id"],
+           channel_account_id=cv["channel_account_id"], body="Hola Ana, soy la dueña.")
     n = len(fake.calls)
-    r = client.post("/v1/sandbox/simulate", headers=h, json={"from": "c1", "name": "Ana", "body": "¿Hola?"})
-    assert r.json()["ai"] == ["human"] and len(fake.calls) == n                      # quiet until the owner says so
+    r = client.post("/v1/sandbox/simulate", headers=h, json={"from": "c1", "name": "Ana", "body": "¡Gracias!"})
+    assert r.json()["ai"] == ["human"] and len(fake.calls) == n
+    with db.tx() as conn:                                          # 31 min later, nobody is talking → she answers again
+        conn.execute(db.events.update().where(db.events.c.business_id == bid, db.events.c.actor.like("user:%"))
+                     .values(created_at=db.events.c.created_at - AIS.PERSON_QUIET - AIS.timedelta(minutes=1)))
+    fake.answer = "¡Con gusto!"
+    assert client.post("/v1/sandbox/simulate", headers=h, json={"from": "c1", "body": "¿Siguen ahí?"}).json()["ai"] == ["replied"]
     client.post(f"/v1/conversations/{conv['id']}/resume-ai", headers=h)
     fake.answer = "¡Aquí estoy!"
     assert client.post("/v1/sandbox/simulate", headers=h, json={"from": "c1", "body": "¿Siguen?"}).json()["ai"] == ["replied"]

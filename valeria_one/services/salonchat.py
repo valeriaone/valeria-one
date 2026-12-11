@@ -323,7 +323,8 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         conv = dict(conn.execute(select(CV).where(CV.c.id == conversation_id, CV.c.business_id == business_id)).mappings().one())
         last = conn.execute(select(M.c.direction, M.c.body, M.c.media, M.c.transcript).where(M.c.conversation_id == conversation_id)
                             .order_by(M.c.created_at.desc()).limit(1)).first()
-        if not last or last.direction != "in" or conv["needs_human"]:
+        from .ai import person_talking
+        if not last or last.direction != "in" or person_talking(conn, conv, now):     # human02
             return "off"
         svcs = BK.services(conn, business_id, active_only=True) if biz["booking_enabled"] else []
         contact = C.get(conn, business_id, conv["contact_id"])

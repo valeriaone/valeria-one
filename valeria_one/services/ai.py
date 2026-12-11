@@ -25,7 +25,8 @@ from . import Blocked, Invalid, log
 AI = db.ai_settings
 PROVIDERS = {"gemini": "gemini-3.5-flash-lite", "anthropic": "claude-haiku-5-5", "openai": "gpt-4.1-mini"}
 HANDOFF = "[[HUMAN]]"
-MAX_AUTO_PER_HOUR = 6
+MAX_AUTO_PER_HOUR = 20     # human02: a bot loop still stops; a real customer writing fast still gets answers
+PERSON_QUIET = timedelta(minutes=30)   # human02: Valeria steps back only while someone from the business is replying
 _LANG = {"es": "Spanish", "en": "English", "pt": "Portuguese", "fil": "Filipino", "ja": "Japanese", "de": "German", "hi": "Hindi",
          "fr": "French", "id": "Indonesian", "ar": "Arabic", "zh": "Chinese", "ko": "Korean", "th": "Thai"}
 
@@ -395,6 +396,11 @@ def draft(biz: dict, conversation_id: UUID, http: httpx.Client | None = None) ->
         system += marketplace.ai_facts(conn, fresh, conversation_id)    # mkt01: a Marketplace buyer: the item they ask about
         from . import leads
         system += leads.ai_facts(conn, fresh, conversation_id)          # lead27: someone who wrote first: qualify, offer to book
+        cv = conn.execute(select(db.conversations.c.needs_human).where(db.conversations.c.id == conversation_id)).scalar()
+        if cv:                                                 # human02: already handed over → keep helping, don't repeat it
+            system += ("\n\nThe business has already been told that this customer wants a person; someone will follow up. "
+                       "Do not say again that someone will contact them and do not hand over again: answer what you can "
+                       "(how to book, services, hours, the booking link) as usual.")
     models = [m.strip() for m in model.split(",") if m.strip()]    # "model-a, model-b" = try b when a is busy
     out, last = None, None
     for m in models:
@@ -424,6 +430,17 @@ def suggest(biz: dict, actor: str, conversation_id: UUID, http=None) -> dict:
     return {"text": text, "needs_human": human}
 
 
+def person_talking(conn: Connection, conv: dict, now: datetime | None = None) -> bool:
+    """human02 (Tad 2026-12-11 «she should always answer»): a chat handed to a person (needs_human) stays flagged for
+    the owner, but Valeria keeps answering — she only steps back while someone from the business has replied in this
+    chat in the last 30 minutes (a send by a signed-in user), so she never talks over them."""
+    now = now or datetime.now(timezone.utc)
+    M, E = db.messages, db.events
+    return conn.execute(select(E.c.id).join(M, M.c.id == E.c.subject_id).where(
+        E.c.business_id == conv["business_id"], E.c.type == "message.sent", E.c.actor.like("user:%"),
+        M.c.conversation_id == conv["id"], E.c.created_at > now - PERSON_QUIET).limit(1)).first() is not None
+
+
 # ---------------------------------------------------------------- auto-reply after a customer writes
 def auto_reply(business_id: UUID, conversation_id: UUID, http=None, now: datetime | None = None) -> str:
     """Called after an inbound message is stored. Returns what happened (for logs and tests)."""
@@ -436,7 +453,7 @@ def auto_reply(business_id: UUID, conversation_id: UUID, http=None, now: datetim
             return "off"
         CV, M = db.conversations, db.messages
         conv = conn.execute(select(CV).where(CV.c.id == conversation_id, CV.c.business_id == business_id)).mappings().first()
-        if not conv or conv["needs_human"] or conv["status"] != "open":
+        if not conv or conv["status"] != "open" or person_talking(conn, dict(conv), now):
             return "human"
         last = conn.execute(select(M.c.direction, M.c.body).where(M.c.conversation_id == conversation_id)
                             .order_by(M.c.created_at.desc()).limit(1)).first()

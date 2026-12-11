@@ -274,7 +274,8 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         repeat = None if flow or ongoing else (SNS.last_done(conn, business_id, conv["contact_id"]) if SNS.wants_repeat(text) else None)
         if not flow and not intent and not repeat and (ongoing or not wants_booking(text)):
             return "not_booking"
-        if conv["needs_human"]:
+        from .ai import person_talking
+        if person_talking(conn, dict(conv), now):         # human02: flagged chats keep their booking chat
             return "not_booking"
         contact = C.get(conn, business_id, conv["contact_id"])
         svcs = BK.services(conn, business_id, active_only=True)
