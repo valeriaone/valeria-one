@@ -34,7 +34,7 @@ TRIGGERS = ("cita", "agendar", "reservar", "reservación", "reservacion", "turno
             "reserve", "schedule", "agendamento", "marcar", "horário", "rendez-vous", "réserver", "reserver", "termin",
             "buchen", "mag-book", "magpa-book", "iskedyul", "janji", "pesan", "booking", "予約", "预约", "預約", "حجز", "موعد",
             "बुक", "अपॉइंटमेंट")
-CANCEL = ("cancel", "cancelar", "salir", "stop", "parar", "annuler", "abbrechen", "kanselahin", "batal", "キャンセル",
+CANCEL = ("cancel", "cancelar", "salir", "exit", "stop", "parar", "annuler", "abbrechen", "kanselahin", "batal", "キャンセル",
           "取消", "إلغاء", "रद्द", "0")
 
 P = {   # what the conversation says, per language (English fallback)
@@ -91,6 +91,13 @@ P = {   # what the conversation says, per language (English fallback)
                   "id": "Tidak masalah — dibatalkan. Hubungi kapan saja.", "hi": "कोई बात नहीं — रद्द किया। कभी भी लिखें।",
                   "ar": "لا مشكلة — تم الإلغاء. راسلنا في أي وقت.", "ja": "承知しました。キャンセルしました。いつでもご連絡ください。",
                   "zh": "没问题——已取消。随时联系我们。"},
+    "hint": {"en": "Sorry, I didn't get that. Reply with a number, or write what you're looking for (for example «haircut»). "
+                   "To stop, write «exit».",
+             "es": "Perdón, no le entendí. Responda con un número, o escriba lo que busca (por ejemplo «corte»). "
+                   "Para salir, escriba «salir»."},
+    "narrow": {"en": "I found these — which one?", "es": "Encontré estos, ¿cuál le gustaría?"},
+    "handover": {"en": "I'll pass your message to the team; they'll write to you shortly.",
+                 "es": "Le paso su mensaje al equipo; le escriben en un momento."},
     "pick": {"en": "Choose", "es": "Elegir", "pt": "Escolher", "fr": "Choisir", "de": "Auswählen", "fil": "Pumili", "id": "Pilih",
              "hi": "चुनें", "ar": "اختر", "ja": "選ぶ", "zh": "选择"},
 }
@@ -135,7 +142,7 @@ def party_in(text: str) -> int | None:
 
 def holds(flow: dict | None, now: datetime) -> bool:
     """A booking question is waiting for its answer (an open offer of times doesn't hold the chat: other answers run)."""
-    return bool(flow) and flow.get("step") != "offer" and datetime.fromisoformat(flow["expires"]) >= now
+    return bool(flow) and flow.get("step") != "offer" and not flow.get("loose") and datetime.fromisoformat(flow["expires"]) >= now
 
 
 def wants_booking(text: str) -> bool:
@@ -147,11 +154,69 @@ def _numbered(lines: list[str]) -> str:
     return "\n".join(f"{i}) {x}" for i, x in enumerate(lines, 1))
 
 
-def _choose(text: str, options: list[dict], prefix: bool = True) -> dict | None:
-    """By number ("2"), by the tapped title, or by the start of a title (not for offered times: "tomorrow" is a day to
-    look at, not the first time tomorrow)."""
+_STOP = {"de", "del", "la", "el", "los", "las", "lo", "un", "una", "y", "o", "a", "al", "en", "con", "para", "por",
+         "me", "mi", "mis", "se", "su", "sus", "que", "quiero", "quisiera", "queria", "necesito", "gustaria", "hacer", "hacerme",
+         "cita", "citas", "agendar", "reservar", "apartar", "favor", "hola", "buenas", "buenos", "dias", "tardes", "noches",
+         "gracias", "si", "no", "ok", "porfa", "pf", "opcion", "numero", "servicio", "servicios", "the", "an", "and", "or", "for",
+         "to", "of", "my", "me", "i", "want", "would", "like", "need", "get", "book", "booking", "appointment", "please", "hi",
+         "hello", "thanks", "yes", "option", "number", "service", "services"}
+_ORD = {"primero": 1, "primera": 1, "first": 1, "segundo": 2, "segunda": 2, "second": 2, "tercero": 3, "tercera": 3,
+        "third": 3, "cuarto": 4, "cuarta": 4, "fourth": 4, "quinto": 5, "quinta": 5, "fifth": 5}
+_QWORDS = ("cuanto", "cuantos", "cuanta", "cuantas", "precio", "precios", "cuesta", "cuestan", "costo", "costos", "cobran",
+           "horario", "horarios", "abren", "cierran", "donde", "ubicacion", "direccion", "how", "much", "price", "prices",
+           "cost", "where", "hours", "open")
+_QSTART = ("que ", "como ", "cual ", "cuales ", "cuando ", "por que ", "porque ", "tienen ", "hay ", "hacen ", "aceptan ",
+           "what ", "how ", "which ", "when ", "why ", "do you ", "can i ", "is there ", "are you ")
+
+
+def _norm(text: str) -> str:
+    """Lower case, no accents (ñ → n: «unas» = «uñas»), no punctuation: «¿Corte de Cabello?» -> «corte de cabello»."""
+    import unicodedata
+    t = (text or "").lower()
+    t = "".join(c for c in unicodedata.normalize("NFD", t) if unicodedata.category(c) != "Mn")
+    return " ".join(re.split(r"[^\w]+", t)).strip()
+
+
+def _words(text: str) -> list[str]:
+    out = []
+    for w in _norm(text).split():
+        if w in _STOP or w.isdigit() or len(w) < 3:
+            continue
+        out.append(w[:-2] if len(w) > 5 and w.endswith("es") else w[:-1] if len(w) > 4 and w.endswith("s") else w)
+    return out
+
+
+def _score(words: list[str], title: str) -> int:
+    tw = _words(title)
+    return sum(1 for w in words if any(t == w or (len(w) >= 4 and t.startswith(w)) or (len(t) >= 4 and w.startswith(t)) for t in tw))
+
+
+def _best(text: str, items: list[dict], key: str = "title") -> list[dict]:
+    """The items whose words best match what the customer wrote (all of them when tied); [] when nothing matches."""
+    words = _words(text)
+    if not words:
+        return []
+    scored = [(_score(words, it[key]), it) for it in items]
+    top = max((s for s, _ in scored), default=0)
+    return [it for s, it in scored if s and s == top]
+
+
+def is_question(text: str) -> bool:
+    """«¿Cuánto cuesta?», «cuantos», «what time do you open» — a question, not a pick from the list."""
+    t = _norm(text)
+    if "?" in (text or "") or "¿" in (text or ""):
+        return True
+    return any(w in t.split() for w in _QWORDS) or (t + " ").startswith(_QSTART)
+
+
+def _choose(text: str, options: list[dict], prefix: bool = True, words: bool = True) -> dict | None:
+    """By number ("2", "el 2", "opción 2", "dos", "la segunda"), by the tapped title, by the start of a title, or by its
+    words when only one option fits («corte de dama.»). Not for offered times (prefix=False): "tomorrow" is a day to look
+    at, not the first time tomorrow."""
     t = (text or "").strip()
     m = re.match(r"^\s*(\d{1,2})\b", t) if prefix else re.fullmatch(r"\s*(\d{1,2})\s*[.)]?\s*", t)
+    if prefix and not m:                                       # «el 2», «opción 3», «#4», «número 1»
+        m = re.fullmatch(r"\s*(?:el|la|opci[oó]n|option|n[uú]mero|number|no\.?|#)\s*#?\s*(\d{1,2})\s*[.)!]?\s*", t, re.I)
     if m and 1 <= int(m.group(1)) <= len(options):
         return options[int(m.group(1)) - 1]
     low = t.lower()
@@ -159,7 +224,21 @@ def _choose(text: str, options: list[dict], prefix: bool = True) -> dict | None:
         if low and (low in (o["title"].lower(), o["title"].lower()[:24])                    # a WhatsApp list tap: its title, cut at 24
                     or (prefix and len(low) >= 3 and o["title"].lower().startswith(low))):
             return o
-    return None
+    if not prefix:
+        return None
+    n = _norm(t)
+    for o in options:                                          # the title without accents / punctuation: «corte de dama.»
+        if n and n in (_norm(o["title"]), _norm(o["title"][:24])):
+            return o
+    ws = n.split()
+    if 1 <= len(ws) <= 3:                                      # «dos», «el segundo», «la tercera»
+        k = next((_WORD_NUM.get(w) or _ORD.get(w) for w in reversed(ws) if w not in _STOP and (_WORD_NUM.get(w) or _ORD.get(w))), None)
+        if k and 1 <= k <= len(options) and all(w in _STOP or w in _WORD_NUM or w in _ORD for w in ws):
+            return options[k - 1]
+    if not words:
+        return None
+    best = _best(t, options)
+    return best[0] if len(best) == 1 else None
 
 
 def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None, http=None, ongoing: bool = False) -> str:
@@ -175,7 +254,7 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
             return "off"
         CV, M = db.conversations, db.messages
         conv = dict(conn.execute(select(CV).where(CV.c.id == conversation_id, CV.c.business_id == business_id)).mappings().one())
-        last = conn.execute(select(M.c.direction, M.c.body, M.c.transcript).where(M.c.conversation_id == conversation_id)
+        last = conn.execute(select(M.c.id, M.c.direction, M.c.body, M.c.transcript).where(M.c.conversation_id == conversation_id)
                             .order_by(M.c.created_at.desc()).limit(1)).first()
         if not last or last.direction != "in":
             return "not_booking"
@@ -183,6 +262,8 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         flow = conv.get("flow") or None
         if flow and datetime.fromisoformat(flow["expires"]) < now:
             flow = None
+        if flow and flow.get("seen") == str(last.id):           # chatfix01: this message was already let through to the answers
+            return "not_booking"
         intent, ap = None, None                                # sch01: "can we do 7 instead?" / "cancel" a booking made here
         if not flow:
             ap = CC.upcoming(conn, business_id, conversation_id, now)
@@ -224,7 +305,7 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         return _offer_step(biz, conv, flow, text, lang, reply, now, http)
     if intent:
         return _change(biz, conv, ap, intent, text, lang, reply, now, http)
-    if flow and text.strip().lower() in CANCEL:
+    if flow and (text.strip().lower() in CANCEL or _norm(text) in CANCEL):
         reply(say("cancelled", lang), new_flow=None)
         return "cancelled"
     if not svcs:
@@ -290,6 +371,28 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
     if not flow and repeat:
         return advance({"lang": lang, "service": str(repeat["service_id"]), "expires": expires()},
                        SC.split_name(repeat["title"])[1] + (" (como la última vez)" if lang == "es" else " (same as last time)"))
+    def by_words(fl: dict | None):
+        """chatfix01: the services her words name, across the whole menu («corte de cabello» → the 3 haircuts)."""
+        if not svcs:
+            return []
+        return _best(text, [{"id": str(s["id"]), "title": s["name"]} for s in svcs])
+
+    def narrowed(found: list[dict], fl: dict | None) -> str:
+        if len(found) == 1:
+            svc = next(x for x in svcs if str(x["id"]) == found[0]["id"])
+            return advance({"lang": lang, "service": found[0]["id"], "expires": expires()}, SC.split_name(svc["name"])[1])
+        ids = [f["id"] for f in found]
+        o = [x for x in svc_opts_all if x["id"] in ids][:10]
+        return reply(say("narrow", lang), o, {**(fl or {}), "step": "service", "lang": lang, "options": o, "miss": 0,
+                                              "loose": False, "expires": expires()})
+
+    svc_opts_all = [{"id": str(s["id"]), "title": SC.split_name(s["name"])[1][:24] if cats else s["name"],
+                     "description": (money.fmt(s["price_minor"], biz["currency"], pack.locale) + " · " if s["price_minor"] is not None else "")
+                     + f"{s['minutes']} min"} for s in svcs]
+    if not flow and not repeat and len(svc_opts) > 1:
+        found = by_words(None)
+        if found and len(found) <= 10:
+            return narrowed(found, None)
     if not flow:
         if len(svc_opts) == 1:
             return advance({"lang": lang, "service": svc_opts[0]["id"], "expires": expires()}, svc_opts[0]["title"])
@@ -305,6 +408,17 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         return reply(say("service", lang), svc_opts, {"step": "service", "lang": lang, "options": svc_opts, "expires": expires()})
 
     step, opts = flow["step"], flow.get("options", [])
+
+    def let_through() -> bool:
+        """chatfix01: a question, or the 2nd thing in a row that isn't an answer → her AI / answers take this message
+        (the question stays open for a number); the first miss gets one hint. Never the same line twice."""
+        miss = int(flow.get("miss") or 0)
+        if not (miss or is_question(text)):
+            return False
+        with db.tx() as conn:
+            conn.execute(update(db.conversations).where(db.conversations.c.id == conversation_id).values(
+                flow={**flow, "miss": miss + 1, "loose": True, "seen": str(last.id), "expires": expires()}))
+        return True
     if step == "party":                                        # bk01: "for how many?"
         svc = next((x for x in svcs if str(x["id"]) == flow["service"]), None)
         n = party_in(text)
@@ -313,18 +427,33 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         except Invalid:
             n = None
         if not n:
+            if let_through():
+                return "pass"
             top = min(int(svc["max_party"] or svc["capacity"]), int(svc["capacity"])) if svc else 1
-            return reply(CC._t("bkg_party_again", lang).format(max=top), new_flow={**flow, "expires": expires()})
+            return reply(CC._t("bkg_party_again", lang).format(max=top), new_flow={**flow, "miss": 1, "expires": expires()})
+        flow = {k: v for k, v in flow.items() if k not in ("miss", "loose", "seen")}
         return advance({**flow, "party": n}, svc["name"])
     if step == "phone":
         from .. import phones
         try:
             e164 = phones.e164(text, pack)
         except phones.BadPhone:
-            return reply(say("bad_phone", lang), new_flow={**flow, "expires": expires()})
-        flow = {**flow, "phone": e164}
+            if let_through():
+                return "pass"
+            return reply(say("bad_phone", lang), new_flow={**flow, "miss": 1, "expires": expires()})
+        flow = {**{k: v for k, v in flow.items() if k not in ("miss", "loose", "seen")}, "phone": e164}
         return _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http)
-    pick = _choose(text, opts)
+    menu = step in ("category", "service")
+    pick = _choose(text, opts, words=not menu)                 # a number / a tap / a title first
+    if not pick and menu and is_question(text) and let_through():   # «¿cuánto cuesta el corte?»: answered, list stays
+        return "pass"
+    if not pick and menu:                                      # chatfix01: then her words, across the whole menu
+        found = by_words(flow)
+        if found and len(found) <= 10:
+            return narrowed(found, {k: v for k, v in flow.items() if k not in ("miss", "loose", "seen")})
+        pick = _choose(text, opts)
+    if pick:
+        flow = {k: v for k, v in flow.items() if k not in ("miss", "loose", "seen")}
     if not pick and step in ("day", "time"):                   # sch01: "tomorrow at 10" instead of a number
         svc = next((s for s in svcs if str(s["id"]) == flow["service"]), None)
         said = CC.parse(text, now.astimezone(tz).date(), loose=step == "time") if svc else None
@@ -347,8 +476,10 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
             if o:
                 head = say("time", lang) if r[0] == "day" else CC._t("sc_busy", lang).format(when=CC.when(biz, r[1], lang, now))
                 return reply(head, o, {**flow, "step": "time", "day": d.isoformat(), "options": o, "expires": expires()})
-    if not pick:
-        return reply(say("again", lang), opts, {**flow, "expires": expires()})
+    if not pick:                                               # chatfix01: never the same line twice
+        if let_through():
+            return "pass"
+        return reply(say("hint", lang), opts, {**flow, "miss": 1, "expires": expires()})
     if step == "category" and pick["id"].startswith("rep:"):   # wa69: same as last time
         svc = next((x for x in svcs if str(x["id"]) == pick["id"][4:]), None)
         if svc:
@@ -373,6 +504,43 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
             return reply(say("phone", lang), new_flow={**flow, "step": "phone", "options": [], "expires": expires()})
         return _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http)
     return "not_booking"
+
+
+def nudge(business_id: UUID, conversation_id: UUID, http=None, now: datetime | None = None) -> str:
+    """chatfix01: a message let through to the answers, and nothing answered it (no AI, paused, no saved answer).
+    The first time: the hint with the list; after that the booking question closes and the team is told — the customer
+    is never left with silence or the same line again. -> asked | handed | off."""
+    from . import answers
+    from . import inbox as X
+    now = now or datetime.now(timezone.utc)
+    with db.tx() as conn:
+        biz = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == business_id)).mappings().one())
+        conv = dict(conn.execute(select(db.conversations).where(db.conversations.c.id == conversation_id,
+                                                                db.conversations.c.business_id == business_id)).mappings().one())
+    flow = conv.get("flow") or None
+    if not flow or not flow.get("loose"):
+        return "off"
+    lang = flow.get("lang") or biz["language"] or "en"
+    lang = lang if lang in P["service"] else "en"
+    opts = flow.get("options") or []
+    if int(flow.get("miss") or 0) >= 2:
+        body, options, new = say("handover", lang), None, None
+    else:
+        body = say("hint", lang) + ("\n\n" + _numbered([o["title"] for o in opts]) if opts else "")
+        options, new = ([{**o, "button": say("pick", lang)} for o in opts] or None), flow
+    try:
+        X.send(biz, "booking_chat", contact_id=conv["contact_id"], body=body, channel_account_id=conv["channel_account_id"],
+               options=options, http=http, now=now)
+    except Blocked:
+        return "off"
+    with db.tx() as conn:
+        conn.execute(update(db.conversations).where(db.conversations.c.id == conversation_id).values(flow=new))
+        if new is None:
+            q = conn.execute(select(db.messages.c.body, db.messages.c.transcript).where(
+                db.messages.c.conversation_id == conversation_id, db.messages.c.direction == "in")
+                .order_by(db.messages.c.created_at.desc()).limit(1)).first()
+            answers.tell_owner(conn, biz, conv, (q.body or q.transcript or "") if q else "")
+    return "handed" if new is None else "asked"
 
 
 def _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http=None) -> str:

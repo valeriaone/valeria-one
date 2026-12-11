@@ -32,7 +32,8 @@ def respond(business_id: UUID, conversation_id: UUID, http=None) -> str:
         _voice_back(business_id, conversation_id, http)
         return "salon:" + r
     r = chatbook.handle(business_id, conversation_id, http=http, ongoing=True)   # sch01: a time being picked, a booking moved
-    if r not in ("off", "not_booking"):
+    passed = r == "pass"                                       # chatfix01: off the list → the answers below take it
+    if r not in ("off", "not_booking", "pass"):
         _voice_back(business_id, conversation_id, http)
         return "booking:" + r
     from . import marketplace
@@ -46,7 +47,7 @@ def respond(business_id: UUID, conversation_id: UUID, http=None) -> str:
     with db.tx() as conn:
         stopped = OW.paused(conn, business_id)
     if stopped:
-        return "paused"
+        return "booking:" + chatbook.nudge(business_id, conversation_id, http) if passed else "paused"
     res = ai.auto_reply(business_id, conversation_id, http=http)
     if res not in ("off", "failed", "handed_off"):
         _voice_back(business_id, conversation_id, http)
@@ -56,6 +57,8 @@ def respond(business_id: UUID, conversation_id: UUID, http=None) -> str:
         got = answers.respond(business_id, conversation_id, http=http)
         if got != "off":
             return "answers:" + got
+        if passed:                                             # chatfix01: nothing answered → never silence, never a loop
+            return "booking:" + chatbook.nudge(business_id, conversation_id, http)
         from . import away
         if away.respond(business_id, conversation_id, http=http) == "sent":
             return "away:sent"

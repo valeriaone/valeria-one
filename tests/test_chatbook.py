@@ -55,7 +55,7 @@ def test_english_cancel_and_bad_choice(client, monkeypatch):
     h = biz_with_booking(client, monkeypatch)
     assert say(client, h, "Hi, can I book an appointment?") == "booking:asked"
     assert "What would you like to book?" in last_out(client, h)
-    assert say(client, h, "banana") == "booking:asked" and "reply with one of the numbers" in last_out(client, h)
+    assert say(client, h, "banana") == "booking:asked" and "Reply with a number" in last_out(client, h)
     assert say(client, h, "cancel") == "booking:cancelled" and "cancelled" in last_out(client, h)
     with db.tx() as conn:
         assert conn.execute(db.conversations.select()).mappings().one()["flow"] is None

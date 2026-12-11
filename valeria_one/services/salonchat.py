@@ -293,6 +293,19 @@ def _opts(items, lang: str) -> list[dict]:
     return [{"id": k, "title": (es if lang.startswith("es") else en)[:24]} for k, es, en in items]
 
 
+def _again(biz, conv, flow, text, lang, http) -> str:
+    """chatfix01: not an option. A question, or the 2nd miss → the finder closes and her AI / answers take the message;
+    the first miss gets one hint. Never the same line twice."""
+    from .chatbook import is_question
+    if flow.get("miss") or is_question(text):
+        _set_flow(conv["id"], None)
+        return "off"
+    _set_flow(conv["id"], {**flow, "miss": 1})
+    _send(biz, conv, _L("Perdón, no le entendí. Responda con un número de la lista, o escriba «salir».",
+                        "Sorry, I didn't get that. Reply with a number from the list, or write «exit».", lang), flow["options"], http)
+    return "asked"
+
+
 def _pick(text: str, opts: list[dict]) -> dict | None:
     from .chatbook import _choose
     return _choose(text, opts)
@@ -326,15 +339,14 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
     # ---- a flow of ours under way
     if flow:
         step = flow["step"]
-        if _plain(text) in ("salir", "cancelar", "stop", "0"):
+        if _plain(text) in ("salir", "cancelar", "stop", "0", "exit"):
             _set_flow(conversation_id, None)
             _send(biz, conv, _L("Listo. Si quiere algo más, aquí estoy.", "Done. If you need anything else, I'm here.", lang), http=http)
             return "answered"
         if step == "rec_type":
             p = _pick(text, flow["options"])
             if not p:
-                _send(biz, conv, _L("Elija una opción, por favor:", "Please pick an option:", lang), flow["options"], http)
-                return "asked"
+                return _again(biz, conv, flow, text, lang, http)
             o = _opts(CONCERNS, lang)
             _set_flow(conversation_id, {**flow, "step": "rec_concern", "skin": p["id"], "concerns": [], "options": o, "expires": exp})
             _send(biz, conv, _L("¿Qué le molesta más de su piel?", "What bothers you most about your skin?", lang), o, http)
@@ -342,8 +354,7 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         if step in ("rec_concern", "rec_more"):
             p = _pick(text, flow["options"])
             if not p:
-                _send(biz, conv, _L("Elija una opción, por favor:", "Please pick an option:", lang), flow["options"], http)
-                return "asked"
+                return _again(biz, conv, flow, text, lang, http)
             got = list(flow.get("concerns") or [])
             if p["id"] != "done" and p["id"] not in got:
                 got.append(p["id"])
@@ -361,8 +372,7 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         if step == "rec_br":
             p = _pick(text, flow["options"])
             if not p:
-                _send(biz, conv, _L("Elija una opción, por favor:", "Please pick an option:", lang), flow["options"], http)
-                return "asked"
+                return _again(biz, conv, flow, text, lang, http)
             return _rec_result(biz, conv, svcs, flow, p["id"], http)
         if step == "one_confirm":
             t = _plain(text)
