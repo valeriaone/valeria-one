@@ -1,0 +1,71 @@
+{#- bookvale01 (Tad 2026-12-11 «doesnt look like the website colors and template make it same»): a salon with its own admin
+    (features.salon_admin) gets its booking pages in the look of its website — cream / sand / mocha, Italiana + Jost, the round
+    monogram, outlined pill buttons, category tabs. Always light (her website has no dark). Nothing of ours on the page. -#}
+<link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+{% set sc = (biz.site or {}).get('brand') or (biz.site or {}).get('color') or '#384443' %}
+<style>
+:root,:root[data-theme="dark"],:root[data-theme="light"]{color-scheme:light;--cream:#FBF5EF;--sand:#F4ECE3;--mocha:#2E2521;--soft:#8A7E74;
+ --brand:#2B2622;--brand-ink:#FBF5EF;--bg:#FBF5EF;--panel:#FFFCF8;--line:#E7DDD2;--ink:#2B2622;--muted:#6E6259;--in:#F4ECE3;--green:{{ sc }}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--brand:#2B2622;--brand-ink:#FBF5EF;--bg:#FBF5EF;--panel:#FFFCF8;
+ --soft:#8A7E74;--line:#E7DDD2;--ink:#2B2622;--muted:#6E6259;--in:#F4ECE3}}
+body.sb{background:var(--cream);color:var(--ink);font:400 16px/1.6 Jost,system-ui,sans-serif}
+body.sb h1,body.sb h2,body.sb h3{font-family:Italiana,serif;font-weight:400;letter-spacing:1.5px;color:var(--ink)}
+body.sb a{color:inherit}
+.sb-top{position:relative;overflow:hidden;color:var(--cream);background:radial-gradient(120% 140% at 70% 20%,#C79A7E 0%,#7A5444 40%,#2E2521 85%)}
+.sb-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1160px;margin:0 auto;padding:20px 28px;border-bottom:1px solid rgba(251,245,239,.22)}
+.sb-nav a{text-decoration:none;font-size:14px;letter-spacing:.5px}
+.sb-mono{width:48px;height:48px;border-radius:50%;border:1px solid rgba(251,245,239,.7);display:grid;place-items:center;font:20px Italiana,serif;flex:none}
+.sb-nav .r{display:flex;align-items:center;gap:18px}
+.sb-lsw{display:inline-flex;align-items:center;gap:6px;font-size:13px;letter-spacing:1.5px}.sb-lsw a{opacity:.6;padding:8px 2px}.sb-lsw a[aria-current]{opacity:1;text-decoration:underline;text-underline-offset:5px}
+.sb-head{max-width:1160px;margin:0 auto;padding:34px 28px 40px}
+.sb-k{font-size:12px;letter-spacing:3px;text-transform:uppercase;opacity:.85}
+body.sb .sb-top h1.sb-name{font:400 clamp(40px,8vw,96px)/1 Italiana,serif;letter-spacing:4px;text-transform:uppercase;margin:12px 0 0;color:var(--cream)}
+body.sb .auth{min-height:0;display:block;padding:44px 20px 70px}
+body.sb .auth .box{max-width:760px;margin:0 auto}
+body.sb .auth>.box>.hero{display:none}
+body.sb .card{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:28px 30px;box-shadow:none}
+body.sb .card h2{font-size:30px;text-transform:uppercase;margin:0 0 6px}
+body.sb .card h3{font-size:22px;text-transform:uppercase;margin:22px 0 4px}
+.sb-tabs{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 22px}
+.sb-tab{font:400 13px Jost,sans-serif;letter-spacing:1.5px;text-transform:uppercase;padding:11px 20px;min-height:44px;border-radius:999px;cursor:pointer;border:1px solid #D9CBBE;background:transparent;color:var(--ink)}
+.sb-tab[aria-selected=true]{background:var(--ink);color:var(--cream);border-color:var(--ink)}
+body.sb .demos{gap:0;margin:0}
+body.sb .demos a{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:16px 4px;border:0;border-top:1px solid #EDE3D8;border-radius:0;background:transparent}
+body.sb .demos a:hover{background:transparent;border-color:#EDE3D8}
+body.sb .demos a[hidden]{display:none}
+body.sb .demos a b{display:block;font-weight:500;font-size:14px;letter-spacing:1px;text-transform:uppercase}
+body.sb .demos a .go{font-size:13px;letter-spacing:1.5px;text-transform:uppercase;white-space:nowrap;border-bottom:1px solid currentColor;padding-bottom:2px}
+body.sb .demos a:hover .go{color:var(--green)}
+body.sb .pill{background:var(--sand);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:14px;letter-spacing:.5px}
+body.sb .tabs{gap:10px;white-space:normal}
+body.sb .tabs a{font-size:13px;letter-spacing:1.2px;text-transform:uppercase;padding:10px 16px;min-height:44px;display:inline-flex;align-items:center;border:1px solid #D9CBBE;border-radius:999px;color:var(--ink)}
+body.sb .tabs a.on{background:var(--ink);color:var(--cream);border-color:var(--ink)}
+body.sb label.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;background:transparent;border-color:#D9CBBE}
+body.sb label.pill:has(input:checked){background:var(--ink);color:var(--cream);border-color:var(--ink)}
+body.sb label.pill input{accent-color:var(--cream)}
+/* days: one row that slides sideways; times: a tidy grid of pills, the radio dot hidden (the pill itself is the choice) */
+body.sb .card>.tabs,body.sb .card .tabs:not(form .tabs){flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
+body.sb .card .tabs a{flex:none}
+body.sb form .tabs{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+body.sb form .tabs label.pill{justify-content:center;margin:0;position:relative;letter-spacing:.5px;text-transform:none}
+body.sb form .tabs label.pill input{position:absolute;opacity:0;width:1px;height:1px}
+body.sb form .tabs label.pill:has(input:focus-visible){outline:2px solid #C9B6A4;outline-offset:2px}
+body.sb label{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+body.sb input,body.sb select,body.sb textarea{font:inherit;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);padding:12px 14px}
+body.sb input:focus,body.sb select:focus,body.sb textarea:focus{outline:2px solid var(--blush,#E9CDB4);border-color:#C9B6A4}
+body.sb .btn{font:500 14px Jost,sans-serif;letter-spacing:2px;text-transform:uppercase;border-radius:999px;padding:14px 26px;min-height:48px;border:1px solid var(--ink);background:transparent;color:var(--ink)}
+body.sb .btn.primary{background:var(--ink);color:var(--cream);border-color:var(--ink)}
+body.sb .btn.primary:hover{background:var(--green);border-color:var(--green)}
+body.sb .btn.ghost{background:transparent}
+body.sb .flash{border-radius:16px;background:#E9EBD5;color:var(--ink);border:0}
+body.sb .flash.warn{background:#F6E3D6}
+body.sb details summary{cursor:pointer;letter-spacing:.3px}
+body.sb .small{font-size:14px}body.sb .muted{color:var(--muted)}
+body.sb .foot-note{display:none}
+.sb-foot{background:var(--green);color:#E9EBD5;padding:44px 28px}
+.sb-foot .in{max-width:1160px;margin:0 auto;display:flex;flex-wrap:wrap;gap:24px 50px;justify-content:space-between;align-items:flex-end}
+.sb-foot .disp{font:400 34px/1.05 Italiana,serif;letter-spacing:3px;text-transform:uppercase;color:var(--cream)}
+.sb-foot a{color:inherit}.sb-foot p{margin:8px 0 0;font-size:14px;line-height:1.8}
+@media (max-width:640px){.sb-nav{padding:16px 18px}.sb-nav .back{display:none}.sb-head{padding:26px 18px 30px}
+ body.sb .auth{padding:26px 12px 50px}body.sb .card{padding:22px 18px;border-radius:20px}body.sb .card h2{font-size:26px}}
+</style>

@@ -1,11 +1,45 @@
 {% extends "base.html" %}
-{% block title %}{{ biz.name }} · {{ _('book_title') }}{% endblock %}
+{#- bookvale01: a salon with its own admin books in the look of its own website (_salon_book_skin.html) -#}
+{% set salon_look = (biz.features or {}).get('salon_admin') %}
+{% set es = lang.startswith('es') %}
+{% block title %}{{ biz.name }} · {{ ('Reserve su cita' if es else 'Book your visit') if salon_look else _('book_title') }}{% endblock %}
+{% block head %}{% if salon_look %}{% include "_salon_book_skin.html" %}{% endif %}{% endblock %}
 {% block body %}
+{% if salon_look %}{% set home = ('https://' ~ biz.studio_host ~ '/') if biz.studio_host else '' %}
+<header class="sb-top">
+  <div class="sb-nav">
+    <a class="back" href="{{ home or ('/b/' ~ slug) }}">{{ '← Volver a la página' if es else '← Back to the website' }}</a>
+    <a class="sb-mono" href="{{ home or ('/b/' ~ slug) }}" aria-label="{{ biz.name }}">{{ (biz.name.split()|map('first')|join)[:2]|upper }}</a>
+    <div class="r"><span class="sb-lsw"><a href="?hl=es"{% if es %} aria-current="true"{% endif %}>ES</a> | <a href="?hl=en"{% if not es %} aria-current="true"{% endif %}>EN</a></span></div>
+  </div>
+  <div class="sb-head">
+    <div class="sb-k">{{ 'Reserve su cita' if es else 'Book your visit' }}</div>
+    <h1 class="sb-name">{{ biz.name }}</h1>
+  </div>
+</header>
+{% endif %}
 <div class="auth"><div class="box" style="max-width:560px">
-  <div class="hero"><h1>{{ biz.name }}</h1><p>{{ _('book_title') }} · {{ label(industry.name) }}</p></div>
+  {% if not salon_look %}<div class="hero"><h1>{{ biz.name }}</h1><p>{{ _('book_title') }} · {{ label(industry.name) }}</p></div>{% endif %}
   {% for f in flashes %}<div class="flash {{ f.kind }}">{{ f.raw or _(f.key) }}</div>{% endfor %}
 
-  {% if step == 'service' %}
+  {% if step == 'service' and salon_look %}{#- bookvale01: by category, like the menu on her website -#}
+  {% set ns = namespace(cats=[]) %}
+  {% for s in svcs %}{% set c = s.name.split(' · ', 1)[0] if ' · ' in s.name else '' %}{% if c not in ns.cats %}{% set ns.cats = ns.cats + [c] %}{% endif %}{% endfor %}
+  <div class="card">
+    <h2>{{ 'Nuestros servicios' if es else 'Our services' }}</h2>
+    <p class="muted" style="margin:0">{{ 'Elija una categoría y reserve el servicio que quiera.' if es else 'Pick a category and book the service you want.' }}</p>
+    {% if ns.cats|length > 1 %}<div class="sb-tabs" role="tablist">{% for c in ns.cats %}<button type="button" class="sb-tab" role="tab" data-cat="{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c or ('Otros' if es else 'Other') }}</button>{% endfor %}</div>{% endif %}
+    <div class="demos">
+      {% for s in svcs %}{% set c = s.name.split(' · ', 1)[0] if ' · ' in s.name else '' %}
+      <a href="/b/{{ slug }}/{{ s.id }}" data-in="{{ ns.cats.index(c) + 1 }}"{% if ns.cats|length > 1 and ns.cats.index(c) %} hidden{% endif %}><span><b>{{ s.name.split(' · ', 1)[1] if ' · ' in s.name else s.name }}</b><span class="small muted">{{ s.minutes }} min{% if s.price_minor is not none %} · {{ money(s.price_minor) }}{% endif %}</span></span>
+        <span class="go">{{ 'Reservar' if es else 'Book' }} →</span></a>{% endfor %}
+    </div>
+  </div>
+  <script>document.querySelectorAll('.sb-tab').forEach(function(t){t.addEventListener('click',function(){
+    document.querySelectorAll('.sb-tab').forEach(function(x){x.setAttribute('aria-selected',x===t?'true':'false')});
+    document.querySelectorAll('.demos a[data-in]').forEach(function(a){a.hidden=a.getAttribute('data-in')!==t.getAttribute('data-cat')})})})</script>
+
+  {% elif step == 'service' %}
   <div class="card">
     <h2>{{ _('book_pick_service') }}</h2>
     <div class="demos">
@@ -97,10 +131,19 @@
   </div>
   {% endif %}
 
+{% if not salon_look %}
   <div class="foot-note">
     {% include "_langpick.html" %}
     <p>{{ tz_place(biz.timezone, lang) }} · <a href="/privacy/{{ biz.slug }}" style="color:inherit">{{ _('privacy_notice') }}</a> · Valeria One</p>
   </div>
+  {% endif %}
 </div></div>
-{% if badge %}<p class="small muted no-print" style="text-align:center;margin:28px 0 12px"><a href="{{ badge }}" style="color:inherit" rel="noopener">{{ _('made_with') }}</a></p>{% endif %}
+{% if salon_look %}
+<footer class="sb-foot"><div class="in">
+  <div><div class="disp">{{ biz.name }}</div>
+    <p>{% if home %}<a href="{{ home }}">{{ biz.studio_host }}</a> · {% endif %}{{ tz_place(biz.timezone, lang) }} · <a href="/privacy/{{ biz.slug }}">{{ _('privacy_notice') }}</a></p></div>
+  {% if home %}<a class="btn" href="{{ home }}" style="color:#FBF5EF;border-color:rgba(251,245,239,.7)">{{ '← Volver a la página' if es else '← Back to the website' }}</a>{% endif %}
+</div></footer>
+{% endif %}
+{% if badge and not salon_look %}<p class="small muted no-print" style="text-align:center;margin:28px 0 12px"><a href="{{ badge }}" style="color:inherit" rel="noopener">{{ _('made_with') }}</a></p>{% endif %}
 {% endblock %}

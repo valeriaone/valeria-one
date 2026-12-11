@@ -26,7 +26,7 @@
 {% if brand %}{% set bb = brand %}{% include "_brand_css.html" %}{% endif %}
 {% block head %}{% endblock %}
 </head>
-<body class="{{ 'branded' if brand else ('vo' if office) }}">
+<body class="{{ 'branded' if brand else ('vo' if office) }}{{ ' sb' if salon_look }}">
 {% block body %}
 <div class="mbar">
   <button class="btn ghost" data-menu aria-label="{{ _('menu') }}">{{ i('menu') }}</button>
