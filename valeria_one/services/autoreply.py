@@ -22,7 +22,8 @@ def respond(business_id: UUID, conversation_id: UUID, http=None) -> str:
     from . import answers, reminders, voice
     from . import owner as OW
     from .. import db
-    voice.for_customer(business_id, conversation_id, http)
+    if voice.for_customer(business_id, conversation_id, http) == "unread":   # voicefix01: never silent on a voice note
+        return "voice:" + voice.ask_again(business_id, conversation_id, http)
     r = reminders.reply(business_id, conversation_id, http)
     if r:
         return "reminder:" + r

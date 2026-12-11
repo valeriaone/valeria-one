@@ -166,6 +166,8 @@ def _call(provider: str, key: str, model: str, system: str, turns: list[tuple[st
     # providers want the conversation to start with the customer
     while turns and turns[0][0] != "user":
         turns = turns[1:]
+    if turns and turns[-1][0] != "user":                     # voicefix01: nothing new from the customer to answer (e.g. an
+        raise AIError("nothing new to answer")               # unread voice note) — never send a model turn last
     if not turns:
         raise AIError("nothing to answer")
     if provider == "gemini":
@@ -222,6 +224,8 @@ def _stream(provider: str, key: str, model: str, system: str, turns: list[tuple[
     """
     while turns and turns[0][0] != "user":
         turns = turns[1:]
+    if turns and turns[-1][0] != "user":                     # voicefix01: nothing new from the customer to answer (e.g. an
+        raise AIError("nothing new to answer")               # unread voice note) — never send a model turn last
     if not turns:
         raise AIError("nothing to answer")
     if provider == "gemini":
@@ -353,7 +357,7 @@ def transcribe(biz: dict, raw: bytes, mime: str, http: httpx.Client | None = Non
     if len(raw) > MAX_AUDIO:
         raise AIError("the voice note is too long")
     mime = (mime or "audio/ogg").split(";")[0].strip() or "audio/ogg"
-    h = _http(http)
+    h = http or httpx.Client(timeout=60)                      # voicefix01: audio takes longer than text (30 s timed out)
     try:
         if prov == "gemini":
             r = h.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model.split(',')[0].strip()}:generateContent",
