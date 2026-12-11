@@ -22,6 +22,9 @@ def _keep(name, html):
 def _more(biz):
     with db.tx() as conn:
         conn.execute(update(db.businesses).where(db.businesses.c.id == biz["id"]).values(studio_host="valebelleza.example"))
+        row = conn.execute(select(db.businesses.c.site).where(db.businesses.c.id == biz["id"])).scalar() or {}
+        conn.execute(update(db.businesses).where(db.businesses.c.id == biz["id"]).values(
+            site={**row, "brand": "1", "color": "#384443"}))      # live Valé: brand "1" (not a colour) — footfix01
         for n, m in (("Uñas · Uñas acrílicas", 90), ("Cabello · Corte y peinado", 90), ("Pestañas · Lifting de pestañas", 60),
                      ("Faciales · Facial Signature", 80)):
             BK.add_service(conn, dict(conn.execute(select(db.businesses).where(db.businesses.c.id == biz["id"])).mappings().one()),
@@ -39,6 +42,7 @@ def test_her_booking_pages_wear_her_website(client):
     assert 'class="branded sb"' in page or re.search(r'<body class="[^"]*\bsb\b', page)
     assert "Italiana" in page and "Jost" in page and "sb-top" in page and 'class="sb-mono"' in page and ">VB<" in page
     assert "Nuestros servicios" in page and "Reserve su cita" in page
+    assert "--green:#384443}" in page and "--green:1}" not in page        # her footer green, never site.brand
     tabs = re.findall(r'class="sb-tab"[^>]*>([^<]+)<', page)
     assert tabs == ["Uñas", "Cabello", "Pestañas", "Faciales"]
     assert ">Manicure en gel<" in page and ">Corte de dama<" in page and "Reservar →" in page

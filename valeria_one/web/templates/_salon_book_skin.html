@@ -2,7 +2,8 @@
     (features.salon_admin) gets its booking pages in the look of its website — cream / sand / mocha, Italiana + Jost, the round
     monogram, outlined pill buttons, category tabs. Always light (her website has no dark). Nothing of ours on the page. -#}
 <link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
-{% set sc = (biz.site or {}).get('brand') or (biz.site or {}).get('color') or '#384443' %}
+{#- footfix01: the site's colour is site.color (site.brand is not a colour — Valé's is "1"); only a #hex is used -#}
+{% set sc = (biz.site or {}).get('color') %}{% if not (sc is string and sc.startswith('#')) %}{% set sc = '#384443' %}{% endif %}
 <style>
 :root,:root[data-theme="dark"],:root[data-theme="light"]{color-scheme:light;--cream:#FBF5EF;--sand:#F4ECE3;--mocha:#2E2521;--soft:#8A7E74;
  --brand:#2B2622;--brand-ink:#FBF5EF;--bg:#FBF5EF;--panel:#FFFCF8;--line:#E7DDD2;--ink:#2B2622;--muted:#6E6259;--in:#F4ECE3;--green:{{ sc }}}
