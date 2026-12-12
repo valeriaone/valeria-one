@@ -773,7 +773,7 @@ def test_the_owner_speaks_her_voice_is_kept_written_down_and_sent(client):
     import valeria_one.services.ai as AIM
     net = Wire(audio_words="Hola Lola, te espero el jueves")
     orig = AIM._http
-    AIM._http = lambda http=None: net.http
+    AIM._http = lambda http=None, **k: net.http
     try:
         j2 = client.post(f"/app/leads/{lead['id']}/voice", data={"csrf": tok}, files={"audio": ("v.ogg", OGG, "audio/ogg")}).json()
     finally:

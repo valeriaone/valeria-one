@@ -32,7 +32,7 @@ class FakeAI:
 def fake(monkeypatch):
     f = FakeAI()
     c = httpx.Client(transport=httpx.MockTransport(f))
-    monkeypatch.setattr(AIS, "_http", lambda http=None: http or c)
+    monkeypatch.setattr(AIS, "_http", lambda http=None, **k: http or c)
     return f
 
 
@@ -155,7 +155,7 @@ def test_provider_error_never_breaks_the_inbox(client, monkeypatch):
     monkeypatch.setenv("VO_DEMO_AI_PROVIDER", "gemini")
     monkeypatch.setenv("VO_DEMO_AI_KEY", "DEMO-KEY")
     c = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(429, json={"error": {"message": "quota"}})))
-    monkeypatch.setattr(AIS, "_http", lambda http=None: http or c)
+    monkeypatch.setattr(AIS, "_http", lambda http=None, **k: http or c)
     bid, h = sandbox_biz(client, monkeypatch)
     with db.tx() as conn:
         biz = dict(conn.execute(db.businesses.select().where(db.businesses.c.id == bid)).mappings().one())
@@ -211,7 +211,7 @@ def test_busy_model_falls_back_to_the_next(client, monkeypatch):
             return httpx.Response(503, json={"error": {"message": "high demand"}})
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "¡Hola!"}]}}]})
     c = httpx.Client(transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(AIS, "_http", lambda http=None: http or c)
+    monkeypatch.setattr(AIS, "_http", lambda http=None, **k: http or c)
     bid, h = sandbox_biz(client, monkeypatch)
     assert client.post("/v1/sandbox/simulate", headers=h, json={"from": "a", "body": "hola"}).json()["ai"] == ["replied"]
     assert [p.split("/")[-1] for p in seen] == ["model-busy:generateContent", "model-ok:generateContent"]

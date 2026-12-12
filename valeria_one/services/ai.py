@@ -37,8 +37,8 @@ class AIError(Exception):
         self.busy = busy                                       # overloaded / rate-limited: another model may answer
 
 
-def _http(http: httpx.Client | None = None) -> httpx.Client:
-    return http or httpx.Client(timeout=30)
+def _http(http: httpx.Client | None = None, timeout: float = 30) -> httpx.Client:
+    return http or httpx.Client(timeout=timeout)
 
 
 # ---------------------------------------------------------------- settings
@@ -357,7 +357,7 @@ def transcribe(biz: dict, raw: bytes, mime: str, http: httpx.Client | None = Non
     if len(raw) > MAX_AUDIO:
         raise AIError("the voice note is too long")
     mime = (mime or "audio/ogg").split(";")[0].strip() or "audio/ogg"
-    h = http or httpx.Client(timeout=60)                      # voicefix01: audio takes longer than text (30 s timed out)
+    h = _http(http, timeout=60)                               # voicefix01: audio takes longer than text (30 s timed out)
     try:
         if prov == "gemini":
             r = h.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model.split(',')[0].strip()}:generateContent",

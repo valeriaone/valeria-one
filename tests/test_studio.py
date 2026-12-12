@@ -529,11 +529,11 @@ def test_assistant_stream_endpoint(client, monkeypatch):
 
     with db.tx() as conn:
         AI.save(conn, biz, "test", provider="gemini", api_key="k", mode="off")
-    monkeypatch.setattr(_AI, "_http", lambda h=None: _sse_client(["Hola ", "mundo"]))
+    monkeypatch.setattr(_AI, "_http", lambda h=None, **k: _sse_client(["Hola ", "mundo"]))
     text, done = read(client.post("/w/av-chat/ask/stream", json={"turns": [{"r": "user", "t": "hola"}]}))
     assert text == "Hola mundo" and done == {"done": True, "reason": None}
 
-    monkeypatch.setattr(_AI, "_http", lambda h=None: _sse_client(status=503))                 # every model busy
+    monkeypatch.setattr(_AI, "_http", lambda h=None, **k: _sse_client(status=503))                 # every model busy
     assert read(client.post("/w/av-chat/ask/stream", json={"turns": [{"r": "user", "t": "hola"}]})) == ("", {"done": True, "reason": "busy"})
 
 
