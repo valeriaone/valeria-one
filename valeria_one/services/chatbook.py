@@ -285,7 +285,14 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
     tz = ZoneInfo(biz["timezone"])
     loc = pack.locale if pack.locale.startswith(lang) else lang
 
+    # bookfix01: a day/time said BEFORE the day step («un facial el sábado a las 11») is kept in the flow ("said") and
+    # used when the day is asked, instead of asking for it again
+    wish = text if not flow and CC.parse(text, now.astimezone(tz).date()) else None
+    carry = (flow or {}).get("said") or wish
+
     def reply(body: str, options: list[dict] | None = None, new_flow: dict | None = ...) -> str:
+        if isinstance(new_flow, dict) and carry and "said" not in new_flow:
+            new_flow = {**new_flow, "said": carry}
         if options:
             body = body + "\n\n" + _numbered([o["title"] + (f" · {o['description']}" if o.get("description") else "") for o in options])
             options = [{**o, "button": say("pick", lang)} for o in options]
@@ -343,7 +350,31 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         svc = next((x for x in svcs if str(x["id"]) == service_id), None)
         with db.tx() as conn:
             got = CC.offer(conn, biz, svc["minutes"], lang, now, service=svc, **who(fl)) if svc else None
-        return f"{title} — {say('day', lang)}" + ("\n" + CC._t("sc_free", lang).format(windows=got[0]) if got else "")
+        return f"{title} — {say('day', lang)}" + ("\n" + _dot(CC._t("sc_free", lang).format(windows=got[0])) if got else "")
+
+    def by_time(fl: dict, said: dict | None) -> str | None:
+        """sch01: a day and/or time in words → book it (free), offer that day's times, or morning/evening; None = no use."""
+        svc = next((s for s in svcs if str(s["id"]) == fl["service"]), None)
+        if not svc or not said:
+            return None
+        with db.tx() as conn:
+            r = CC.resolve(conn, biz, svc["minutes"], said, now, service=svc, **who(fl))
+        if r and r[0] == "at":
+            fl = {**fl, "day": r[1].astimezone(tz).date().isoformat(), "start": r[1].isoformat()}
+            if not contact.get("phone"):
+                return reply(say("phone", lang), new_flow={**fl, "step": "phone", "options": [], "expires": expires()})
+            return _finish(biz, conv, contact, fl, lang, loc, tz, reply, now, http)
+        if r and r[0] == "ampm":
+            o = [{"id": x.isoformat(), "title": CC.when(biz, x, lang, now)} for x in r[1]]
+            return reply(CC._t("sc_ampm", lang), o, {**fl, "step": "time", "day": r[1][0].astimezone(tz).date().isoformat(),
+                                                     "options": o, "expires": expires()})
+        if r and r[0] in ("day", "busy") and r[1]:
+            d = r[1] if r[0] == "day" else r[1].astimezone(tz).date()
+            o = times_for(fl["service"], d.isoformat(), fl)
+            if o:
+                head = say("time", lang) if r[0] == "day" else CC._t("sc_busy", lang).format(when=CC.when(biz, r[1], lang, now))
+                return reply(head, o, {**fl, "step": "time", "day": d.isoformat(), "options": o, "expires": expires()})
+        return None
 
     def advance(fl: dict, title: str) -> str:
         """bk01: after the service — "With whom?" (a team: anyone, or a person), "For how many people?" (a table, a class),
@@ -358,6 +389,12 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
                 return reply(f"{title} — {CC._t('bkg_who_q', lang)}", o, {**fl, "step": "staff", "options": o, "expires": expires()})
         if svc and svc["ask_party"] and "party" not in fl:
             return reply(CC._t("bkg_party_q", lang), new_flow={**fl, "step": "party", "options": [], "expires": expires()})
+        wished = fl.get("said") or carry                       # bookfix01: the day/time they already said
+        if wished:
+            fl = {**fl, "said": None}
+            got = by_time(fl, CC.parse(wished, now.astimezone(tz).date()))
+            if got:
+                return got
         o = days_for(fl["service"], fl)
         if not o:
             return reply(say("none", lang), new_flow=None) and "none"
@@ -460,23 +497,9 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         said = CC.parse(text, now.astimezone(tz).date(), loose=step == "time") if svc else None
         if said and step == "time" and not said["day"]:
             said = {**said, "day": date.fromisoformat(flow["day"])}
-        with db.tx() as conn:
-            r = CC.resolve(conn, biz, svc["minutes"], said, now, service=svc, **who(flow)) if said else None
-        if r and r[0] == "at":
-            flow = {**flow, "day": r[1].astimezone(tz).date().isoformat(), "start": r[1].isoformat()}
-            if not contact.get("phone"):
-                return reply(say("phone", lang), new_flow={**flow, "step": "phone", "options": [], "expires": expires()})
-            return _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http)
-        if r and r[0] == "ampm":
-            o = [{"id": x.isoformat(), "title": CC.when(biz, x, lang, now)} for x in r[1]]
-            return reply(CC._t("sc_ampm", lang), o, {**flow, "step": "time", "day": r[1][0].astimezone(tz).date().isoformat(),
-                                                     "options": o, "expires": expires()})
-        if r and r[0] in ("day", "busy") and r[1]:
-            d = r[1] if r[0] == "day" else r[1].astimezone(tz).date()
-            o = times_for(flow["service"], d.isoformat(), flow)
-            if o:
-                head = say("time", lang) if r[0] == "day" else CC._t("sc_busy", lang).format(when=CC.when(biz, r[1], lang, now))
-                return reply(head, o, {**flow, "step": "time", "day": d.isoformat(), "options": o, "expires": expires()})
+        got = by_time(flow, said)
+        if got:
+            return got
     if not pick:                                               # chatfix01: never the same line twice
         if let_through():
             return "pass"
@@ -505,6 +528,11 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
             return reply(say("phone", lang), new_flow={**flow, "step": "phone", "options": [], "expires": expires()})
         return _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http)
     return "not_booking"
+
+
+def _dot(s: str) -> str:
+    """bookfix01: «6:50 p.m.» + the sentence's own period → «6:50 p.m.», never «p.m..»."""
+    return re.sub(r"\.\.(?=\s|$)", ".", s)
 
 
 def nudge(business_id: UUID, conversation_id: UUID, http=None, now: datetime | None = None) -> str:
@@ -604,7 +632,7 @@ def offer_flow(conn, biz: dict, conversation_id: UUID, *, what: str, minutes: in
             "expires": (now + timedelta(hours=CC.OFFER_HOURS)).isoformat()}
     conn.execute(update(db.conversations).where(db.conversations.c.id == conversation_id, db.conversations.c.business_id == biz["id"])
                  .values(flow=flow))
-    return CC._t("sc_offer", lang).format(windows=text) + " " + CC._t("sc_offer_how", lang), opts
+    return _dot(CC._t("sc_offer", lang).format(windows=text)) + " " + CC._t("sc_offer_how", lang), opts
 
 
 def start_offer(business_id: UUID, conversation_id: UUID, *, minutes: int, what: str | None = None, item_id=None,
@@ -701,11 +729,11 @@ def _reoffer(biz, flow, r, lang, reply, now, ignore) -> str:
     if r[0] == "day" and that_day:
         head = CC._t("sc_which_time", lang).format(day=CC.day_label(biz, day, lang, now))
     elif r[0] == "day":
-        head = CC._t("sc_busy", lang).format(when=CC.day_label(biz, day, lang, now)) + " " + CC._t("sc_offer", lang).format(windows=text)
+        head = CC._t("sc_busy", lang).format(when=CC.day_label(biz, day, lang, now)) + " " + _dot(CC._t("sc_offer", lang).format(windows=text))
     elif r[1]:
         head = CC._t("sc_busy", lang).format(when=CC.when(biz, r[1], lang, now))
     else:
-        head = CC._t("sc_offer", lang).format(windows=text)
+        head = _dot(CC._t("sc_offer", lang).format(windows=text))
     reply(head + " " + CC._t("sc_offer_how", lang), opts, {**flow, "options": opts, "day": day.isoformat() if that_day else None,
                                                            "expires": (now + timedelta(hours=CC.OFFER_HOURS)).isoformat()})
     return "asked"
