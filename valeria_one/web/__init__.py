@@ -49,6 +49,12 @@ TRADE_FONTS = {"contractor": "Fraunces:wght@500;700", "fitness": "Oswald:wght@50
 templates.env.globals["TRADE_FONTS"] = TRADE_FONTS
 
 
+def _house(slug) -> str:
+    """avlook01: the business's own look for its office at its own address (templates/_house_<slug>.html), or ''."""
+    s = str(slug or "")
+    return s if s and all(c.isalnum() or c in "-_" for c in s) and (HERE / "templates" / f"_house_{s}.html").is_file() else ""
+
+
 def _tz_place(tz: str, lang: str = "en") -> str:
     """clean01 (v0.40.1): «Hora de México (Mérida)» / «Mexico (Mérida) Time» — never the raw «America/Merida» to a customer."""
     try:
@@ -249,7 +255,23 @@ def _brand(request: Request, biz: dict | None) -> dict | None:
                 biz = B.get(conn, request.state.studio_biz)
             except NotFound:
                 return None
+    if biz and getattr(request.state, "studio_biz", None) and str(biz.get("id")) == str(request.state.studio_biz) and _house(biz.get("slug")):
+        return biz                                             # avlook01: a house look at its own address is always its own look
     return biz if biz and (biz.get("site") or {}).get("brand") else None
+
+
+def _house_here(request: Request, biz: dict | None) -> str:
+    """avlook01: only at a business's own address — the business whose address this is wears its own look, if it has one."""
+    bid = getattr(request.state, "studio_biz", None)
+    if not bid:
+        return ""
+    if not biz or str(biz.get("id")) != str(bid):
+        with db.tx() as conn:
+            try:
+                biz = B.get(conn, bid)
+            except NotFound:
+                return ""
+    return _house(biz.get("slug"))
 
 
 def render(request: Request, name: str, ctx: dict | None, **kw) -> HTMLResponse:
@@ -301,6 +323,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw) -> HTMLResponse:
             "layout": "base_studio.html" if _in_studio(request, biz) else "base.html",
             "office_url": "" if getattr(request.state, "studio_biz", None) else config.PUBLIC_URL(),
             "own_host": bool(getattr(request.state, "studio_biz", None)),   # ownoffice01: the business's own address
+            "house": _house_here(request, biz),
             "brand_studio": bool(_brand(request, biz)) and blocks.on(_brand(request, biz), "studio") if not office else False,
             "brand": None if office else _brand(request, biz),     # app01: a business's own look stays on its own pages
             "office": office,

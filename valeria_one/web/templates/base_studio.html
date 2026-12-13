@@ -8,6 +8,7 @@
 <script>try{var s=localStorage.getItem('vo-theme');if(s)document.documentElement.setAttribute('data-theme',s)}catch(e){}</script>
 <link rel="stylesheet" href="/static/app.css?v={{ version }}">
 {% set bb = biz %}{% include "_brand_css.html" %}
+{% if house %}{% include '_house_' ~ house ~ '.html' %}{% endif %}{#- avlook01: the business's own look at its own address, when it has one -#}
 {% block head %}{% endblock %}
 </head>
 <body class="studio branded">
@@ -19,7 +20,7 @@
 </div>
 <div class="shell">
   <aside class="side">
-    <div class="sbrand"><b>{{ biz.name }}</b><span>Studio</span></div>
+    <div class="sbrand">{% if house %}{% include '_house_' ~ house ~ '_mark.html' %}{% else %}<b>{{ biz.name }}</b>{% endif %}<span>Studio</span></div>
     <nav class="nav">
       {% for key, href in [('studio','/studio'),('projects','/app/projects'),('library','/app/library'),('suppliers','/app/suppliers'),('tasks','/app/tasks'),('apps','/app/apps')] %}
       <a href="{{ href }}" class="{{ 'on' if page == key }}">{{ i('wand' if key == 'studio' else ('image' if key == 'apps' else key)) }}{{ _('st_home') if key == 'studio' else (_('st_apps') if key == 'apps' else _(key)) }}</a>

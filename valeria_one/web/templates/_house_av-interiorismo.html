@@ -1,0 +1,79 @@
+{#- avlook01 (Tad 2026-12-12 «studio.av-interiorismo.valai.mx/app doesnt match the website»): at AV Interiorismo's own address its
+    office, sign-in and studio wear av-interiorismo.valai.mx — marble white, warm ink, brass; Cormorant Garamond titles, Jost text;
+    square buttons; light unless she picks dark (her site's own dark: walnut). Included only at the business's own address. -#}
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500;1,600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script>(function(r){r.setAttribute('data-house','av');r.setAttribute('data-def','light');
+try{if(!localStorage.getItem('vo-theme'))r.setAttribute('data-theme','light')}catch(e){r.setAttribute('data-theme','light')}})(document.documentElement)</script>
+<meta name="theme-color" content="#f7f4ef">
+<style>
+html[data-house]:not([data-theme="dark"]){color-scheme:light;
+  --bg:#f7f4ef;--bg2:#efe9e1;--panel:#fffdfa;--panel2:#f7f4ef;--soft:#efe9e1;--line:rgba(28,25,23,.14);--line2:rgba(28,25,23,.24);
+  --ink:#1c1917;--muted:#7a7066;--c1:#b08d57;--c2:#b08d57;--brand:#1c1917;--brand-ink:#f7f4ef;--btn-ink:#f7f4ef;--gold:#b08d57;
+  --glow:transparent;--glow2:transparent;--ok:#3f6b4a;--warn:#9a6a1f;--bad:#a33a2a;--in:#efe9e1;--out:#1c1917;--out-ink:#f7f4ef;
+  --shadow:0 18px 40px -30px rgba(28,25,23,.35);--field:#fffdfa;--hover:#efe9e1;--brass:#b08d57;--brass-d:#957544}
+html[data-house][data-theme="dark"]{color-scheme:dark;
+  --bg:#17130f;--bg2:#1f1a14;--panel:#201b15;--panel2:#1f1a14;--soft:#2a231b;--line:rgba(243,237,227,.14);--line2:rgba(243,237,227,.26);
+  --ink:#f3ede3;--muted:#9a9082;--c1:#c9a46a;--c2:#c9a46a;--brand:#f3ede3;--brand-ink:#17130f;--btn-ink:#17130f;--gold:#c9a46a;
+  --glow:transparent;--glow2:transparent;--ok:#8fc29b;--warn:#e0b467;--bad:#e8826f;--in:#2a231b;--out:#f3ede3;--out-ink:#17130f;
+  --shadow:0 18px 40px -30px rgba(0,0,0,.7);--field:#1a1611;--hover:#2a231b;--brass:#c9a46a;--brass-d:#b08d57}
+html[data-house]{--display:"Cormorant Garamond",Georgia,serif;--body:"Jost",system-ui,-apple-system,"Segoe UI",sans-serif;--grad:linear-gradient(var(--brass),var(--brass))}
+html[data-house]:not(#vo) body{background:var(--bg);color:var(--ink);font:400 15px/1.6 var(--body)}
+html[data-house]:not(#vo) body.vo::before{display:none}
+html[data-house]:not(#vo) body.vo,html[data-house]:not(#vo) body.branded{background:var(--bg)}
+html[data-house]:not(#vo) h1,html[data-house]:not(#vo) h2,html[data-house]:not(#vo) h3,html[data-house]:not(#vo) .stat .n{font-family:var(--display);font-weight:500;letter-spacing:0;color:var(--ink)}
+html[data-house]:not(#vo) body h1{font-size:36px;line-height:1.1}
+html[data-house]:not(#vo) body h2{font-size:23px}
+html[data-house]:not(#vo) body .top h1{color:var(--ink)}
+html[data-house]:not(#vo) body .top::after{background:var(--brass);box-shadow:none;height:1px;width:72px}
+/* her brand mark, as on the website */
+html[data-house]:not(#vo) .hmark{display:inline-flex;align-items:center;gap:.5rem;line-height:1;color:var(--ink);text-decoration:none}
+html[data-house]:not(#vo) .hmark .m{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:30px;line-height:.85}
+html[data-house]:not(#vo) .hmark .s{display:flex;flex-direction:column;gap:.15rem;padding-left:.5rem;border-left:1px solid var(--line)}
+html[data-house]:not(#vo) .hmark .w{letter-spacing:.3em;font-family:"Jost",sans-serif;font-weight:500;text-transform:uppercase;font-size:.62rem;letter-spacing:.3em}
+html[data-house]:not(#vo) .hmark .b{font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-weight:600;color:var(--brass);font-size:.92rem}
+html[data-house]:not(#vo) .side .brand{padding:6px 10px 18px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+html[data-house]:not(#vo) .side .biz{display:none}
+html[data-house]:not(#vo) .hmark.lg{justify-content:center}
+html[data-house]:not(#vo) .hmark.lg .m{font-size:58px}
+html[data-house]:not(#vo) .hmark.lg .w{font-size:.8rem;letter-spacing:.38em}
+html[data-house]:not(#vo) .hmark.lg .b{font-size:1.3rem}
+html[data-house]:not(#vo) .hkick{display:block;text-align:center;margin-top:16px;font-family:"Jost",sans-serif;font-weight:500;font-size:.7rem;letter-spacing:.32em;text-transform:uppercase;color:var(--brass)}
+/* menu */
+html[data-house]:not(#vo) body .side{background:var(--panel2);border-inline-end:1px solid var(--line);box-shadow:none}
+html[data-house]:not(#vo) body .side .nav a{border-radius:0;color:var(--muted);font-weight:400;font-size:14px;letter-spacing:.02em;background:transparent;box-shadow:none}
+html[data-house]:not(#vo) body .side .nav a:hover{background:var(--hover);color:var(--ink)}
+html[data-house]:not(#vo) body .side .nav a.on{background:var(--soft);color:var(--ink);box-shadow:none}
+html[data-house]:not(#vo) body .side .nav a.on::before{background:var(--brass);box-shadow:none;border-radius:0;width:2px}
+html[data-house]:not(#vo) body .side .nav a.on svg.i{color:var(--brass)}
+html[data-house]:not(#vo) body .side .nav a.studio-door{background:transparent;color:var(--ink);border:1px solid var(--ink);border-radius:0;text-transform:uppercase;font-size:11.5px;letter-spacing:.16em;font-weight:500}
+html[data-house]:not(#vo) body .side .nav a.studio-door:hover{background:var(--ink);color:var(--bg)}
+html[data-house]:not(#vo) body .mbar{background:var(--panel2);border-bottom:1px solid var(--line)}
+html[data-house]:not(#vo) body .mbar b,html[data-house]:not(#vo) body .mb-brand b{font-family:var(--display);font-weight:600;font-size:21px}
+/* cards, fields, buttons: the website's square, quiet editorial */
+html[data-house]:not(#vo) body .card{background:var(--panel);border:1px solid var(--line);border-radius:2px;box-shadow:var(--shadow);-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-house]:not(#vo) body a.card:hover{border-color:var(--brass);box-shadow:var(--shadow)}
+html[data-house]:not(#vo) body #week{background:var(--panel);border:1px solid var(--line)}
+html[data-house]:not(#vo) body #week::before{display:none}
+html[data-house]:not(#vo) body #week .n,html[data-house]:not(#vo) body .stat .n{color:var(--ink)!important;text-shadow:none!important}
+html[data-house]:not(#vo) body .pill{background:var(--soft);color:var(--muted);border:1px solid var(--line);border-radius:2px}
+html[data-house]:not(#vo) body .flash{border-radius:2px}
+html[data-house]:not(#vo) body input,html[data-house]:not(#vo) body select,html[data-house]:not(#vo) body textarea{background:var(--field);color:var(--ink);border:1px solid var(--line2);border-radius:0;box-shadow:none}
+html[data-house]:not(#vo) body input:focus,html[data-house]:not(#vo) body select:focus,html[data-house]:not(#vo) body textarea:focus{border-color:var(--brass);outline:1px solid var(--brass);box-shadow:none}
+html[data-house]:not(#vo) body select option{background:var(--panel);color:var(--ink)}
+html[data-house]:not(#vo) body .btn{border-radius:0;font-weight:500;letter-spacing:.06em}
+html[data-house]:not(#vo) body .btn.primary,html[data-house]:not(#vo) body .vo .btn.primary{background:var(--ink);border-color:var(--ink);color:var(--bg);box-shadow:none;text-transform:uppercase;font-size:12.5px;letter-spacing:.16em}
+html[data-house]:not(#vo) body .btn.primary:hover{background:var(--brass);border-color:var(--brass);color:#fff;filter:none}
+html[data-house]:not(#vo) body .btn:not(.primary):not(.ghost):hover{border-color:var(--ink)}
+html[data-house]:not(#vo) a{color:inherit}
+html[data-house]:not(#vo) .sbrand .hmark .b{text-transform:none;letter-spacing:.01em}
+html[data-house]:not(#vo) .sbrand .hmark .w{color:var(--ink)}
+html[data-house]:not(#vo) .sbrand>span:last-child{display:block;margin-top:10px}
+html[data-house]:not(#vo) .pw-bar img{display:none}
+html[data-house]:not(#vo) body.vo,html[data-house]:not(#vo) body.vo .main{background:var(--bg)}
+html[data-house]:not(#vo) body .side .nav a.on::before{content:"";position:absolute;inset-inline-start:0;top:8px;bottom:8px}
+html[data-house]:not(#vo) body .btn.ghost{background:transparent;border-color:transparent;color:var(--muted);box-shadow:none}
+html[data-house]:not(#vo) body .flash{background:var(--soft);color:var(--ink)}
+html[data-house]:not(#vo) .sbrand .hmark .m{color:var(--ink);letter-spacing:0}
+html[data-house]:not(#vo) body .side .nav a{position:relative}
+html[data-house]:not(#vo) body .pw-bar{border-radius:2px;border-color:var(--line2)}
+</style>
