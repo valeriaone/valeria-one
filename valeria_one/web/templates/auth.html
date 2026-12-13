@@ -123,8 +123,8 @@
   {% endif %}
 
   <div class="foot-note">
-    {% include "_langpick.html" %}
-    {% if brand %}<button class="mode" data-mode aria-label="{{ _('theme') }}" title="{{ _('theme') }}">{% include "_bulb.html" %}</button>{% endif %}
+    {% if house %}{% include "_hlang.html" %}{% else %}{% include "_langpick.html" %}{% endif %}
+    {% if brand and not house %}<button class="mode" data-mode aria-label="{{ _('theme') }}" title="{{ _('theme') }}">{% include "_bulb.html" %}</button>{% endif %}
     {% if brand %}{% if not own_host %}<p>Valeria One</p>{% endif %}{% else %}<p>{{ _('created_by') }} · <a href="mailto:tad.pascua@valai.mx">tad.pascua@valai.mx</a> · <a href="https://github.com/valeriaone/valeria-one">GitHub</a> · <a href="/docs">API</a> · AGPL-3.0</p>{% endif %}
   </div>
 </div></div>

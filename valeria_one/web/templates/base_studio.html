@@ -16,7 +16,7 @@
 <div class="mbar">
   <button class="btn ghost" data-menu aria-label="{{ _('menu') }}">{{ i('menu') }}</button>
   <b>{{ biz.name }} · Studio</b>
-  <button class="mode" data-mode aria-label="{{ _('theme') }}">{% include "_bulb.html" %}</button>
+  {% if house %}{% include "_hlang.html" %}{% else %}<button class="mode" data-mode aria-label="{{ _('theme') }}">{% include "_bulb.html" %}</button>{% endif %}
 </div>
 <div class="shell">
   <aside class="side">
@@ -28,12 +28,13 @@
       <a href="{{ office_url }}/app" class="office">{{ i('today') }}{{ _('st_office') }} →</a>
     </nav>
     <div class="foot">
-      {% include "_langpick.html" %}
-      <button class="mode" data-mode title="{{ _('theme') }}">{% include "_bulb.html" %}</button>
+      {% if not house %}{% include "_langpick.html" %}
+      <button class="mode" data-mode title="{{ _('theme') }}">{% include "_bulb.html" %}</button>{% endif %}
       <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost" title="{{ _('sign_out') }}">{{ i('out') }}</button></form>
     </div>
   </aside>
   <main class="main">
+    {% if house %}<div class="hlang-top">{% include "_hlang.html" %}</div>{% endif %}
     {% for f in flashes %}<div class="flash {{ f.kind }}">{{ f.raw or _(f.key) }}</div>{% endfor %}
     {% block main %}{% endblock %}
   </main>

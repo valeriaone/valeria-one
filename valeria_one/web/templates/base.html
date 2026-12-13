@@ -32,7 +32,7 @@
 <div class="mbar">
   <button class="btn ghost" data-menu aria-label="{{ _('menu') }}">{{ i('menu') }}</button>
   <a class="mb-brand" href="/app">{% if not own_host %}<img src="/static/icon.svg" alt="" width="22" height="22">{% endif %}<b>{{ biz.name }}</b></a>
-  {% include "_vsw.html" %}
+  {% if house %}{% include "_hlang.html" %}{% else %}{% include "_vsw.html" %}{% endif %}
 </div>
 <div class="shell">
   <aside class="side">
@@ -58,12 +58,13 @@
       <select name="business_id" data-autosubmit aria-label="{{ _('business') }}">{% for b in ctx.businesses %}<option value="{{ b.id }}" {{ 'selected' if b.id == biz.id }}>{{ b.name }}</option>{% endfor %}</select></form>
     {% endif %}
     <div class="foot">
-      {% include "_langpick.html" %}
-      {% include "_vsw.html" %}
+      {% if not house %}{% include "_langpick.html" %}
+      {% include "_vsw.html" %}{% endif %}
       <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost" title="{{ _('sign_out') }}">{{ i('out') }}</button></form>
     </div>
   </aside>
   <main class="main">
+    {% if house %}<div class="hlang-top">{% include "_hlang.html" %}</div>{% endif %}
     {#- ghl01: "install the app" (the browser's own prompt, or how to add it on an iPhone); pwa.js shows it -#}
     {% if not no_install %}<div class="pw-bar" id="pw-bar" hidden role="region" aria-label="{{ _('pw_install') }}">
       <img src="/static/icons/icon-96.png" alt="" width="36" height="36">
