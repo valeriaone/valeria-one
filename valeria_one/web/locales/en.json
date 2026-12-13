@@ -4064,6 +4064,7 @@
  "st_failed": "Failed",
  "st_fee": "Design fee",
  "st_finish": "Finish",
+ "st_finished": "Finished",
  "st_from_app": "From",
  "st_from_library": "From your library",
  "st_from_library_hint": "Pick one to copy it here; anything you type below replaces what the library has.",

@@ -5,7 +5,7 @@
 <a class="flash warn" href="/app/billing" style="display:block">{{ _('bill_free_banner') if bill.effective == 'free' else (_('bill_launch_banner') if bill.promo == 'launch' else _('bill_trial_banner')).format(days=bill.days_left) }}</a>{% endif %}
 {% for a in alerts or [] %}<a class="flash warn" href="{{ a.href }}" style="display:block">{{ _(a.key) }}</a>{% endfor %}
 {#- trade01 (v0.65.0): the trade sets the menu — Valeria asks once («¿A qué se dedica?») or confirms what she set («¿Es correcto?») -#}
-{% if trade_card %}<div class="card" id="trade" style="margin-bottom:16px;border-inline-start:3px solid var(--brand)">
+{% if trade_card and not focus %}<div class="card" id="trade" style="margin-bottom:16px;border-inline-start:3px solid var(--brand)">
   {% macro trade_choices() %}<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">{% for c, n in trade_card.choices %}
     <form method="post" action="/app/trade" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="industry" value="{{ c }}">
       <button class="btn fit">{{ n }}</button></form>{% endfor %}</div>{% endmacro %}
@@ -47,18 +47,18 @@
   {% elif ctx.role == 'owner' %}<p class="small muted" style="margin:6px 0 8px">{{ _('wa_day_connect_d') }}</p><a class="btn" href="/app/channels">{{ _('wa_day_connect') }}</a>{% endif %}
 </div>{% endif %}
 {#- ask01 (v0.39.0): once — «anything else you want me to do, or something special in your business?» (owner only) -#}
-{% if ask_owner %}<form class="card" id="ask" method="post" action="/app/asks" style="margin-bottom:16px;border-inline-start:3px solid var(--brand)">
+{% if ask_owner and not focus %}<form class="card" id="ask" method="post" action="/app/asks" style="margin-bottom:16px;border-inline-start:3px solid var(--brand)">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <h2 style="margin:0 0 4px">{{ _('ask_title') }}</h2><p class="small muted" style="margin:0 0 10px">{{ _('ask_sub') }}</p>
   <textarea name="text" rows="3" maxlength="2000" dir="auto" style="width:100%" placeholder="{{ _('ask_ph') }}" aria-label="{{ _('ask_title') }}"></textarea>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" type="submit" name="do" value="send">{{ _('ask_send') }}</button>
   <button class="btn ghost" type="submit" name="do" value="later" formnovalidate>{{ _('ask_later_btn') }}</button></div>
 </form>{% endif %}
-{% if start %}<a class="card" href="/app/start" style="display:block;margin-bottom:16px">
+{% if start and not focus %}<a class="card" href="/app/start" style="display:block;margin-bottom:16px">
   <b>{{ _('getting_started') }}</b> <span class="muted small">{{ start.done }}/{{ start.total }}</span>
   <div class="meter"><span style="width:{{ (100 * start.done / start.total)|round|int }}%"></span></div>
   <span class="small muted">{{ _('getting_started_d') }}</span></a>{% endif %}
-{% if onboard %}<a class="card ob-today" id="onboard" href="{{ onboard.step.href if onboard.step else '/app/onboard' }}" style="display:block;margin-bottom:16px;border-inline-start:3px solid var(--brand)">
+{% if onboard and not focus %}<a class="card ob-today" id="onboard" href="{{ onboard.step.href if onboard.step else '/app/onboard' }}" style="display:block;margin-bottom:16px;border-inline-start:3px solid var(--brand)">
   <b>{{ _('ob_today_title') }}</b>{% if onboard.total and not onboard.next %} <span class="pill warn">{{ _('ob_ready_n').format(n=onboard.ready, m=onboard.total) }}</span>{% endif %}
   <div class="meter"><span style="width:{{ (100 * onboard.asked / onboard.count)|round|int }}%"></span></div>
   <span class="small muted">{% if onboard.next %}{{ _('ob_today_ask').format(n=onboard.asked, m=onboard.count) }}{% else %}{{ _('ob_n_' ~ onboard.item) }}: {{ _(onboard.step.k).format(**(onboard.step.a or {})) }}{% endif %}</span></a>{% endif %}
@@ -86,7 +86,7 @@
       <button class="btn primary fit" title="{{ s.text }}">{{ _('ld_open_' ~ l.kind) }}</button></form>{% endfor %}{% endif %}
       <a class="btn ghost fit" href="/app/leads/{{ s.id }}#send">{{ _('ld_edit') }}</a></span></li>{% endfor %}</ul></div>{% endif %}
 {% include "_tip.html" %}
-{% if hint_setup %}<a class="card hint-card" href="/app/setups" style="display:block;margin-bottom:16px"><b>{{ _('sn_today_hint') }}</b><br><span class="small muted">{{ _('sn_today_hint_d') }}</span></a>
+{% if hint_setup and not focus %}<a class="card hint-card" href="/app/setups" style="display:block;margin-bottom:16px"><b>{{ _('sn_today_hint') }}</b><br><span class="small muted">{{ _('sn_today_hint_d') }}</span></a>
 {% elif hint_recipes %}<a class="card" href="/app/recipes" style="display:block;margin-bottom:16px"><b>{{ _('rc_today_hint') }}</b><br><span class="small muted">{{ _('rc_today_hint_d') }}</span></a>
 {% elif hint_campaign %}<a class="card" href="/app/campaigns" style="display:block;margin-bottom:16px"><b>{{ _('cg_today_hint') }}</b><br><span class="small muted">{{ _('cg_today_hint_d') }}</span></a>{% endif %}
 <div class="grid g4">

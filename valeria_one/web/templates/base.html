@@ -65,13 +65,13 @@
   </aside>
   <main class="main">
     {#- ghl01: "install the app" (the browser's own prompt, or how to add it on an iPhone); pwa.js shows it -#}
-    <div class="pw-bar" id="pw-bar" hidden role="region" aria-label="{{ _('pw_install') }}">
+    {% if not focus %}<div class="pw-bar" id="pw-bar" hidden role="region" aria-label="{{ _('pw_install') }}">
       <img src="/static/icons/icon-96.png" alt="" width="36" height="36">
       <span data-pw="install"><b>{{ _('pw_install') }}</b><br><span class="small muted">{{ _('pw_install_d') }}</span></span>
       <span data-pw="ios" hidden><b>{{ _('pw_install') }}</b><br><span class="small muted">{{ _('pw_ios') }}</span></span>
       <button type="button" class="btn primary fit" data-pw="install" data-pw-install>{{ _('pw_install_btn') }}</button>
       <button type="button" class="btn ghost fit" data-pw-hide aria-label="{{ _('pw_not_now') }}">{{ _('pw_not_now') }}</button>
-    </div>
+    </div>{% endif %}
     {% for f in flashes %}<div class="flash {{ f.kind }}">{{ f.raw or _(f.key) }}</div>{% endfor %}
     {#- agr01: our agreement waits for this business's owner — the owner gets the way to it, the team only a small notice -#}
     {% if ctx and ctx.agreement and ctx.agreement.need and not ctx.admin and page != 'agreement' %}<div class="flash warn small ag-note">

@@ -260,6 +260,28 @@ def _brand(request: Request, biz: dict | None) -> dict | None:
     return biz if biz and (biz.get("site") or {}).get("brand") else None
 
 
+FOCUS_MAIN = ("studio", "contacts", "pipeline", "invoices", "calendar")   # avfocus01: a studio at its own address, in view
+
+
+def _focus(request: Request, biz: dict | None) -> bool:
+    """avfocus01: a design studio at its own address works from its Studio — short menu, opens on the Studio, no setup cards."""
+    bid = getattr(request.state, "studio_biz", None)
+    return bool(bid and biz and str(biz.get("id")) == str(bid) and blocks.on(biz, "studio"))
+
+
+def _wa_live(biz: dict) -> bool:
+    """Its own WhatsApp is connected (then the Inbox earns a place in view)."""
+    with db.tx() as conn:
+        return bool(conn.execute(select(db.channel_accounts.c.id).where(
+            db.channel_accounts.c.business_id == biz["id"], db.channel_accounts.c.active.is_(True),
+            db.channel_accounts.c.channel.like("whatsapp%")).limit(1)).first())
+
+
+def _focus_nav(nav: list, biz: dict) -> list:
+    keep = set(FOCUS_MAIN) | ({"inbox"} if _wa_live(biz) else set())
+    return [{**x, "main": x["key"] in keep} for x in nav]
+
+
 def _house_here(request: Request, biz: dict | None) -> str:
     """avlook01: only at a business's own address — the business whose address this is wears its own look, if it has one."""
     bid = getattr(request.state, "studio_biz", None)
@@ -303,6 +325,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw) -> HTMLResponse:
 
     flashes = request.session.pop("flash", [])
     office = _office(name)
+    focus = _focus(request, biz)
     owner = bool(ctx) and ctx.get("role") == "owner"
     page = kw.get("page")
     data = {"request": request, "ctx": ctx, "biz": biz, "lang": lang, "langs": UI_LANGS, "_": lambda k: t(k, lang),
@@ -313,8 +336,9 @@ def render(request: Request, name: str, ctx: dict | None, **kw) -> HTMLResponse:
             "blk": (lambda name: blocks.on(biz, name)) if biz else (lambda name: True),
             # kit01: the menu is the registry + this business's kit + its own choices; tool() = shown in its menu
             "tool": (lambda key: kits.visible(biz, key)) if biz else (lambda key: True),
-            "nav": kits.menu(biz, role=ctx.get("role"), admin=bool(ctx.get("admin")), billing=BL.enabled(),
-                             signed_in=bool(ctx.get("user"))) if office and biz and ctx else [],
+            "nav": (_focus_nav if focus else (lambda n, b: n))(kits.menu(biz, role=ctx.get("role"), admin=bool(ctx.get("admin")), billing=BL.enabled(),
+                             signed_in=bool(ctx.get("user"))), biz) if office and biz and ctx else [],
+            "focus": focus,
             "hidden_here": page if owner and page in kits.OPTIONAL and not kits.is_on(biz, page) else None,
             "plan_allows": (lambda name: BL.allows(biz, name)) if biz else (lambda name: True),
             "billing_on": BL.enabled(), "terms_on": _terms_on(), "badge": _badge(biz),
@@ -477,7 +501,11 @@ async def login(request: Request):
         return _go("/login")
     _sign_in(request, user["id"], pick["id"])
     from ..services import salon as SA                         # salon70: a salon at its own address opens its own admin
-    return _go("/salon" if sb and SA.enabled(pick) else "/app")
+    if sb and SA.enabled(pick):
+        return _go("/salon")
+    with db.tx() as conn:                                      # avfocus01: a design studio at its own address opens on its Studio
+        full = B.get(conn, pick["id"])
+    return _go("/studio" if sb and blocks.on(full, "studio") else "/app")
 
 
 @router.get("/signup")

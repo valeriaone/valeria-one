@@ -39,7 +39,7 @@ def _av(client, slug="av-interiorismo"):
     st = _client()
     tok = re.search(r'name="csrf" value="([^"]+)"', st.get("/login").text).group(1)
     r = st.post("/login", data={"csrf": tok, "email": "av@example.com", "password": "una-clave-larga"}, follow_redirects=False)
-    assert r.headers["location"] == "/app"
+    assert r.headers["location"] in ("/app", "/studio")       # a design studio lands on its Studio (avfocus01)
     return st
 
 

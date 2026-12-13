@@ -80,7 +80,7 @@ def test_studio_address_home_is_unchanged(client):
     _studio_business(client)
     st = TestClient(app, raise_server_exceptions=False, base_url="https://studio.av.test")
     r = st.get("/", follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"] == "/app"            # her address: her office first, never marketing
+    assert r.status_code == 302 and r.headers["location"] == "/studio"         # her address: her studio first (avfocus01), never marketing
     assert st.get("/pricing", follow_redirects=False).headers["location"] == "https://one.test/pricing"
     login = st.get("/login").text
     assert 'class="branded"' in login and "AV Interiorismo" in login and "Cormorant Garamond" in login and "/static/vo.css" not in login

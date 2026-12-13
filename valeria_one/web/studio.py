@@ -1173,8 +1173,15 @@ async def studio_host_guard(request: Request, call_next):
     request.state.studio_biz = bid
     if bid:                                                    # the business's own address: its office, its studio, its pages
         path = request.url.path
-        if path == "/":
-            return RedirectResponse("/app", status_code=302)
+        if path == "/":                                        # avfocus01: a design studio opens on its Studio
+            from .. import blocks
+            from ..services import businesses as B
+            try:
+                with db.tx() as conn:
+                    on = blocks.on(B.get(conn, bid), "studio")
+            except Exception:                                  # noqa: BLE001 — the office is always a safe first page
+                on = False
+            return RedirectResponse("/studio" if on else "/app", status_code=302)
         if not (path.startswith(STUDIO_PATHS) or path.startswith(_HOST_OPEN) or path.startswith(_HOST_ALSO)):
             q = f"?{request.url.query}" if request.url.query else ""
             return RedirectResponse(f"{config.PUBLIC_URL()}{path}{q}", status_code=302)
@@ -1189,13 +1196,14 @@ async def studio_home(request: Request):
     F, IT, P = db.files, db.project_items, db.projects
     with db.tx() as conn:
         rows = PR.search(conn, biz["id"])
+        done = PR.search(conn, biz["id"], status="done", limit=24)   # avfocus01: finished work shows too («Terminados»)
         covers = {}
         for kind in ("render", "photo"):
             for pid, fid in conn.execute(select(F.c.project_id, F.c.id).where(F.c.business_id == biz["id"], F.c.kind == kind,
-                                                                                F.c.project_id.in_([r["id"] for r in rows] or [None]))
+                                                                                F.c.project_id.in_([r["id"] for r in rows + done] or [None]))
                                          .order_by(F.c.created_at)):
                 covers.setdefault(pid, fid)
-        for r in rows:
+        for r in rows + done:
             r["cover"] = covers.get(r["id"])
         waiting = [dict(x) for x in conn.execute(select(IT.c.id, IT.c.name, IT.c.project_id, P.c.name.label("project_name"))
                                                  .join(P, P.c.id == IT.c.project_id)
@@ -1203,7 +1211,7 @@ async def studio_home(request: Request):
                                                  .order_by(IT.c.created_at.desc()).limit(12)).mappings()]
         renders = FL.list_(conn, biz["id"], kind="render", limit=8)
         stats = ST.stats(conn, biz["id"])
-    return render(request, "studio_home.html", ctx, page="studio", rows=rows, waiting=waiting, renders=renders, stats=stats,
+    return render(request, "studio_home.html", ctx, page="studio", rows=rows, done=done, waiting=waiting, renders=renders, stats=stats,
                   stages=PR._stages(biz))
 
 

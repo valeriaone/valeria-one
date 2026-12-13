@@ -20,6 +20,11 @@
       <span class="chip" data-go="/app/projects/{{ r.id }}?tab=rooms">{{ _('st_plan') }}</span>
       <span class="chip" data-go="/app/projects/{{ r.id }}/present">{{ _('st_present') }}</span></div>
   </a>{% else %}<div class="card muted small">{{ _('st_no_projects') }} <a href="/app/projects#new">{{ _('st_new_project') }}</a></div>{% endfor %}</div>
+{% if done %}<h2 style="margin-top:22px">{{ _('st_finished') }}</h2>{#- avfocus01: finished projects -#}
+<div class="grid cards3" id="done">{% for r in done %}
+  <a class="card proj cover" href="/app/projects/{{ r.id }}">
+    {% if r.cover %}<img src="/app/files/{{ r.cover }}?t=1" alt="" loading="lazy">{% else %}<div class="ph">{{ r.name[:1] }}</div>{% endif %}
+    <b dir="auto">{{ r.name }}</b><span class="small muted" dir="auto">{{ [r.contact_name, r.style]|select|join(' · ') or '—' }}</span></a>{% endfor %}</div>{% endif %}
 {% if waiting %}<div class="card" id="waiting" style="margin-top:16px"><h2>{{ _('st_waiting_client') }}</h2>
   <ul class="list small">{% for w in waiting %}<li><a href="/app/projects/{{ w.project_id }}?tab=selections#item-{{ w.id }}" dir="auto">{{ w.name }}</a><span class="muted" dir="auto">{{ w.project_name }}</span></li>{% endfor %}</ul></div>{% endif %}
 {% if renders %}<div class="card" style="margin-top:16px"><h2>{{ _('st_renders') }}</h2>

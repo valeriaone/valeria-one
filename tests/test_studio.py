@@ -553,7 +553,7 @@ def test_studio_address_and_the_door_from_the_office(client):
     assert r.status_code == 303 and r.headers["location"].startswith("https://studio.example.test/studio/enter?t=")
     pass_url = r.headers["location"].split("studio.example.test", 1)[1]
     st = TestClient(app, raise_server_exceptions=False, base_url="https://studio.example.test")
-    assert st.get("/", follow_redirects=False).headers["location"] == "/app"                  # her address: her office first
+    assert st.get("/", follow_redirects=False).headers["location"] == "/studio"               # her address: her studio first (avfocus01)
     assert st.get("/signup", follow_redirects=False).headers["location"] == "https://one.test/signup"   # not the product's pages
     assert st.get("/studio", follow_redirects=False).headers["location"] == "/login"
     r = st.get(pass_url, follow_redirects=False)
@@ -567,7 +567,7 @@ def test_studio_address_and_the_door_from_the_office(client):
     assert st2.get(pass_url, follow_redirects=False).headers["location"] == "/login"   # a pass works once
     tok = re.search(r'name="csrf" value="([^"]+)"', st2.get("/login").text).group(1)
     r = st2.post("/login", data={"csrf": tok, "email": "studio@example.com", "password": "una-clave-larga"}, follow_redirects=False)
-    assert r.headers["location"] == "/app"                                  # signing in at her address lands in her office
+    assert r.headers["location"] == "/studio"                               # signing in at her address lands in her studio (avfocus01)
 
 
 # ---------------------------------------------------------------- Canva (mocked) and the Apps page
