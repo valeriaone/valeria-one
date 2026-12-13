@@ -1,4 +1,0 @@
-{#- avbar01: a business with its own look shows only English | Spanish, top right (Tad «just en es on top right») -#}
-<form method="post" action="/lang" class="hlang" aria-label="Language"><input type="hidden" name="csrf" value="{{ csrf }}">
-  <button name="code" value="en" class="{{ 'on' if lang == 'en' }}" aria-pressed="{{ 'true' if lang == 'en' else 'false' }}">EN</button><span aria-hidden="true">|</span><button name="code" value="es" class="{{ 'on' if lang == 'es' }}" aria-pressed="{{ 'true' if lang == 'es' else 'false' }}">ES</button>
-</form>

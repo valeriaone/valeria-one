@@ -69,12 +69,10 @@ def test_the_picker_is_on_every_public_page_and_the_old_link_is_gone(client, fre
         r = client.get(p, headers={"Accept-Language": "es" if p.startswith("/mx") else "en"}, follow_redirects=False)
         assert r.status_code == 200, p
         t = r.text
-        assert t.count("<details class=\"wp\" data-wp>") == 1, p
-        menu = t.split('<details class="wp" data-wp>')[1].split("</details>")[0]
-        for c in world.ORDER:                                                    # all 11, each in its own name
-            name = f'<bdi dir="rtl">{NATIVE[c]}</bdi>' if world.page_dir(c) == "rtl" else NATIVE[c]
-            assert re.search(rf'<a href="[^"]*\?hl={c}" hreflang="{world.html_lang(c)}" lang="{world.html_lang(c)}"( aria-current="true")?>{name}</a>', menu), (p, c)
-        assert menu.count('aria-current="true"') == 1, p
+        menu = t.split('<nav class="hlang" aria-label="Language">', 1)[1].split("</nav>", 1)[0]   # enes01: EN | ES only
+        assert re.findall(r'hreflang="([^"]+)"', menu) == [world.html_lang("en"), world.html_lang("es")], p
+        assert re.search(r'<a href="[^"]*\?hl=en"', menu) and re.search(r'<a href="[^"]*\?hl=es"', menu), p
+        assert menu.count('aria-current="true"') <= 1 and 'data-wp' not in t and "?hl=fr" not in menu, p
         assert "México · Español" not in t and "USA · English" not in t and 'class="lg"' not in t, p
 
 
@@ -126,7 +124,7 @@ def test_the_website_choice_carries_into_sign_up_and_the_app(client, free_mk):
         assert t("sign_in", "de") in client.get(p, headers={"Accept-Language": "en"}).text, p
     client.cookies.clear()
     page = client.get("/login?hl=pt", headers={"Accept-Language": "en"}).text   # the picker on a base.html page reopens it in pt
-    assert t("sign_in", "pt") in page and 'href="/login?hl=fr"' in page
+    assert t("sign_in", "pt") in page and 'href="/login?hl=es"' in page and 'href="/login?hl=fr"' not in page   # enes01: EN | ES
 
 
 def test_crawlers_and_previews_are_never_redirected(client, free_mk):

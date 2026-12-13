@@ -1,7 +1,5 @@
-<form method="post" action="/lang" class="inline langpick">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <select name="code" data-autosubmit aria-label="Language">
-    {% for l in langs %}<option value="{{ l }}" {{ 'selected' if l == lang }}>{{ native.get(l, l) }}</option>{% endfor %}
-  </select>
-  <noscript><button class="lang">OK</button></noscript>
+{#- enes01 (Tad 2026-12-12 «en es … to our websites all»): English | Spanish only, everywhere — the 11-language list is gone
+    from sight (pages in other languages still open by address / browser). Posts to /lang like the old picker. -#}
+<form method="post" action="/lang" class="hlang" aria-label="Language"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <button name="code" value="en" class="{{ 'on' if lang == 'en' }}" aria-pressed="{{ 'true' if lang == 'en' else 'false' }}">EN</button><span aria-hidden="true">|</span><button name="code" value="es" class="{{ 'on' if lang == 'es' }}" aria-pressed="{{ 'true' if lang == 'es' else 'false' }}">ES</button>
 </form>

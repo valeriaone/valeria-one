@@ -3,7 +3,7 @@
     square buttons; light unless she picks dark (her site's own dark: walnut). Included only at the business's own address. -#}
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500;1,600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
 <script>(function(r){r.setAttribute('data-house','av');r.setAttribute('data-def','light');
-r.setAttribute('data-theme','light');try{localStorage.removeItem('vo-theme')}catch(e){}})(document.documentElement)</script>
+try{if(!localStorage.getItem('vo-theme'))r.setAttribute('data-theme','light')}catch(e){r.setAttribute('data-theme','light')}})(document.documentElement)</script>
 <meta name="theme-color" content="#f7f4ef">
 <style>
 html[data-house]:not([data-theme="dark"]){color-scheme:light;
@@ -76,12 +76,8 @@ html[data-house]:not(#vo) body .flash{background:var(--soft);color:var(--ink)}
 html[data-house]:not(#vo) .sbrand .hmark .m{color:var(--ink);letter-spacing:0}
 html[data-house]:not(#vo) body .side .nav a{position:relative}
 html[data-house]:not(#vo) body .pw-bar{border-radius:2px;border-color:var(--line2)}
-/* avbar01: EN | ES, top right; no light/dark switch */
-html[data-house]:not(#vo) .hlang{display:inline-flex;align-items:center;gap:6px;margin:0;font:500 12px/1 Jost,sans-serif;letter-spacing:.14em}
-html[data-house]:not(#vo) .hlang button{background:none;border:0;padding:4px 2px;color:var(--muted);cursor:pointer;font:inherit;letter-spacing:inherit;box-shadow:none}
-html[data-house]:not(#vo) .hlang button.on{color:var(--ink);border-bottom:1px solid var(--brass,currentColor)}
-html[data-house]:not(#vo) .hlang span{color:var(--line2)}
-html[data-house]:not(#vo) .hlang-top{display:flex;justify-content:flex-end;margin:-6px 0 10px}
-html[data-house]:not(#vo) [data-mode]{display:none!important}
-@media (max-width:900px){html[data-house]:not(#vo) .hlang-top{display:none}}
+/* enes01: EN | ES + half-circle in her ink and brass */
+html[data-house]:not(#vo) .hlang{font-family:Jost,sans-serif;font-weight:500;letter-spacing:.14em}
+html[data-house]:not(#vo) .hlang .on{border-bottom-color:var(--brass)}
+html[data-house]:not(#vo) .vsw{border-radius:2px}
 </style>

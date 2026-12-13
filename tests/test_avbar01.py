@@ -23,34 +23,35 @@ def test_a_business_without_its_own_look_keeps_the_install_bar(client):
 
 
 def _lang_bits(html):
-    return ('class="hlang"' in html, 'class="inline langpick"' in html, "data-mode" in html.split("</head>", 1)[1])
+    body = html.split("</head>", 1)[1]
+    return ('class="hlang"' in body, 'data-autosubmit aria-label="Language"' in body, 'class="vsw" data-mode' in body)
 
 
-def test_her_office_shows_only_en_es_and_no_light_switch(client):
+def test_her_office_shows_en_es_and_the_half_circle(client):
+    """enes01: EN | ES + the half-circle light/dark (same line as the exit door) — the bulb and the 11-language list are gone."""
     _studio(client)
     st, _ = _sign_in()
     for path in ("/app/projects", "/app", "/studio"):
         page = st.get(path)
         assert page.status_code == 200, path
-        hl, pick, mode = _lang_bits(page.text)
-        assert hl and not pick and not mode, (path, hl, pick, mode)
-        assert 'value="en"' in page.text and 'value="es"' in page.text and 'value="fr"' not in page.text, path
+        assert _lang_bits(page.text) == (True, False, True), path
+        assert 'value="en"' in page.text and 'value="es"' in page.text and 'value="fr"' not in page.text and "bulb" not in page.text, path
     login = _client().get("/login").text
-    assert _lang_bits(login)[:2] == (True, False) and 'class="mode"' not in login
+    assert _lang_bits(login) == (True, False, True) and "bulb" not in login
 
 
 def test_en_es_switches_her_office_language(client):
     _studio(client)
     st, _ = _sign_in()
     tok = __import__("re").search(r'name="csrf" value="([^"]+)"', st.get("/app/projects").text).group(1)
-    st.post("/lang", data={"csrf": tok, "code": "en"}, headers={"referer": f"https://{__import__('test_avfocus01').HOST}/app/projects"})
+    st.post("/lang", data={"csrf": tok, "code": "en"})
     assert 'class="on" aria-pressed="true">EN' in st.get("/app/projects").text
     st.post("/lang", data={"csrf": tok, "code": "es"})
     assert 'class="on" aria-pressed="true">ES' in st.get("/app/projects").text
 
 
-def test_other_businesses_keep_every_language_and_the_switch(client):
+def test_every_business_gets_en_es_and_the_half_circle(client):
     _studio(client, industry="salon", slug="salon-x")
     st, _ = _sign_in()
-    hl, pick, mode = _lang_bits(st.get("/app").text)
-    assert not hl and pick and mode
+    assert _lang_bits(st.get("/app").text) == (True, False, True)
+    assert _lang_bits(client.get("/app").text) == (True, False, True)          # at our address too

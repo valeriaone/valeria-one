@@ -486,3 +486,17 @@ details.card summary{cursor:pointer;list-style:none} details.card summary img{wi
 .wf-m-start{background:var(--soft);font-weight:600}.wf-m-if{border-style:dashed}.wf-m-wait,.wf-m-wait_until{background:var(--soft)}
 .wf-marrow{color:var(--muted);line-height:1.4;font-size:16px}
 .wf-mbranch{display:flex;gap:18px;align-items:flex-start;margin-top:6px}.wf-mside{display:flex;flex-direction:column;align-items:center;gap:6px}
+
+/* enes01: EN | ES (every page) + the half-circle light/dark switch (same thin line as the exit door) */
+.hlang{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12px;font-weight:600;letter-spacing:.12em;line-height:1}
+.hlang button,.hlang a{background:none;border:0;border-bottom:1px solid transparent;border-radius:0;padding:4px 2px;color:var(--muted);cursor:pointer;font:inherit;letter-spacing:inherit;text-decoration:none;box-shadow:none;width:auto;height:auto;min-width:0}
+.hlang button:hover,.hlang a:hover{color:var(--ink)}
+.hlang .on{color:var(--ink);border-bottom-color:var(--c1,currentColor)}
+.hlang span{color:var(--muted);opacity:.6}
+.hlang-top{display:flex;justify-content:flex-end;margin:-6px 0 10px}
+.mb-r{display:inline-flex;align-items:center;gap:10px}
+@media (max-width:900px){.hlang-top{display:none}}
+.vsw{display:inline-grid;place-items:center;width:34px;height:34px;padding:0;border-radius:8px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.vsw svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.vsw .half{fill:currentColor;stroke:none}
+.vsw:hover{color:var(--ink);background:var(--hover,rgba(0,0,0,.06))} .vsw:focus-visible{outline:2px solid var(--c1);outline-offset:2px}

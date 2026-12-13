@@ -389,3 +389,13 @@ body .btn{border-radius:999px}
   .auth.vx .hero{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:14px}.auth.vx .hero img{display:none}
   .vx-mini{display:block;width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0 6%,#a9abff 18%,#3a3dff 46%,#141766 72%,#060813);box-shadow:0 0 30px rgba(58,61,255,.55),0 0 0 8px rgba(58,61,255,.1)}}
 @media(prefers-reduced-motion:reduce){.vx-core *,.vx-core::before,.auth.vx .card::before{animation:none!important}}
+
+/* enes01: EN | ES (every page) + the half-circle light/dark switch (same thin line as the exit door) */
+.hlang{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12px;font-weight:600;letter-spacing:.12em;line-height:1}
+.hlang button,.hlang a{background:none;border:0;border-bottom:1px solid transparent;border-radius:0;padding:4px 2px;color:var(--muted);cursor:pointer;font:inherit;letter-spacing:inherit;text-decoration:none;box-shadow:none;width:auto;height:auto;min-width:0}
+.hlang button:hover,.hlang a:hover{color:var(--ink)}
+.hlang .on{color:var(--ink);border-bottom-color:var(--c1,currentColor)}
+.hlang span{color:var(--muted);opacity:.6}
+.hlang-top{display:flex;justify-content:flex-end;margin:-6px 0 10px}
+.mb-r{display:inline-flex;align-items:center;gap:10px}
+@media (max-width:900px){.hlang-top{display:none}}
