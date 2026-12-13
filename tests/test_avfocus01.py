@@ -104,7 +104,7 @@ def test_the_same_office_at_our_address_is_unchanged(client):
     _studio(client)
     page = client.get("/app")                                # signed in by signup, at Valeria One's address
     top, _ = _menu(page.text)
-    assert "/app" in top and "/app/inbox" in top and 'id="pw-bar"' in page.text
+    assert "/app" in top and "/app/inbox" in top           # full menu; the install bar is gone for her look too (avbar01)
 
 
 def test_a_business_without_a_studio_at_its_own_address_is_unchanged(client):

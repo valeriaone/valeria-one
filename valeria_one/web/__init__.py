@@ -339,6 +339,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw) -> HTMLResponse:
             "nav": (_focus_nav if focus else (lambda n, b: n))(kits.menu(biz, role=ctx.get("role"), admin=bool(ctx.get("admin")), billing=BL.enabled(),
                              signed_in=bool(ctx.get("user"))), biz) if office and biz and ctx else [],
             "focus": focus,
+            "no_install": focus or bool(biz and _house(biz.get("slug"))),   # avbar01: a business with its own look never sees our install bar
             "hidden_here": page if owner and page in kits.OPTIONAL and not kits.is_on(biz, page) else None,
             "plan_allows": (lambda name: BL.allows(biz, name)) if biz else (lambda name: True),
             "billing_on": BL.enabled(), "terms_on": _terms_on(), "badge": _badge(biz),

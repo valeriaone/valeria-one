@@ -65,7 +65,7 @@
   </aside>
   <main class="main">
     {#- ghl01: "install the app" (the browser's own prompt, or how to add it on an iPhone); pwa.js shows it -#}
-    {% if not focus %}<div class="pw-bar" id="pw-bar" hidden role="region" aria-label="{{ _('pw_install') }}">
+    {% if not no_install %}<div class="pw-bar" id="pw-bar" hidden role="region" aria-label="{{ _('pw_install') }}">
       <img src="/static/icons/icon-96.png" alt="" width="36" height="36">
       <span data-pw="install"><b>{{ _('pw_install') }}</b><br><span class="small muted">{{ _('pw_install_d') }}</span></span>
       <span data-pw="ios" hidden><b>{{ _('pw_install') }}</b><br><span class="small muted">{{ _('pw_ios') }}</span></span>
