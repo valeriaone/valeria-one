@@ -1,0 +1,43 @@
+{% extends "cafe_base.html" %}
+{% block title %}{{ T.corte }}{% endblock %}
+{% block style %}
+.mt{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.mt div{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.mt b{display:block;font:900 24px Unbounded,sans-serif;margin-top:4px}
+.sl{display:grid;grid-template-columns:60px 70px minmax(0,1fr) 110px auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.sl form{display:flex;gap:6px}.sl input{min-height:36px;padding:6px 10px;font-size:14px}
+.void{opacity:.45;text-decoration:line-through}
+@media (max-width:700px){.sl{grid-template-columns:50px minmax(0,1fr) auto}.sl .hide{display:none}}
+{% endblock %}
+{% block main %}
+<div class="top"><h1 class="u">{{ T.corte }}</h1><span class="muted">{{ T.today }} · {{ day.isoformat() }}</span></div>
+{% if owner %}
+<div class="mt">
+  {% for m in ['cash','card','other','link'] if s.by[m].n or m != 'link' %}<div><span class="k">{{ T[m] }}</span><b>{{ fm(s.by[m].sales_minor - s.by[m].refunds_minor) }}</b><span class="small muted">{{ s.by[m].n }} {{ T.sales | lower }}</span></div>{% endfor %}
+  <div style="background:var(--mus);color:var(--ink);border:0"><span class="k" style="color:var(--ink)">{{ T.net }}</span><b>{{ fm(s.net_minor) }}</b>{% if s.pending %}<span class="small">{{ s.pending }} {{ T.pending | lower }}</span>{% endif %}</div>
+</div>
+{% endif %}
+<div class="card lt">
+  <h2 class="u" style="margin:0 0 4px;font-size:22px">{{ T.do_close }}</h2>
+  <p class="small" style="color:var(--m2);margin:0">{{ T.count_blind }}</p>
+  <form method="post" action="/cafe/corte" class="grid2" style="align-items:end"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div><label for="c_f">{{ T.float }}</label><input id="c_f" name="float" inputmode="decimal" placeholder="$0"></div>
+    <div><label for="c_c">{{ T.counted }}</label><input id="c_c" name="counted" inputmode="decimal" placeholder="$" required></div>
+    <div style="grid-column:1/-1"><button class="btn org">{{ T.do_close }}</button></div>
+  </form>
+</div>
+{% if owner %}
+{% if closes %}<div class="card"><h2 class="u" style="margin:0 0 8px;font-size:20px">{{ T.closes }}</h2>
+  {% for c in closes %}{% set d = c.counted_minor - c.expected_minor %}<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0">
+    <span>{{ c.created_at.strftime('%H:%M') }} · {{ c.closed_by[:18] }}</span><span>{{ T.expected }} <b>{{ fm(c.expected_minor) }}</b> · {{ T.counted }} <b>{{ fm(c.counted_minor) }}</b> · {{ T.difference }} <b style="color:{{ 'var(--ok)' if d == 0 else 'var(--bad)' }}">{{ ('+' if d > 0 else '') ~ fm(d) if d else fm(0) }}</b></span></div>{% endfor %}
+</div>{% endif %}
+<div class="card"><h2 class="u" style="margin:0 0 8px;font-size:20px">{{ T.sales }}</h2>
+  {% for v in sales %}<div class="sl {{ 'void' if v.status == 'void' }}">
+    <b>#{{ v.number }}</b><span class="hide muted small">{{ v.created_at.strftime('%H:%M') }}</span>
+    <span class="small">{{ v.lines | map(attribute='description') | join(', ') | truncate(70) }} · {{ T[v.method] }}</span>
+    <b class="hide">{{ fm(v.total_minor) }}</b>
+    {% if v.status == 'paid' and v.day == day %}<form method="post" action="/cafe/venta/{{ v.id }}/anular"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="why" placeholder="{{ T.why }}" aria-label="{{ T.why }}" required><button class="btn sm ghost">{{ T.void }}</button></form>{% else %}<span class="small muted">{{ T.voided if v.status == 'void' else v.status }}</span>{% endif %}
+  </div>{% else %}<p class="muted">—</p>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

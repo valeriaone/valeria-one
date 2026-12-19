@@ -1,0 +1,113 @@
+{% extends "cafe_base.html" %}
+{% block title %}{{ T.caja }}{% endblock %}
+{% block style %}
+.pos{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:18px;align-items:start}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
+.tabs button{flex:none;min-height:42px;padding:0 16px;border-radius:999px;border:2px solid var(--w);background:none;color:var(--w);font:700 13px Inter,sans-serif;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--mus);border-color:var(--mus);color:var(--ink)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.tile{background:var(--card);color:var(--ink);border:0;border-radius:18px;overflow:hidden;text-align:left;cursor:pointer;padding:0;display:flex;flex-direction:column;font:inherit}
+.tile .im{aspect-ratio:4/3;background:#e9dccb center/cover}
+.tile .tx{padding:10px 12px}.tile b{display:block;font-size:14px}.tile span{font-size:13px;color:var(--m2)}
+.tile:active{transform:scale(.97)}
+.cart{position:sticky;top:16px}
+.ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+.ln .q{display:flex;gap:6px;align-items:center}.ln .q button{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--w);cursor:pointer}
+.pays{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.pays button{min-height:52px;border-radius:14px;border:2px solid var(--line);background:none;color:var(--w);font:700 14px Inter,sans-serif;cursor:pointer}
+.pays button[aria-pressed=true]{background:var(--mus);border-color:var(--mus);color:var(--ink)}
+.big{display:flex;justify-content:space-between;font:900 24px Unbounded,sans-serif;margin:12px 0}
+dialog{border:0;border-radius:24px;padding:0;width:min(440px,94vw);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog .in{padding:20px}
+dialog .ch{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+dialog .ch button{min-height:40px;padding:0 14px;border-radius:999px;border:2px solid #e2d5c6;background:#fff;font:600 14px Inter,sans-serif;cursor:pointer}
+dialog .ch button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.done{background:var(--ok);color:var(--ink);border-radius:16px;padding:14px;margin-top:12px;display:none}
+@media (max-width:860px){.pos{grid-template-columns:1fr}.cart{position:static}}
+{% endblock %}
+{% block main %}
+<div class="top"><h1 class="u">{{ T.caja }}</h1></div>
+<div class="pos">
+  <div>
+    <div class="tabs" id="tabs"></div>
+    <div class="tiles" id="tiles"></div>
+    <p class="muted small" id="nomenu" hidden>{{ T.empty_menu }}</p>
+  </div>
+  <div class="card cart">
+    <div class="k">{{ T.new_sale }}</div>
+    <div id="lines"><p class="muted">{{ T.cart_empty }}</p></div>
+    <div class="big"><span>{{ T.total }}</span><span id="tot">$0</span></div>
+    <div class="pays" role="group" aria-label="{{ T.pay }}">
+      <button data-p="efectivo" aria-pressed="true">{{ T.efectivo }}</button><button data-p="tarjeta" aria-pressed="false">{{ T.tarjeta }}</button><button data-p="transferencia" aria-pressed="false">{{ T.transferencia }}</button>
+    </div>
+    <div id="cashbox"><label for="cash">{{ T.cash_given }}</label><input id="cash" inputmode="decimal" placeholder="$"><p class="small" id="chg"></p></div>
+    <p class="small" id="trnote" hidden>{{ T.check_bank }}</p>
+    <button class="btn mus" id="go" style="width:100%;margin-top:10px">{{ T.pay }}</button>
+    <div class="done" id="done"></div>
+  </div>
+</div>
+<dialog id="dlg"><div class="in" id="dlgin"></div></dialog>
+{% endblock %}
+{% block script %}<script>
+{
+const MENU = {{ menu_json | safe }};
+const LANG = {{ lang | tojson }}, CSRF = {{ csrf | tojson }}, T = {{ T | tojson }};
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nm = o => (LANG === 'en' && o.name_en) || o.name;
+const fmt = m => '$' + (m / 100).toLocaleString('es-MX', {minimumFractionDigits: m % 100 ? 2 : 0, maximumFractionDigits: 2});
+let cat = MENU[0] && MENU[0].id, cart = [], pay = 'efectivo';
+const items = {}; MENU.forEach(c => c.items.forEach(i => items[i.id] = {...i, food: c.food}));
+function tabs() { $('#tabs').innerHTML = MENU.map(c => `<button data-c="${esc(c.id)}" aria-pressed="${c.id === cat}">${esc(nm(c))}</button>`).join(''); }
+function tiles() {
+  const c = MENU.find(x => x.id === cat); $('#nomenu').hidden = !!MENU.length;
+  $('#tiles').innerHTML = c ? c.items.map(i => `<button class="tile" data-i="${esc(i.id)}"><div class="im" style="${i.photo ? `background-image:url('${esc(i.photo)}')` : ''}"></div><div class="tx"><b>${esc(nm(i))}</b><span>${i.sizes.map(s => s.price).join(' · ')}</span></div></button>`).join('') : '';
+}
+$('#tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.c; tabs(); tiles(); };
+function unit(p) { const i = items[p.item]; return i.sizes[p.size].price_minor + p.extras.reduce((a, x) => a + (i.extras.find(e => e.id === x) || {price_minor: 0}).price_minor, 0); }
+function calc() {   // the same rule as the server (the server's total is the one charged)
+  let food = cart.filter(p => items[p.item].food).reduce((a, p) => a + p.qty, 0), free = 0, sub = 0;
+  cart.forEach(p => { sub += unit(p) * p.qty; if (items[p.item].free_with_food && food > 0) { const n = Math.min(p.qty, food); food -= n; p.freeN = n; free += n * items[p.item].sizes[p.size].price_minor; } else p.freeN = 0; });
+  return {sub, free, tot: sub - free};
+}
+function draw() {
+  const c = calc();
+  $('#lines').innerHTML = cart.length ? cart.map((p, k) => { const i = items[p.item]; const bits = [i.sizes.length > 1 ? nm(i.sizes[p.size]) : '', p.temp ? (p.temp === 'hot' ? T.t_hot : T.t_cold) : '', ...p.extras.map(x => nm(i.extras.find(e => e.id === x)))].filter(Boolean).join(', ');
+    return `<div class="ln"><div><b>${esc(nm(i))}</b>${bits ? `<div class="small muted">${esc(bits)}</div>` : ''}${p.freeN ? `<div class="small" style="color:var(--ok)">${p.freeN} ${esc(T.free)}</div>` : ''}</div><div style="text-align:right"><b>${fmt(unit(p) * p.qty - (p.freeN ? p.freeN * i.sizes[p.size].price_minor : 0))}</b><div class="q"><button data-k="${k}" data-d="-1" aria-label="-">−</button>${p.qty}<button data-k="${k}" data-d="1" aria-label="+">+</button></div></div></div>`; }).join('') : `<p class="muted">${esc(T.cart_empty)}</p>`;
+  $('#tot').textContent = fmt(c.tot); change();
+}
+$('#lines').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; const p = cart[+b.dataset.k]; p.qty += +b.dataset.d; if (p.qty < 1) cart.splice(+b.dataset.k, 1); draw(); };
+function change() { const g = Math.round(parseFloat(($('#cash').value || '').replace(/[$,]/g, '')) * 100), t = calc().tot; $('#chg').textContent = g >= t && t > 0 ? `${T.change}: ${fmt(g - t)}` : ''; }
+$('#cash').oninput = change;
+document.querySelectorAll('.pays button').forEach(b => b.onclick = () => { pay = b.dataset.p; document.querySelectorAll('.pays button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#cashbox').hidden = pay !== 'efectivo'; $('#trnote').hidden = pay !== 'transferencia'; });
+$('#tiles').onclick = e => {
+  const b = e.target.closest('.tile'); if (!b) return; const i = items[b.dataset.i];
+  const st = {item: i.id, size: 0, temp: i.temp === 'both' ? 'hot' : (i.temp || ''), extras: [], qty: 1};
+  if (i.sizes.length === 1 && i.temp !== 'both' && !i.extras.length) { add(st); return; }
+  const dl = $('#dlg'), render = () => {
+    $('#dlgin').innerHTML = `<h2 class="u" style="font-size:22px;margin:0 0 8px">${esc(nm(i))}</h2>
+      ${i.sizes.length > 1 ? `<label>${esc(T.size)}</label><div class="ch" data-k="size">${i.sizes.map((s, k) => `<button data-v="${k}" aria-pressed="${st.size === k}">${esc(nm(s))} ${esc(s.price)}</button>`).join('')}</div>` : ''}
+      ${i.temp === 'both' ? `<label>${esc(T.temp)}</label><div class="ch" data-k="temp"><button data-v="hot" aria-pressed="${st.temp === 'hot'}">${esc(T.t_hot)}</button><button data-v="cold" aria-pressed="${st.temp === 'cold'}">${esc(T.t_cold)}</button></div>` : ''}
+      ${i.extras.length ? `<label>${esc(T.extras)}</label><div class="ch" data-k="x">${i.extras.map(x => `<button data-v="${esc(x.id)}" aria-pressed="${st.extras.includes(x.id)}">${esc(nm(x))} +${esc(x.price)}</button>`).join('')}</div>` : ''}
+      <div class="row" style="margin-top:16px"><button class="btn mus" data-ok>${esc(T.add)} · ${fmt(unit(st))}</button><button class="btn" data-no>${esc(T.cancel)}</button></div>`; };
+  render(); dl.showModal();
+  dl.onclick = ev => { const x = ev.target.closest('button'); if (!x) { if (ev.target === dl) dl.close(); return; }
+    if (x.hasAttribute('data-ok')) { add(st); dl.close(); return; } if (x.hasAttribute('data-no')) { dl.close(); return; }
+    const k = x.parentElement.dataset.k; if (k === 'size') st.size = +x.dataset.v; else if (k === 'temp') st.temp = x.dataset.v;
+    else if (k === 'x') st.extras = st.extras.includes(x.dataset.v) ? st.extras.filter(v => v !== x.dataset.v) : [...st.extras, x.dataset.v]; render(); };
+};
+function add(st) { const key = JSON.stringify([st.item, st.size, st.temp, [...st.extras].sort()]); const f = cart.find(p => p.key === key); if (f) f.qty++; else cart.push({...st, key}); $('#done').style.display = 'none'; draw(); }
+$('#go').onclick = async () => {
+  if (!cart.length) return; const b = $('#go'); b.disabled = true;
+  const body = new URLSearchParams({csrf: CSRF, pay, cash: pay === 'efectivo' ? $('#cash').value : '', picks: JSON.stringify(cart.map(p => ({item: p.item, size: p.size, temp: p.temp, extras: p.extras, qty: p.qty})))});
+  try { const r = await fetch('/cafe/caja', {method: 'POST', body}); const j = await r.json();
+    const d = $('#done'); d.style.display = 'block';
+    if (!r.ok) { d.style.background = 'var(--bad)'; d.style.color = '#fff'; d.textContent = j.error || 'Error'; }
+    else { d.style.background = ''; d.style.color = ''; d.innerHTML = `<b>${esc(T.done_sale)} #${j.number} · ${esc(j.total)}</b>${j.change ? `<br>${esc(T.change)}: <b>${esc(j.change)}</b>` : ''}<br><a href="${esc(j.receipt)}" target="_blank" rel="noopener">${esc(T.receipt)}</a>`; cart = []; $('#cash').value = ''; draw(); }
+  } catch (e) { $('#done').style.display = 'block'; $('#done').textContent = 'Sin conexión · Offline'; }
+  b.disabled = false;
+};
+tabs(); tiles(); draw();
+}
+</script>{% endblock %}

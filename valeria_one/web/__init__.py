@@ -504,6 +504,9 @@ async def login(request: Request):
     from ..services import salon as SA                         # salon70: a salon at its own address opens its own admin
     if sb and SA.enabled(pick):
         return _go("/salon")
+    from ..services import cafe as CF                          # cafe01: a café at its own address opens its own admin
+    if sb and CF.enabled(pick):
+        return _go("/cafe")
     with db.tx() as conn:                                      # avfocus01: a design studio at its own address opens on its Studio
         full = B.get(conn, pick["id"])
     return _go("/studio" if sb and blocks.on(full, "studio") else "/app")

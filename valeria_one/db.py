@@ -2387,6 +2387,50 @@ salon_waitlist = Table(                                       # «avíseme si se
 )
 Index("ix_salon_waitlist_day", salon_waitlist.c.business_id, salon_waitlist.c.day, salon_waitlist.c.status)
 
+# ---------------------------------------------------------------- cafe01 (v0.76): a café's own admin (menu, register, orders)
+cafe_menus = Table(                                           # the whole menu of one café: categories, items (sizes, hot/cold, extras), extras, order settings
+    "cafe_menus", metadata,
+    Column("business_id", UUID(as_uuid=True), ForeignKey("businesses.id", ondelete="CASCADE"), primary_key=True),
+    Column("data", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    _ts("updated_at"),
+)
+cafe_photos = Table(                                          # a menu item's photo (public: it is on the café's website)
+    "cafe_photos", metadata, _id(), _biz(),
+    Column("mime", String(40), nullable=False),
+    Column("data", LargeBinary, nullable=False),
+    _ts(),
+)
+cafe_orders = Table(                                          # an order from the website, WhatsApp, a sofa (table QR) or the counter
+    "cafe_orders", metadata, _id(), _biz(),
+    Column("number", Integer, nullable=False),                # 1, 2, 3… per café
+    Column("source", String(12), nullable=False),             # web | whatsapp | counter
+    Column("mode", String(10), nullable=False),               # llevar | sala | entrega
+    Column("status", String(12), nullable=False, server_default="nuevo"),
+    Column("pay", String(14), nullable=False),                # efectivo | tarjeta | transferencia
+    Column("paid", Boolean, nullable=False, server_default=text("false")),
+    Column("sale_id", UUID(as_uuid=True), ForeignKey("pos_sales.id", ondelete="SET NULL")),
+    Column("name", String(120), nullable=False, server_default=""),
+    Column("phone", String(30), nullable=False, server_default=""),
+    Column("detail", String(300), nullable=False, server_default=""),          # pickup time, table, campus spot or address
+    Column("lines", JSONB, nullable=False),                   # [{"description", "qty", "unit_minor", "free_minor"}] (server prices)
+    Column("subtotal_minor", BigInteger, nullable=False),
+    Column("free_minor", BigInteger, nullable=False, server_default=text("0")),   # free Americanos (with food)
+    Column("fee_minor", BigInteger, nullable=False, server_default=text("0")),    # delivery
+    Column("ref_minor", BigInteger, nullable=False, server_default=text("0")),    # transfer: cents taken off so the amount is unique
+    Column("total_minor", BigInteger, nullable=False),
+    Column("cash_given_minor", BigInteger),
+    Column("note", String(300), nullable=False, server_default=""),
+    Column("day", Date, nullable=False),
+    _ts(), _ts("updated_at"),
+    UniqueConstraint("business_id", "number", name="uq_cafe_order_number"),
+    CheckConstraint("source IN ('web','whatsapp','counter')", name="source"),
+    CheckConstraint("mode IN ('llevar','sala','entrega')", name="mode"),
+    CheckConstraint("status IN ('nuevo','preparando','listo','entregado','cancelado')", name="status"),
+    CheckConstraint("pay IN ('efectivo','tarjeta','transferencia')", name="pay"),
+    CheckConstraint("total_minor >= 0 AND subtotal_minor >= 0 AND free_minor >= 0 AND fee_minor >= 0 AND ref_minor >= 0", name="amounts"),
+)
+Index("ix_cafe_orders_day", cafe_orders.c.business_id, cafe_orders.c.day, cafe_orders.c.status)
+
 _engine = None
 
 

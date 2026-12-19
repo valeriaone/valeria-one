@@ -55,6 +55,8 @@ def _wire_web() -> None:
     app.include_router(crm_router)                      # v0.16 first: /app/contacts/import must not reach /app/contacts/{id}
     from ..web.salon import router as salon_router
     app.include_router(salon_router)                    # salon70 (v0.70): the salon's own admin (Hoy, Agenda, Caja)
+    from ..web.cafe import router as cafe_router
+    app.include_router(cafe_router)                     # cafe01 (v0.76): a café's own admin (Pedidos, Caja, Menú, Corte) + its menu feed
     from ..web.facial import router as facial_router
     app.include_router(facial_router)                   # facial01 (v0.68): skin questionnaire /piel/<token> + prep cards
     from ..web.campaigns import router as campaigns_router

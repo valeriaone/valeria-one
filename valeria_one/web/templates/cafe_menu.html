@@ -1,0 +1,125 @@
+{% extends "cafe_base.html" %}
+{% block title %}{{ T.menu }}{% endblock %}
+{% block style %}
+.mg{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start}
+.it{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.it .th{width:56px;height:56px;border-radius:12px;background:#3d2844 center/cover}
+.it.off{opacity:.5}
+.it form{display:inline}
+.acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.sz{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 110px;gap:8px;margin-bottom:8px}
+.ex{display:flex;flex-wrap:wrap;gap:8px}
+.ex label{display:flex;align-items:center;gap:8px;margin:0;border:1.5px dashed #d8c7b4;border-radius:999px;padding:6px 12px;text-transform:none;letter-spacing:0;font-size:14px;font-weight:600;color:var(--ink)}
+.zr{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) 100px 100px;gap:8px;margin-bottom:8px}
+.ph{width:100%;aspect-ratio:4/3;border-radius:16px;background:#e9dccb center/cover;margin-bottom:8px}
+.xr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 100px auto auto;gap:8px;align-items:center;margin-bottom:8px}
+h2{margin:0 0 6px;font-size:22px}
+@media (max-width:980px){.mg{grid-template-columns:1fr}}
+@media (max-width:600px){.sz{grid-template-columns:1fr 1fr}.sz input:last-child{grid-column:span 2}.zr{grid-template-columns:1fr 1fr}.xr{grid-template-columns:1fr 1fr}}
+{% endblock %}
+{% block main %}
+<div class="top"><h1 class="u">{{ T.menu }}</h1>{% if menu_url %}<a class="btn sm ghost" href="{{ menu_url }}" target="_blank" rel="noopener">{{ T.public_menu }} ↗</a>{% endif %}</div>
+<div class="mg">
+<div>
+  <div class="card" id="items">
+    <div class="row" style="justify-content:space-between"><h2 class="u">{{ T['items'] }}</h2>{% if m.cats %}<a class="btn sm mus" href="/cafe/menu?edit=new#item">+ {{ T.new_item }}</a>{% endif %}</div>
+    {% if not m['items'] %}<p class="muted">{{ T.empty_menu }}</p>{% endif %}
+    {% for c in m.cats %}{% set its = m['items'] | selectattr('cat', 'equalto', c.id) | list %}{% if its %}
+      <div class="k" style="margin-top:14px">{{ c.name }}</div>
+      {% for i in its %}
+      <div class="it {{ '' if i.on else 'off' }}">
+        <div class="th" style="{{ 'background-image:url(' ~ base ~ '/c/foto/' ~ i.photo ~ ')' if i.photo else '' }}"></div>
+        <div><b>{{ i.name }}</b>{% if not i.on %} <span class="pill">{{ T.off }}</span>{% endif %}{% if i.free_with_food %} <span class="pill listo">{{ T.free }}</span>{% endif %}
+          <div class="small muted">{% for s in i.sizes %}{{ s.name ~ ' ' if s.name }}{{ fm(s.price_minor) }}{{ ' · ' if not loop.last }}{% endfor %}</div></div>
+        <div class="acts">
+          <a class="btn sm" href="/cafe/menu?edit={{ i.id }}#item">{{ T.edit }}</a>
+          {% for act, lab in [('item_up','↑'),('item_down','↓'),('item_on', T.hide if i.on else T.show)] %}<form method="post" action="/cafe/menu/{{ act }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ i.id }}"><button class="btn sm ghost" aria-label="{{ lab }} {{ i.name }}">{{ lab }}</button></form>{% endfor %}
+        </div>
+      </div>
+      {% endfor %}{% endif %}{% endfor %}
+  </div>
+
+  <div class="card" id="cats">
+    <h2 class="u">{{ T.cats }}</h2>
+    {% for c in m.cats %}
+    <form method="post" action="/cafe/menu/cat" class="xr"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ c.id }}">
+      <input name="name" value="{{ c.name }}" aria-label="{{ T.name }}"><input name="name_en" value="{{ c.name_en }}" placeholder="{{ T.name_en }}" aria-label="{{ T.name_en }}">
+      <label class="chk" style="margin:0"><input type="checkbox" name="food" value="1" {{ 'checked' if c.food }}> ☕</label>
+      <button class="btn sm">{{ T.save }}</button>
+      <button class="btn sm ghost" formaction="/cafe/menu/cat_del">{{ T.delete }}</button></form>
+    {% endfor %}
+    <form method="post" action="/cafe/menu/cat" class="xr"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <input name="name" placeholder="{{ T.new_cat }}" aria-label="{{ T.new_cat }}" required><input name="name_en" placeholder="{{ T.name_en }}" aria-label="{{ T.name_en }}">
+      <label class="chk" style="margin:0"><input type="checkbox" name="food" value="1"> ☕</label><button class="btn sm mus">{{ T.add }}</button><span></span></form>
+    <p class="small muted">☕ = {{ T.food }}</p>
+  </div>
+
+  <div class="card" id="extras">
+    <h2 class="u">{{ T.extras }}</h2>
+    {% for x in m.extras %}
+    <form method="post" action="/cafe/menu/extra" class="xr"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ x.id }}"><input type="hidden" name="on" value="1">
+      <input name="name" value="{{ x.name }}" aria-label="{{ T.name }}"><input name="name_en" value="{{ x.name_en }}" placeholder="{{ T.name_en }}" aria-label="{{ T.name_en }}">
+      <input name="price" value="{{ '%.2f' % (x.price_minor / 100) }}" inputmode="decimal" aria-label="{{ T.price }}">
+      <button class="btn sm">{{ T.save }}</button><button class="btn sm ghost" formaction="/cafe/menu/extra_del">{{ T.delete }}</button></form>
+    {% endfor %}
+    <form method="post" action="/cafe/menu/extra" class="xr"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <input name="name" placeholder="{{ T.new_extra }}" aria-label="{{ T.new_extra }}" required><input name="name_en" placeholder="{{ T.name_en }}" aria-label="{{ T.name_en }}">
+      <input name="price" placeholder="$" inputmode="decimal" aria-label="{{ T.price }}" required><button class="btn sm mus">{{ T.add }}</button><span></span></form>
+  </div>
+</div>
+
+<div>
+  {% if cur or isnew %}{% set it = cur or {} %}
+  <div class="card lt" id="item">
+    <h2 class="u">{{ it.name or T.new_item }}</h2>
+    {% if cur %}
+    <div class="ph" style="{{ 'background-image:url(' ~ base ~ '/c/foto/' ~ cur.photo ~ ')' if cur.photo else '' }}"></div>
+    <form method="post" action="/cafe/menu/foto" enctype="multipart/form-data" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ cur.id }}">
+      <input type="file" name="photo" accept="image/*" aria-label="{{ T.photo }}" required style="flex:1"><button class="btn sm">{{ T.photo }} ↑</button></form>
+    {% endif %}
+    <form method="post" action="/cafe/menu/item"><input type="hidden" name="csrf" value="{{ csrf }}">{% if cur %}<input type="hidden" name="id" value="{{ cur.id }}">{% endif %}
+      <label for="i_cat">{{ T.cat }}</label><select id="i_cat" name="cat">{% for c in m.cats %}<option value="{{ c.id }}" {{ 'selected' if it.cat == c.id }}>{{ c.name }}</option>{% endfor %}</select>
+      <div class="grid2"><div><label for="i_name">{{ T.name }}</label><input id="i_name" name="name" value="{{ it.name or '' }}" required></div>
+        <div><label for="i_name_en">{{ T.name_en }}</label><input id="i_name_en" name="name_en" value="{{ it.name_en or '' }}"></div></div>
+      <div class="grid2"><div><label for="i_desc">{{ T.desc }}</label><input id="i_desc" name="desc" value="{{ it.desc or '' }}"></div>
+        <div><label for="i_desc_en">{{ T.desc_en }}</label><input id="i_desc_en" name="desc_en" value="{{ it.desc_en or '' }}"></div></div>
+      <label>{{ T.sizes }}</label>
+      {% for k in range(5) %}{% set s = (it.sizes or [])[k] if (it.sizes or [])|length > k else {} %}
+      <div class="sz"><input name="size_name_{{ k }}" value="{{ s.name or '' }}" placeholder="{{ T.size }} ({{ 'Chico' if k == 0 else 'Grande' if k == 1 else '…' }})" aria-label="{{ T.size }} {{ k + 1 }}">
+        <input name="size_name_en_{{ k }}" value="{{ s.name_en or '' }}" placeholder="{{ T.name_en }}" aria-label="{{ T.size }} {{ k + 1 }} EN">
+        <input name="size_price_{{ k }}" value="{{ '%.2f' % (s.price_minor / 100) if s.price_minor is defined else '' }}" placeholder="$" inputmode="decimal" aria-label="{{ T.price }} {{ k + 1 }}"></div>
+      {% endfor %}
+      <p class="small" style="color:var(--m2);margin:0">{{ T.hint_sizes }}</p>
+      <label for="i_temp">{{ T.temp }}</label>
+      <select id="i_temp" name="temp">{% for v, lab in [('', T.t_none), ('hot', T.t_hot), ('cold', T.t_cold), ('both', T.t_both)] %}<option value="{{ v }}" {{ 'selected' if (it.temp or '') == v }}>{{ lab }}</option>{% endfor %}</select>
+      {% if m.extras %}<label>{{ T.item_extras }}</label><div class="ex">{% for x in m.extras %}<label><input type="checkbox" name="extras" value="{{ x.id }}" {{ 'checked' if x.id in (it.extras or []) }}>{{ x.name }} +{{ fm(x.price_minor) }}</label>{% endfor %}</div>{% endif %}
+      <label class="chk" style="margin-top:14px;color:var(--ink)"><input type="checkbox" name="free_with_food" value="1" {{ 'checked' if it.free_with_food }}> {{ T.free_food }}</label>
+      <label class="chk" style="color:var(--ink)"><input type="checkbox" name="on" value="1" {{ 'checked' if it.on is not defined or it.on }}> {{ T.on }}</label>
+      <div class="row" style="margin-top:14px"><button class="btn org">{{ T.save }}</button><a class="btn" href="/cafe/menu">{{ T.cancel }}</a></div>
+    </form>
+    {% if cur %}<form method="post" action="/cafe/menu/item_del" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ cur.id }}"><button class="btn sm" style="border-color:#c33;color:#c33" onclick="return confirm('{{ T.delete }}?')">{{ T.delete }}</button></form>{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="card" id="orders">
+    <h2 class="u">{{ T.orders_cfg }}</h2>
+    {% set o = m.orders %}
+    <form method="post" action="/cafe/menu/orders"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="chk"><input type="checkbox" name="pickup" value="1" {{ 'checked' if o.pickup }}> {{ T.pickup }}</label>
+      <label class="chk"><input type="checkbox" name="sala" value="1" {{ 'checked' if o.sala }}> {{ T.lounge }}</label>
+      <label class="chk"><input type="checkbox" name="delivery" value="1" {{ 'checked' if o.delivery }}> {{ T.delivery }}</label>
+      <label>{{ T.zones }}</label>
+      {% for k in range(3) %}{% set z = o.zones[k] if o.zones|length > k else {} %}
+      <div class="zr"><input name="zone_name_{{ k }}" value="{{ z.name or '' }}" placeholder="{{ T.zone }} ({{ 'Campus' if k == 0 else 'Cerca' if k == 1 else 'Más lejos' }})" aria-label="{{ T.zone }} {{ k + 1 }}">
+        <input name="zone_name_en_{{ k }}" value="{{ z.name_en or '' }}" placeholder="{{ T.name_en }}" aria-label="{{ T.zone }} {{ k + 1 }} EN">
+        <input name="zone_fee_{{ k }}" value="{{ '%.2f' % (z.fee_minor / 100) if z.fee_minor is defined else '' }}" placeholder="{{ T.zone_fee }}" inputmode="decimal" aria-label="{{ T.zone_fee }} {{ k + 1 }}">
+        <input name="zone_min_{{ k }}" value="{{ '%.2f' % (z.min_minor / 100) if z.min_minor is defined else '' }}" placeholder="{{ T.zone_min }}" inputmode="decimal" aria-label="{{ T.zone_min }} {{ k + 1 }}"></div>
+      {% endfor %}
+      <label for="o_tr">{{ T.transfer }}</label><textarea id="o_tr" name="transfer" rows="3">{{ o.transfer or '' }}</textarea>
+      <p class="small muted">{{ T.transfer_help }}</p>
+      <button class="btn mus">{{ T.save }}</button>
+    </form>
+  </div>
+</div>
+</div>
+{% endblock %}

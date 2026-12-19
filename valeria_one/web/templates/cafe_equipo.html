@@ -1,0 +1,27 @@
+{% extends "cafe_base.html" %}
+{% block title %}{{ T.equipo }}{% endblock %}
+{% block main %}
+<div class="top"><h1 class="u">{{ T.equipo }}</h1></div>
+<p class="muted" style="max-width:640px">{{ T.team_help }}</p>
+{% for p in people %}
+<div class="card">
+  <div class="row" style="justify-content:space-between"><b style="font-size:18px">{{ p.name }}</b>
+    {% if lg.get(p.id) %}<span class="pill listo">{{ T.signs_in }}: {{ lg[p.id] }}</span>{% endif %}</div>
+  <form method="post" action="/cafe/equipo" class="grid2" style="align-items:end"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="login"><input type="hidden" name="id" value="{{ p.id }}">
+    {% if not lg.get(p.id) %}<div><label for="u{{ loop.index }}">{{ T.username }}</label><input id="u{{ loop.index }}" name="username" autocomplete="off" required></div>{% endif %}
+    <div><label for="p{{ loop.index }}">{{ T.password }}</label><input id="p{{ loop.index }}" name="password" type="password" autocomplete="new-password" minlength="10" required></div>
+    <div><button class="btn mus">{{ T.give_login if not lg.get(p.id) else T.save }}</button></div>
+  </form>
+  {% if lg.get(p.id) %}<form method="post" action="/cafe/equipo" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="nologin"><input type="hidden" name="id" value="{{ p.id }}"><button class="btn sm ghost">{{ T.remove_login }}</button></form>{% endif %}
+</div>
+{% endfor %}
+<div class="card lt">
+  <form method="post" action="/cafe/equipo" class="grid2" style="align-items:end"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="add">
+    <div><label for="n_name">{{ T.person }}</label><input id="n_name" name="name" required></div>
+    <div><label for="n_user">{{ T.username }}</label><input id="n_user" name="username" autocomplete="off"></div>
+    <div><label for="n_pw">{{ T.password }}</label><input id="n_pw" name="password" type="password" autocomplete="new-password"></div>
+    <div><button class="btn org">{{ T.add }}</button></div>
+  </form>
+  <p class="small" style="color:var(--m2);margin:10px 0 0">@{{ host }}</p>
+</div>
+{% endblock %}
