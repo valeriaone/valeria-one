@@ -223,3 +223,22 @@ def test_a_second_charge_racing_the_first_is_voided_not_kept(client, monkeypatch
     with db.tx() as conn:
         sales = conn.execute(select(db.pos_sales).order_by(db.pos_sales.c.number)).mappings().all()
     assert [s["status"] for s in sales] == ["paid", "void"] and o["ok"]
+
+
+def test_the_cafes_own_address_serves_its_admin_and_feed(client):
+    """cafe02 (v0.76.1): at depinta.valai.mx the admin, the menu feed and orders must not be sent to the main address
+    (v0.76.0 forgot /cafe and /c/ in the own-address list: /cafe there went to valeriaone.valai.mx)."""
+    _cafe(client)
+    _menu(client)
+    from valeria_one.web import studio as STU
+    with db.tx() as conn:
+        conn.execute(update(db.businesses).values(studio_host="cafe-t.example"))
+    STU._hosts["at"] = 0
+    h = {"host": "cafe-t.example"}
+    r = client.get("/cafe", headers=h, follow_redirects=False)
+    assert r.status_code == 200 and "Pedidos" in r.text, (r.status_code, r.headers.get("location"))
+    assert client.get("/c/de-pinta-t/menu.json", headers=h).json()["categories"]
+    r = client.get("/app/contacts", headers=h, follow_redirects=False)                  # the rest of the office: as before
+    assert r.status_code in (200, 302, 303)
+    r = client.get("/pricing", headers=h, follow_redirects=False)                       # not the café's: to the main address
+    assert r.status_code == 302 and "cafe-t.example" not in r.headers["location"]
