@@ -12,6 +12,9 @@ from __future__ import annotations
 import json
 from uuid import UUID
 
+from datetime import timedelta
+from zoneinfo import ZoneInfo
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
@@ -254,7 +257,8 @@ async def corte(request: Request):
         s = POS.day_summary(conn, biz, day)
         sales = POS.list_(conn, biz["id"], day=day, limit=300) if owner else []
         closes = POS.closes(conn, biz["id"], day=day) if owner else []
-    return _page(request, ctx, "cafe_corte.html", "cafe_corte", s=s, sales=sales, closes=closes, owner=owner, day=day)
+        dm = CF.day_money(conn, biz, day) if owner else None
+    return _page(request, ctx, "cafe_corte.html", "cafe_corte", s=s, sales=sales, closes=closes, owner=owner, day=day, dm=dm)
 
 
 @router.post("/cafe/corte")
@@ -266,7 +270,7 @@ async def corte_post(request: Request):
     fl = CF.price(biz, f.get("float") or "0", "float")
     cnt = CF.price(biz, f.get("counted"), "counted")
     with db.tx() as conn:
-        POS.close_day(conn, biz, ctx["actor"], POS.today_of(biz), float_minor=fl, counted_minor=cnt, note=str(f.get("note") or ""))
+        CF.close_day(conn, biz, ctx["actor"], POS.today_of(biz), float_minor=fl, counted_minor=cnt, note=str(f.get("note") or ""))
     _flash(request, "x", "ok", raw=W[_l(request, biz)]["count_saved"])
     return _go("/cafe/corte")
 
@@ -512,3 +516,135 @@ async def sellos_public(request: Request, slug: str, tel: str = ""):
     except Invalid as e:
         return JSONResponse({"error": str(e)}, status_code=400, headers=_CORS)
     return JSONResponse({"on": lo["on"], "stamps": n, "need": lo["need"]}, headers={**_CORS, "Cache-Control": "no-store"})
+
+
+
+# ---------------------------------------------------------------- cafe05 (v0.78.0): Gastos and Turnos
+W["es"].update({"gastos": "Gastos", "turnos": "Turnos", "add_exp": "Anotar gasto", "category": "Categoría", "amount": "Monto",
+                "drawer": "Lo saqué de la caja (efectivo)", "receipt": "Foto del recibo (opcional)", "what": "¿Qué fue?",
+                "c_stock": "Insumos (leche, café, pan)", "c_supplies": "Desechables (vasos, tapas, popotes)", "c_rent": "Renta",
+                "c_staff": "Sueldos", "c_utilities": "Luz, agua, gas, internet", "c_marketing": "Publicidad", "c_transport": "Transporte y envíos",
+                "c_fees": "Comisiones", "c_taxes": "Impuestos", "c_other": "Otros", "today_exp": "Gastos de hoy", "month": "Este mes",
+                "sales_m": "Ventas", "exp_m": "Gastos", "profit": "Utilidad", "by_cat": "Por categoría", "from_drawer": "de la caja",
+                "drawer_today": "Pagado de la caja hoy", "acct": "Para su contador, no es un cálculo de impuestos.",
+                "clock_in": "Entrar al turno", "clock_out": "Salir del turno", "on_shift": "En turno desde", "off_shift": "Fuera de turno",
+                "no_staff": "Su usuario no está en el equipo: pídale a la dueña que le dé acceso en Equipo.", "week": "Esta semana",
+                "hours": "Horas", "days_w": "Días", "forgot": "Olvidó salir", "fix": "Corregir", "reason": "Motivo (obligatorio)",
+                "in_at": "Entrada", "out_at": "Salida", "void_e": "Anular registro", "add_hours": "Anotar horas olvidadas", "person": "Persona",
+                "open": "abierto", "my_week": "Mis turnos esta semana", "paid_how": "¿Cómo se pagó?", "day_lbl": "Día"})
+W["en"].update({"gastos": "Expenses", "turnos": "Shifts", "add_exp": "Add expense", "category": "Category", "amount": "Amount",
+                "drawer": "Taken from the drawer (cash)", "receipt": "Receipt photo (optional)", "what": "What was it?",
+                "c_stock": "Supplies (milk, coffee, bread)", "c_supplies": "Disposables (cups, lids, straws)", "c_rent": "Rent",
+                "c_staff": "Wages", "c_utilities": "Power, water, gas, internet", "c_marketing": "Advertising", "c_transport": "Transport & delivery",
+                "c_fees": "Fees", "c_taxes": "Taxes", "c_other": "Other", "today_exp": "Today's expenses", "month": "This month",
+                "sales_m": "Sales", "exp_m": "Expenses", "profit": "Profit", "by_cat": "By category", "from_drawer": "from the drawer",
+                "drawer_today": "Paid from the drawer today", "acct": "For your accountant; not a tax calculation.",
+                "clock_in": "Clock in", "clock_out": "Clock out", "on_shift": "On shift since", "off_shift": "Off shift",
+                "no_staff": "Your sign-in isn't on the team: ask the owner to give you access in Team.", "week": "This week",
+                "hours": "Hours", "days_w": "Days", "forgot": "Forgot to clock out", "fix": "Fix", "reason": "Reason (required)",
+                "in_at": "In", "out_at": "Out", "void_e": "Void entry", "add_hours": "Add forgotten hours", "person": "Person",
+                "open": "open", "my_week": "My shifts this week", "paid_how": "How was it paid?", "day_lbl": "Day"})
+
+
+@router.get("/cafe/gastos")
+@_guard
+async def gastos(request: Request):
+    from ..services import books as BK
+    ctx = _need(request)
+    biz = ctx["biz"]
+    owner = ctx.get("role") == "owner"
+    d = CF.today(biz)
+    with db.tx() as conn:
+        rows = CF.expenses(conn, biz, d.replace(day=1) if owner else d, d)
+        mon = BK.month(conn, biz, d.year, d.month) if owner else None
+        dm = CF.day_money(conn, biz, d) if owner else None
+    return _page(request, ctx, "cafe_gastos.html", "cafe_gastos", rows=rows, mon=mon, dm=dm, owner=owner, cats=CF.EXP_CATS, d=d)
+
+
+@router.post("/cafe/gastos")
+@_guard
+async def gastos_post(request: Request):
+    ctx = _need(request)
+    f = await _multi_form(request)
+    up = f.get("receipt")
+    raw = await up.read() if hasattr(up, "read") else b""
+    try:
+        with db.tx() as conn:
+            CF.add_expense(conn, ctx["biz"], ctx["actor"], dict(f), receipt=raw or None, mime=getattr(up, "content_type", "") or "")
+        _flash(request, "x", "ok", raw=W[_l(request, ctx["biz"])]["saved"])
+    except Invalid as e:
+        _flash(request, "x", "warn", raw=str(e))
+    return _go("/cafe/gastos")
+
+
+@router.post("/cafe/gastos/{eid}/anular")
+@_guard
+async def gasto_anular(request: Request, eid: UUID):
+    from ..services import books as BK
+    ctx = _need(request, owner=True)
+    f = await _form(request)
+    with db.tx() as conn:
+        BK.void(conn, ctx["biz"], ctx["actor"], eid, str(f.get("why") or ""))
+    return _go("/cafe/gastos")
+
+
+@router.get("/cafe/gasto/{eid}/foto")
+@_guard
+async def gasto_foto(request: Request, eid: UUID):
+    from ..services import books as BK
+    from ..services import files as FL
+    ctx = _need(request)
+    with db.tx() as conn:
+        e = BK.entry(conn, ctx["biz"]["id"], eid)
+        if not e["file_id"]:
+            raise NotFound("photo")
+        data, mime = FL.content(conn, ctx["biz"]["id"], e["file_id"])
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/cafe/turnos")
+@_guard
+async def turnos(request: Request):
+    from ..services import staff as SF
+    ctx = _need(request)
+    biz = ctx["biz"]
+    owner = ctx.get("role") == "owner"
+    d = CF.today(biz)
+    start = d - timedelta(days=d.weekday())
+    with db.tx() as conn:
+        me = SF.for_user(conn, biz["id"], _uid(ctx)) if _uid(ctx) else None
+        cur = SF.open_entry(conn, biz["id"], me["id"]) if me else None
+        mine = SF.entries(conn, biz, start, d, staff_id=me["id"]) if me else []
+        sh = CF.shifts(conn, biz, start, d) if owner else None
+        team = SF.members(conn, biz["id"]) if owner else []
+    for e in mine:
+        e["minutes"] = SF.minutes(e)
+    tz = ZoneInfo(biz["timezone"])
+    return _page(request, ctx, "cafe_turnos.html", "cafe_turnos", me=me, cur=cur, mine=mine, sh=sh, team=team, owner=owner,
+                 local=lambda t: t.astimezone(tz) if t else None)
+
+
+@router.post("/cafe/turnos/{what}")
+@_guard
+async def turnos_post(request: Request, what: str):
+    from ..services import staff as SF
+    ctx = _need(request, owner=what != "clock")
+    f = await _form(request)
+    biz = ctx["biz"]
+    try:
+        with db.tx() as conn:
+            if what == "clock":
+                me = SF.for_user(conn, biz["id"], _uid(ctx)) if _uid(ctx) else None
+                if not me:
+                    raise Invalid(W[_l(request, biz)]["no_staff"], "staff")
+                SF.clock(conn, biz, ctx["actor"], me["id"])
+            elif what == "fix":
+                SF.fix_entry(conn, biz, ctx["actor"], UUID(str(f.get("id"))), in_at=f.get("in_at") or None, out_at=f.get("out_at") or None,
+                             void=f.get("void") == "1", note=str(f.get("note") or ""))
+            elif what == "add":
+                SF.add_entry(conn, biz, ctx["actor"], UUID(str(f.get("staff"))), f.get("in_at"), f.get("out_at"), str(f.get("note") or ""))
+            else:
+                raise NotFound("page")
+    except (Invalid, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go("/cafe/turnos")

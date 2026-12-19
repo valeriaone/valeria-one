@@ -1,0 +1,48 @@
+{% extends "cafe_base.html" %}
+{% block title %}{{ T.turnos }}{% endblock %}
+{% block style %}
+.clock{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;padding:26px 18px}
+.clock .big{min-height:72px;font-size:20px;padding:0 34px}
+.tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.tr.void{opacity:.45;text-decoration:line-through}
+details{border-top:1px dashed var(--line);margin-top:6px;padding-top:6px}
+details form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+details summary{cursor:pointer;font-size:13px;color:var(--mus)}
+.pp{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+@media (max-width:600px){details form{grid-template-columns:1fr}}
+{% endblock %}
+{% block main %}
+<div class="top"><h1 class="u">{{ T.turnos }}</h1></div>
+{% if me %}
+<div class="card clock">
+  <span class="pill {{ 'listo' if cur else '' }}">{{ (T.on_shift ~ ' ' ~ local(cur.in_at).strftime('%H:%M')) if cur else T.off_shift }}</span>
+  <form method="post" action="/cafe/turnos/clock"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn big {{ 'org' if cur else 'mus' }}">{{ T.clock_out if cur else T.clock_in }}</button></form>
+</div>
+<div class="card"><h2 class="u" style="margin:0 0 6px;font-size:18px">{{ T.my_week }}</h2>
+  {% for e in mine %}<div class="tr {{ 'void' if e.voided }}"><span>{{ local(e.in_at).strftime('%d/%m') }}</span><span class="small">{{ local(e.in_at).strftime('%H:%M') }}–{{ local(e.out_at).strftime('%H:%M') if e.out_at else T.open }}</span><b>{{ '%d:%02d' % (e.minutes // 60, e.minutes % 60) }}</b></div>
+  {% else %}<p class="muted">{{ T.none }}</p>{% endfor %}</div>
+{% elif not owner %}<div class="card"><p>{{ T.no_staff }}</p></div>{% endif %}
+{% if owner and sh %}
+<div class="grid2" style="align-items:start">
+<div class="card"><h2 class="u" style="margin:0 0 6px;font-size:18px">{{ T.week }}</h2>
+  {% for p in sh.people %}<div class="pp"><b>{{ p.name }}</b><span>{{ '%d:%02d' % (p.minutes // 60, p.minutes % 60) }} h</span><span class="small muted">{{ p.days }} {{ T.days_w | lower }}</span></div>
+  {% else %}<p class="muted">{{ T.none }}</p>{% endfor %}</div>
+<div class="card lt"><h2 class="u" style="margin:0 0 6px;font-size:18px">{{ T.add_hours }}</h2>
+  <form method="post" action="/cafe/turnos/add" class="grid2"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div style="grid-column:1/-1"><label for="a_st">{{ T.person }}</label><select id="a_st" name="staff">{% for m in team %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</select></div>
+    <div><label for="a_in">{{ T.in_at }}</label><input id="a_in" name="in_at" type="datetime-local" required></div>
+    <div><label for="a_out">{{ T.out_at }}</label><input id="a_out" name="out_at" type="datetime-local" required></div>
+    <div style="grid-column:1/-1"><label for="a_n">{{ T.reason }}</label><input id="a_n" name="note" required></div>
+    <div><button class="btn org">{{ T.save }}</button></div></form></div>
+</div>
+<div class="card"><h2 class="u" style="margin:0 0 6px;font-size:18px">{{ T.turnos }}</h2>
+  {% for e in sh.entries %}<div class="tr {{ 'void' if e.voided }}"><span><b>{{ e.staff_name }}</b> · {{ local(e.in_at).strftime('%d/%m') }}{% if e.forgot %} <span class="pill unpaid">{{ T.forgot }}</span>{% endif %}</span>
+    <span class="small">{{ local(e.in_at).strftime('%H:%M') }}–{{ local(e.out_at).strftime('%H:%M') if e.out_at else T.open }}</span><b>{{ '%d:%02d' % (e.minutes // 60, e.minutes % 60) }}</b></div>
+    {% if not e.voided %}<details><summary>{{ T.fix }}</summary><form method="post" action="/cafe/turnos/fix"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ e.id }}">
+      <div><label>{{ T.in_at }}</label><input name="in_at" type="datetime-local" value="{{ local(e.in_at).strftime('%Y-%m-%dT%H:%M') }}"></div>
+      <div><label>{{ T.out_at }}</label><input name="out_at" type="datetime-local" value="{{ local(e.out_at).strftime('%Y-%m-%dT%H:%M') if e.out_at else '' }}"></div>
+      <div style="grid-column:1/-1"><label>{{ T.reason }}</label><input name="note" required></div>
+      <label class="chk"><input type="checkbox" name="void" value="1"> {{ T.void_e }}</label><div><button class="btn sm org">{{ T.save }}</button></div></form></details>{% endif %}
+  {% else %}<p class="muted">{{ T.none }}</p>{% endfor %}</div>
+{% endif %}
+{% endblock %}

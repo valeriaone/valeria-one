@@ -160,4 +160,4 @@ def test_one_migration_head(client):
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["f2d8b6c1a9e4"] and script.get_revision("f2d8b6c1a9e4").down_revision == "e1c4a7b9d2f6"
+    assert len(script.get_heads()) == 1 and script.get_revision("f2d8b6c1a9e4").down_revision == "e1c4a7b9d2f6"   # cafe05 on top

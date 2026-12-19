@@ -848,3 +848,95 @@ def renew_text(biz: dict, r: dict, lang: str = "es") -> str:
     if lang == "en":
         return f"Hi {first}! Your {r['plan_name']} at {biz['name']} ends on {r['ends_on'].strftime('%d/%m')}. Want to renew it?"
     return f"¡Hola {first}! Tu {r['plan_name']} en {biz['name']} vence el {r['ends_on'].strftime('%d/%m')}. ¿Lo renovamos?"
+
+
+# ---------------------------------------------------------------- cafe05 (v0.78.0): expenses (Books) and the day's profit
+"""Expenses are the business's Books entries (money out), written from the café admin by the owner or the employee, with
+a receipt photo; only the owner voids one (kept, with the reason). Cash taken from the register's drawer is marked
+(from_drawer), so the day close expects that much less cash. The day's and the month's profit come from Books: register
+sales in, expenses out — read where they are, never copied."""
+EXP_CATS = ("stock", "supplies", "rent", "staff", "utilities", "marketing", "transport", "fees", "taxes", "other")
+
+
+def add_expense(conn: Connection, biz: dict, actor: str, data: dict, *, receipt: bytes | None = None, mime: str = "") -> dict:
+    from . import books as BK
+    from . import files as FL
+    cat = str(data.get("category") or "")
+    if cat not in EXP_CATS:
+        raise Invalid("elija una categoría · pick a category", "category")
+    amt = price(biz, data.get("amount"), "amount")
+    if not amt:
+        raise Invalid("monto mayor a 0 · amount above 0", "amount")
+    pay = str(data.get("pay") or "efectivo")
+    if pay not in PAYS:
+        raise Invalid("efectivo, tarjeta o transferencia · cash, card or transfer", "pay")
+    drawer = pay == "efectivo" and str(data.get("drawer") or "") in ("1", "on", "true", "True")
+    fid = None
+    if receipt:
+        f = FL.save(conn, biz, actor, raw=receipt, mime=mime or "image/jpeg", name="recibo", kind="photo")
+        fid = f["id"]
+    desc = _txt(data.get("description"), 240)
+    label = {"efectivo": "Efectivo", "tarjeta": "Tarjeta", "transferencia": "Transferencia"}[pay]
+    row = BK.add(conn, biz, actor, direction="out", on_date=data.get("day") or today(biz), amount_minor=amt, category=cat,
+                 description=f"{desc} · {label}" if desc else label, file_id=fid)
+    if drawer:
+        conn.execute(update(db.book_entries).where(db.book_entries.c.id == row["id"]).values(from_drawer=True))
+        row["from_drawer"] = True
+    return row
+
+
+def expenses(conn: Connection, biz: dict, start: date, end: date) -> list[dict]:
+    BE = db.book_entries
+    return [dict(r) for r in conn.execute(select(BE).where(BE.c.business_id == biz["id"], BE.c.direction == "out",
+                                                           BE.c.on_date >= start, BE.c.on_date <= end)
+                                          .order_by(BE.c.on_date.desc(), BE.c.created_at.desc())).mappings()]
+
+
+def drawer_out(conn: Connection, biz: dict, day: date) -> int:
+    BE = db.book_entries
+    return int(conn.execute(select(func.coalesce(func.sum(BE.c.amount_minor), 0)).where(
+        BE.c.business_id == biz["id"], BE.c.direction == "out", BE.c.on_date == day, BE.c.from_drawer.is_(True),
+        BE.c.voided_at.is_(None), BE.c.currency == biz["currency"])).scalar())
+
+
+def day_money(conn: Connection, biz: dict, day: date) -> dict:
+    """The day: sales (the register's net), expenses (Books, not voided), profit."""
+    from . import pos as POS
+    s = POS.day_summary(conn, biz, day)
+    out = sum(e["amount_minor"] for e in expenses(conn, biz, day, day) if not e["voided_at"] and e["currency"] == biz["currency"])
+    return {"sales_minor": s["net_minor"], "expenses_minor": out, "profit_minor": s["net_minor"] - out, "drawer_out_minor": drawer_out(conn, biz, day)}
+
+
+def close_day(conn: Connection, biz: dict, actor: str, day: date, *, float_minor: int, counted_minor: int, note: str = "") -> dict:
+    """The register's day close (pos.close_day) with the cash expenses taken from the drawer: expected = float + cash sales
+    − cash refunds − cash paid out of the drawer. The amount paid out is kept with the close."""
+    from . import pos as POS
+    row = POS.close_day(conn, biz, actor, day, float_minor=float_minor, counted_minor=counted_minor, note=note)
+    out = drawer_out(conn, biz, day)
+    if out:
+        PD = db.pos_days
+        tot = dict(row["totals"] or {})
+        tot["drawer_out_minor"] = out
+        conn.execute(update(PD).where(PD.c.id == row["id"]).values(expected_minor=row["expected_minor"] - out, totals=tot))
+        row = dict(conn.execute(select(PD).where(PD.c.id == row["id"])).mappings().one())
+    return row
+
+
+# ---------------------------------------------------------------- cafe05: clock-in from the café admin (staff.clock, as it is)
+FORGOT_HOURS = 12
+
+
+def shifts(conn: Connection, biz: dict, start: date, end: date) -> dict:
+    """Entries start..end, total minutes per person, and open entries older than FORGOT_HOURS (forgot to clock out)."""
+    from . import staff as SF
+    es = SF.entries(conn, biz, start, end)
+    per: dict = {}
+    now = datetime.now(timezone.utc)
+    for e in es:
+        e["minutes"] = SF.minutes(e)
+        e["forgot"] = e["out_at"] is None and not e["voided"] and (now - e["in_at"]).total_seconds() > FORGOT_HOURS * 3600
+        if not e["voided"]:
+            p = per.setdefault(e["staff_id"], {"name": e["staff_name"], "minutes": 0, "days": set()})
+            p["minutes"] += e["minutes"]
+            p["days"].add(e["in_at"].astimezone(ZoneInfo(biz["timezone"])).date())
+    return {"entries": es, "people": [{"staff_id": k, "name": v["name"], "minutes": v["minutes"], "days": len(v["days"])} for k, v in per.items()]}

@@ -1630,6 +1630,7 @@ book_entries = Table(                                        # Books: money out 
     Column("voided_at", DateTime(timezone=True)),             # a mistake is voided (kept, not counted), never deleted
     Column("void_reason", String(300), nullable=False, server_default=""),
     Column("created_by", String(100), nullable=False),
+    Column("from_drawer", Boolean, nullable=False, server_default=text("false")),   # cafe05: cash taken out of the register's drawer
     _ts(),
     CheckConstraint("direction IN ('in','out')", name="direction"),
     CheckConstraint("amount_minor > 0", name="amount"),

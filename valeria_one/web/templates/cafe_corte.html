@@ -17,6 +17,10 @@
   <div style="background:var(--mus);color:var(--ink);border:0"><span class="k" style="color:var(--ink)">{{ T.net }}</span><b>{{ fm(s.net_minor) }}</b>{% if s.pending %}<span class="small">{{ s.pending }} {{ T.pending | lower }}</span>{% endif %}</div>
 </div>
 {% endif %}
+{% if owner and dm %}
+<div class="mt"><div><span class="k">{{ T.sales_m }}</span><b>{{ fm(dm.sales_minor) }}</b></div><div><span class="k">{{ T.exp_m }}</span><b>{{ fm(dm.expenses_minor) }}</b></div>
+  <div style="background:var(--org);color:#fff;border:0"><span class="k" style="color:#fff">{{ T.profit }}</span><b>{{ fm(dm.profit_minor) }}</b>{% if dm.drawer_out_minor %}<span class="small">{{ T.drawer_today }}: {{ fm(dm.drawer_out_minor) }}</span>{% endif %}</div></div>
+{% endif %}
 <div class="card lt">
   <h2 class="u" style="margin:0 0 4px;font-size:22px">{{ T.do_close }}</h2>
   <p class="small" style="color:var(--m2);margin:0">{{ T.count_blind }}</p>

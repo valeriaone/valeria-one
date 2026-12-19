@@ -1,0 +1,49 @@
+{% extends "cafe_base.html" %}
+{% block title %}{{ T.gastos }}{% endblock %}
+{% block style %}
+.er{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.er.void{opacity:.45;text-decoration:line-through}
+.er form{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end}.er input{min-height:36px;padding:6px 10px;font-size:14px;max-width:180px}
+.mt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.mt div{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:14px 16px}.mt b{display:block;font:900 22px Unbounded,sans-serif;margin-top:4px}
+.mt .pf{background:var(--mus);color:var(--ink);border:0}.mt .pf .k{color:var(--ink)}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;margin:6px 0}
+.bar i{grid-column:1/-1;height:8px;border-radius:4px;background:var(--org);display:block}
+@media (max-width:700px){.mt{grid-template-columns:1fr}}
+{% endblock %}
+{% block main %}
+<div class="top"><h1 class="u">{{ T.gastos }}</h1></div>
+{% if owner and mon %}
+<div class="mt"><div><span class="k">{{ T.sales_m }} · {{ T.month | lower }}</span><b>{{ fm(mon.in_minor) }}</b></div>
+  <div><span class="k">{{ T.exp_m }} · {{ T.month | lower }}</span><b>{{ fm(mon.out_minor) }}</b></div>
+  <div class="pf"><span class="k">{{ T.profit }} · {{ T.month | lower }}</span><b>{{ fm(mon.profit_minor) }}</b></div></div>
+{% endif %}
+<div class="grid2" style="align-items:start">
+<div class="card lt">
+  <h2 class="u" style="margin:0 0 4px;font-size:20px">{{ T.add_exp }}</h2>
+  <form method="post" action="/cafe/gastos" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="grid2"><div><label for="g_cat">{{ T.category }}</label><select id="g_cat" name="category">{% for c in cats %}<option value="{{ c }}">{{ T['c_' ~ c] }}</option>{% endfor %}</select></div>
+      <div><label for="g_amt">{{ T.amount }}</label><input id="g_amt" name="amount" inputmode="decimal" placeholder="$" required></div></div>
+    <label for="g_what">{{ T.what }}</label><input id="g_what" name="description" placeholder="Leche 10 L">
+    <div class="grid2"><div><label for="g_pay">{{ T.paid_how }}</label><select id="g_pay" name="pay"><option value="efectivo">{{ T.efectivo }}</option><option value="tarjeta">{{ T.tarjeta }}</option><option value="transferencia">{{ T.transferencia }}</option></select></div>
+      <div><label for="g_day">{{ T.day_lbl }}</label><input id="g_day" name="day" type="date" value="{{ d.isoformat() }}" max="{{ d.isoformat() }}"></div></div>
+    <label class="chk" style="color:var(--ink);margin-top:12px"><input type="checkbox" name="drawer" value="1" checked> {{ T.drawer }}</label>
+    <label for="g_rc">{{ T.receipt }}</label><input id="g_rc" name="receipt" type="file" accept="image/*" capture="environment">
+    <button class="btn org" style="margin-top:14px">{{ T.add_exp }}</button>
+  </form>
+</div>
+<div>
+  {% if owner and mon and mon.out %}<div class="card"><h2 class="u" style="margin:0 0 8px;font-size:18px">{{ T.by_cat }}</h2>
+    {% set mx = (mon.out.values() | max) %}{% for k, v in mon.out | dictsort(by='value', reverse=true) %}
+    <div class="bar"><span>{{ T['c_' ~ k] if ('c_' ~ k) in T else k }}</span><b>{{ fm(v) }}</b><i style="width:{{ (v * 100 / mx) | round(1) }}%"></i></div>{% endfor %}
+    <p class="small muted" style="margin:10px 0 0">{{ T.acct }}</p></div>{% endif %}
+  <div class="card"><h2 class="u" style="margin:0 0 6px;font-size:18px">{{ T.month if owner else T.today_exp }}</h2>
+    {% for e in rows %}<div class="er {{ 'void' if e.voided_at }}">
+      <span class="small muted">{{ e.on_date.strftime('%d/%m') }}</span>
+      <span>{{ T['c_' ~ e.category] if ('c_' ~ e.category) in T else e.category }}<span class="small muted"> · {{ e.description }}{% if e.from_drawer %} · {{ T.from_drawer }}{% endif %}</span>{% if e.file_id %} <a class="small" href="/cafe/gasto/{{ e.id }}/foto" target="_blank" rel="noopener">📷</a>{% endif %}</span>
+      <b>{{ fm(e.amount_minor) }}</b>
+      {% if owner and not e.voided_at %}<form method="post" action="/cafe/gastos/{{ e.id }}/anular"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="why" placeholder="{{ T.why }}" aria-label="{{ T.why }}" required><button class="btn sm ghost">{{ T.void }}</button></form>{% endif %}
+    </div>{% else %}<p class="muted">{{ T.none }}</p>{% endfor %}</div>
+</div>
+</div>
+{% endblock %}
