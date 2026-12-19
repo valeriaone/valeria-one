@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex">
 <title>{% block title %}{{ T.pedidos }}{% endblock %} · {{ biz.name }}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800;900&family=Inter:wght@400;500;600;700&family=Great+Vibes&display=swap" rel="stylesheet">
 {#- cafe01: the café's own admin — its name, the look of its website (De Pinta: aubergine, sofa orange, mustard); nothing of ours -#}
 <style>
 :root{--bg:#1d1020;--bg2:#2a1830;--card:#fff6ea;--ink:#1d1020;--w:#fff6ea;--mut:#b9a8b8;--m2:#6d5a6a;--line:#3d2844;--org:#ff6b1a;--mus:#ffc23d;--pink:#ff2e7e;--ok:#2fc1b0;--bad:#ff5a5a}
@@ -44,8 +44,11 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--org)
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tabbar{display:none}
+.mbrand{display:none}
+.brand .dpmark{font-size:17px}
 :focus-visible{outline:3px solid var(--mus);outline-offset:2px}
 @media (max-width:860px){.side{display:none}main{padding:18px 14px 100px}
+ .mbrand{display:flex;align-items:center;justify-content:center;padding:6px 0 14px;margin:-4px 0 10px;border-bottom:1px solid var(--line)}.mbrand .u{font-size:20px}
  .tabbar{display:grid;grid-template-columns:repeat({{ 6 if role == 'owner' else 4 }},1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg2);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
  .tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:14px;text-decoration:none;font-size:12px;font-weight:700}
  .tabbar a.on{background:var(--mus);color:var(--ink)}.tabbar b{font-size:18px;line-height:1}
@@ -57,7 +60,7 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--org)
 {% set NAV = [('cafe_pedidos','/cafe','☕','pedidos',0),('cafe_caja','/cafe/caja','$','caja',0),('cafe_menu','/cafe/menu','☰','menu',1),('cafe_clientes','/cafe/clientes','♥','clientes',0),('cafe_corte','/cafe/corte','▤','corte',0),('cafe_equipo','/cafe/equipo','✦','equipo',1)] %}
 <div class="shell">
 <aside class="side">
-  <div class="brand u">{{ biz.name }}</div>
+  {% if house %}<div class="brand">{% include '_house_' ~ house ~ '_mark.html' %}</div>{% else %}<div class="brand u">{{ biz.name }}</div>{% endif %}
   {% for pg, href, ic, key, own in NAV if not own or role == 'owner' %}<a class="nv {{ 'on' if page == pg }}" href="{{ href }}"><span aria-hidden="true" style="width:18px;text-align:center">{{ ic }}</span> {{ T[key] }}</a>{% endfor %}
   <div class="foot">
     <form method="post" action="/lang/{{ 'en' if lang == 'es' else 'es' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ T.lang }}</button></form>
@@ -65,6 +68,7 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--org)
   </div>
 </aside>
 <main>
+  <div class="mbrand">{% if house %}{% include '_house_' ~ house ~ '_mark.html' %}{% else %}<span class="u">{{ biz.name }}</span>{% endif %}</div>
   <div class="row mlang" style="justify-content:space-between;margin-bottom:10px">{% block mtop %}{% endblock %}</div>
   {% for f in flashes %}<div class="flash {{ f.kind }}" role="status">{{ f.raw or _(f.key) }}</div>{% endfor %}
   {% block main %}{% endblock %}
