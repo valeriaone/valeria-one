@@ -19,7 +19,7 @@ from __future__ import annotations
 import io
 import re
 import secrets
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -31,6 +31,7 @@ from .. import db, money, packs, phones
 from . import Invalid, NotFound, log
 
 M, PH, O = db.cafe_menus, db.cafe_photos, db.cafe_orders
+PS_, PU, ST = db.cafe_passes, db.cafe_pass_uses, db.cafe_stamps
 TEMPS = ("", "hot", "cold", "both")
 MODES = ("llevar", "sala", "entrega")
 PAYS = ("efectivo", "tarjeta", "transferencia")
@@ -88,6 +89,10 @@ def _norm(d: dict | None) -> dict:
             out[k] = d[k]
     if isinstance(d.get("orders"), dict):
         out["orders"].update({k: v for k, v in d["orders"].items() if k in out["orders"]})
+    if isinstance(d.get("passes"), list):                      # cafe03: pass plans + loyalty settings ride in the same document
+        out["passes"] = d["passes"]
+    if isinstance(d.get("loyalty"), dict):
+        out["loyalty"] = d["loyalty"]
     return out
 
 
@@ -308,7 +313,11 @@ def public(biz: dict, m: dict, base: str) -> dict:
                                             "price_minor": ext[e]["price_minor"], "price": fm(ext[e]["price_minor"])}
                                            for e in i.get("extras", []) if e in ext]} for i in its]})
     o = m["orders"]
-    return {"business": biz["name"], "slug": biz.get("slug"), "currency": biz["currency"], "categories": cats,
+    lo = loyalty(m)
+    pls = [{"id": x["id"], "name": x["name"], "name_en": x["name_en"], "price_minor": x["price_minor"], "price": fm(x["price_minor"]),
+            "days": x["days"], "free": x["free"], "discount_pct": x["discount_bp"] / 100, "cooldown_min": x["cooldown_min"]}
+           for x in plans(m) if x["on"] and x["price_minor"]]
+    return {"passes": pls, "loyalty": lo, "business": biz["name"], "slug": biz.get("slug"), "currency": biz["currency"], "categories": cats,
             "orders": {"pickup": bool(o.get("pickup")), "sala": bool(o.get("sala")), "delivery": bool(o.get("delivery")),
                        "zones": [{"id": z["id"], "name": z["name"], "name_en": z.get("name_en") or "", "fee_minor": z["fee_minor"],
                                   "min_minor": z["min_minor"], "fee": fm(z["fee_minor"]), "min": fm(z["min_minor"])}
@@ -361,7 +370,9 @@ def price_lines(m: dict, picks: list, lang: str = "es") -> dict:
             bits.append({"hot": ("Hot" if en else "Caliente"), "cold": ("Iced" if en else "Frío")}[temp])
         bits += [((ext[e].get("name_en") if en else "") or ext[e]["name"]) for e in picked]
         desc = nm + (" (" + ", ".join(b for b in bits if b) + ")" if any(bits) else "")
-        line = {"item": it["id"], "description": desc[:200], "qty": qty, "unit_minor": unit, "free_minor": 0}
+        line = {"item": it["id"], "description": desc[:200], "qty": qty, "unit_minor": unit, "free_minor": 0,
+                "base_minor": it["sizes"][0]["price_minor"], "drink": not cats.get(it["cat"], {}).get("food"),
+                "regular": bool(it.get("free_with_food"))}
         lines.append(line)
         if cats.get(it["cat"], {}).get("food"):
             food += qty
@@ -374,6 +385,7 @@ def price_lines(m: dict, picks: list, lang: str = "es") -> dict:
         n = min(line["qty"], food)
         food -= n
         line["free_minor"] = n * base
+        line["free_n"] = n
         free += n * base
     subtotal = sum(ln["qty"] * ln["unit_minor"] for ln in lines)
     return {"lines": lines, "subtotal_minor": subtotal, "free_minor": free}
@@ -388,18 +400,42 @@ def _pos_lines(lines: list[dict], fee_minor: int, lang: str) -> list[dict]:
 
 
 def ring(biz: dict, actor: str, picks: list, pay: str, *, cash_given_minor: int | None = None, note: str = "",
-         user_id: UUID | None = None, lang: str = "es") -> dict:
-    """A sale at the counter: priced here, saved in the register (the day close counts it). -> the pos sale."""
+         user_id: UUID | None = None, lang: str = "es", phone: str | None = None, use_pass: bool = False,
+         redeem: bool = False) -> dict:
+    """A sale at the counter: priced here, saved in the register (the day close counts it). -> the pos sale, with
+    sale["cafe"] = what the pass and the stamps did. A customer's phone (optional) earns stamps; «use the pass» gives
+    the pass's free regular Americano (smallest size, once per cooldown) and its % off the rest; «redeem» makes one
+    drink free for `need` stamps. Every amount is worked out here, from the menu and the customer's own records."""
     from . import pos as POS
     if pay not in PAYS:
         raise Invalid("efectivo, tarjeta o transferencia · cash, card or transfer", "pay")
+    ph = norm_phone(biz, phone) if (phone or "").strip() else None
+    if (use_pass or redeem) and not ph:
+        raise Invalid("escriba el celular del cliente · type the customer's phone", "phone")
     with db.tx() as conn:
-        p = price_lines(menu(conn, biz["id"]), picks, lang)
+        m = menu(conn, biz["id"])
+        p = price_lines(m, picks, lang)
+        perks = _perks(conn, biz, m, p, ph, use_pass, redeem)
     lines = _pos_lines(p["lines"], 0, lang)
     if not lines:
         raise Invalid("el pedido está vacío · the order is empty", "lines")
-    return POS.sell(biz, actor, lines=lines, method=POS_METHOD[pay], discount_minor=p["free_minor"],
+    disc = p["free_minor"] + perks["pass_free"] + perks["pass_disc"] + perks["loyal_free"]
+    sale = POS.sell(biz, actor, lines=lines, method=POS_METHOD[pay], discount_minor=disc,
                     cash_given_minor=cash_given_minor if pay == "efectivo" else None, note=note[:300], user_id=user_id)
+    if ph:
+        try:
+            with db.tx() as conn:
+                _record(conn, biz, actor, sale, ph, perks, m)
+        except Invalid:
+            with db.tx() as conn:                              # the stamps were spent at the same moment: this sale is undone
+                POS.void(conn, biz, actor, sale["id"], "sellos ya usados")
+            raise
+    left = None
+    if ph:
+        with db.tx() as conn:
+            left = stamps(conn, biz["id"], ph)
+    sale["cafe"] = {**{k: v for k, v in perks.items() if k != "pass_id"}, "phone": ph, "stamps": left, "need": loyalty(m)["need"]}
+    return sale
 
 
 # ---------------------------------------------------------------- orders (website, WhatsApp, the sofa)
@@ -515,6 +551,9 @@ def charge(biz: dict, actor: str, order_id: UUID, *, user_id: UUID | None = None
                          .values(paid=True, sale_id=sale["id"], updated_at=func.now())).rowcount
         if n == 1:
             log(conn, biz["id"], "cafe.order_paid", actor, o["id"], {"number": o["number"], "sale": sale["number"]})
+            earn = _earned(o["lines"])
+            if earn and o["phone"]:
+                conn.execute(insert(ST).values(business_id=biz["id"], phone=o["phone"], delta=earn, sale_id=sale["id"], order_id=o["id"]))
             return get_order(conn, biz["id"], order_id)
     with db.tx() as conn:                                      # someone charged (or cancelled) it at the same moment: this sale
         POS.void(conn, biz, actor, sale["id"], "doble cobro del mismo pedido")   # is undone in its own transaction, then refused
@@ -546,3 +585,266 @@ def ready_text(biz: dict, o: dict, lang: str = "es") -> str:
 def wa_link(phone: str, text: str) -> str:
     from urllib.parse import quote
     return f"https://wa.me/{re.sub(r'[^0-9]', '', phone or '')}?text={quote(text)}"
+
+
+# ---------------------------------------------------------------- cafe03 (v0.77.0): passes and loyalty
+"""Plans live in the menu document (data["passes"]), edited by the owner: name, price, days, «includes the regular Americano»,
+% off the rest, minutes between free Americanos, on/off. A pass sold keeps a SNAPSHOT of its plan (a later price or
+perk change never changes a pass already paid). A renewal starts the day after the current one ends. Loyalty
+(data["loyalty"] = {on, need}): every drink paid in full earns one stamp on the customer's phone; `need` stamps buy one
+free drink (the dearest drink of that sale). Stamps are a ledger (+n / −need), never a counter that can drift."""
+PLAN_MAX, NEED_MIN, NEED_MAX = 6, 3, 30
+
+
+def _plan_norm(x: dict) -> dict:
+    return {"id": str(x.get("id") or _sid())[:12], "name": _txt(x.get("name"), 40), "name_en": _txt(x.get("name_en"), 40),
+            "price_minor": int(x.get("price_minor") or 0), "days": max(1, min(int(x.get("days") or 30), 366)),
+            "free": bool(x.get("free")), "discount_bp": max(0, min(int(x.get("discount_bp") or 0), 10_000)),
+            "cooldown_min": max(0, min(int(x.get("cooldown_min") if x.get("cooldown_min") is not None else 45), 1440)),
+            "on": bool(x.get("on", True))}
+
+
+def plans(m: dict) -> list[dict]:
+    return [_plan_norm(x) for x in (m.get("passes") or []) if isinstance(x, dict)]
+
+
+def loyalty(m: dict) -> dict:
+    lo = m.get("loyalty") if isinstance(m.get("loyalty"), dict) else {}
+    return {"on": bool(lo.get("on", False)), "need": max(NEED_MIN, min(int(lo.get("need") or 10), NEED_MAX))}
+
+
+def save_plan(conn: Connection, biz: dict, actor: str, data: dict, plan_id: str | None = None) -> dict:
+    m = _lock(conn, biz)
+    pls = plans(m)
+    name, name_en = _names(data, 40)
+    try:
+        days = int(str(data.get("days") or "30").strip())
+        pct = float(str(data.get("discount") or "0").replace("%", "").strip() or 0)
+        cool = int(str(data.get("cooldown") or "45").strip())
+    except ValueError:
+        raise Invalid("revise días, % y minutos · check days, % and minutes", "days") from None
+    if not 1 <= days <= 366 or not 0 <= pct <= 100 or not 0 <= cool <= 1440:
+        raise Invalid("días 1–366, descuento 0–100 %, minutos 0–1440 · days 1–366, 0–100 %, 0–1440 min", "days")
+    vals = {"name": name, "name_en": name_en, "price_minor": price(biz, data.get("price")), "days": days,
+            "free": str(data.get("free") or "") in ("1", "on", "true", "True"), "discount_bp": round(pct * 100), "cooldown_min": cool,
+            "on": str(data.get("on", "1")) in ("1", "on", "true", "True")}
+    if plan_id:
+        cur = next((x for x in pls if x["id"] == plan_id), None)
+        if not cur:
+            raise NotFound("plan")
+        cur.update(vals)
+    else:
+        if len(pls) >= PLAN_MAX:
+            raise Invalid(f"hasta {PLAN_MAX} planes · up to {PLAN_MAX} plans", "name")
+        pls.append(_plan_norm({"id": _sid(), **vals}))
+    m["passes"] = pls
+    return _save(conn, biz, actor, m, "pass_plan")
+
+
+def save_loyalty(conn: Connection, biz: dict, actor: str, data: dict) -> dict:
+    m = _lock(conn, biz)
+    try:
+        need = int(str(data.get("need") or "10").strip())
+    except ValueError:
+        raise Invalid(f"sellos: {NEED_MIN}–{NEED_MAX} · stamps: {NEED_MIN}–{NEED_MAX}", "need") from None
+    if not NEED_MIN <= need <= NEED_MAX:
+        raise Invalid(f"sellos: {NEED_MIN}–{NEED_MAX} · stamps: {NEED_MIN}–{NEED_MAX}", "need")
+    m["loyalty"] = {"on": str(data.get("on") or "") in ("1", "on", "true", "True"), "need": need}
+    return _save(conn, biz, actor, m, "loyalty")
+
+
+def norm_phone(biz: dict, raw) -> str:
+    try:
+        return phones.e164(str(raw or ""), packs.country(biz["country"]))
+    except phones.BadPhone:
+        raise Invalid("celular a 10 dígitos · a 10-digit phone", "phone") from None
+
+
+def stamps(conn: Connection, business_id: UUID, phone: str) -> int:
+    return int(conn.execute(select(func.coalesce(func.sum(ST.c.delta), 0)).where(ST.c.business_id == business_id, ST.c.phone == phone)).scalar())
+
+
+def active_pass(conn: Connection, biz: dict, phone: str, day: date | None = None) -> dict | None:
+    d = day or today(biz)
+    r = conn.execute(select(PS_).where(PS_.c.business_id == biz["id"], PS_.c.phone == phone, PS_.c.starts_on <= d, PS_.c.ends_on >= d)
+                     .order_by(PS_.c.ends_on.desc())).mappings().first()
+    return dict(r) if r else None
+
+
+def _last_free(conn: Connection, pass_id: UUID):
+    return conn.execute(select(func.max(PU.c.used_at)).where(PU.c.pass_id == pass_id, PU.c.kind == "free")).scalar()
+
+
+def customer(conn: Connection, biz: dict, phone: str) -> dict:
+    """What the register shows for a phone: the pass (photo, plan, until, can the free Americano be given now) and stamps."""
+    ph = norm_phone(biz, phone)
+    m = menu(conn, biz["id"])
+    lo = loyalty(m)
+    ps = active_pass(conn, biz, ph)
+    out = {"phone": ph, "stamps": stamps(conn, biz["id"], ph), "need": lo["need"], "loyalty": lo["on"], "pass": None}
+    out["can_redeem"] = lo["on"] and out["stamps"] >= lo["need"]
+    if ps:
+        last = _last_free(conn, ps["id"])
+        wait = 0
+        if ps["free"] and last is not None:
+            left = ps["cooldown_min"] * 60 - (datetime.now(timezone.utc) - last).total_seconds()
+            wait = max(0, int(left // 60) + (1 if left % 60 else 0))
+        out["pass"] = {"id": str(ps["id"]), "plan": ps["plan_name"], "name": ps["name"], "ends_on": ps["ends_on"].isoformat(),
+                       "free": ps["free"], "discount_bp": ps["discount_bp"], "wait_min": wait, "photo": bool(ps["photo"])}
+    return out
+
+
+def _perks(conn: Connection, biz: dict, m: dict, p: dict, ph: str | None, use_pass: bool, redeem: bool) -> dict:
+    """The pass and the stamps on one sale, in this order: free regular Americano (smallest size, once per cooldown),
+    % off what is still paid, then one free drink for `need` stamps (the dearest drink unit still paid)."""
+    out = {"pass_id": None, "pass_free": 0, "pass_disc": 0, "loyal_free": 0, "redeemed": 0, "earn": 0, "notes": []}
+    if not ph:
+        return out
+    paid_units = []                                            # (unit_minor, line) for each unit not already free with food
+    for ln in p["lines"]:
+        paid_units += [(ln["unit_minor"], ln)] * (ln["qty"] - min(ln.get("free_n", 0), ln["qty"]))
+    disc_bp = 0
+    if use_pass:
+        ps = active_pass(conn, biz, ph)
+        if not ps:
+            raise Invalid("ese celular no tiene un pase vigente · no active pass for that phone", "phone")
+        out["pass_id"] = ps["id"]
+        if ps["free"]:
+            last = _last_free(conn, ps["id"])
+            ready = last is None or (datetime.now(timezone.utc) - last).total_seconds() >= ps["cooldown_min"] * 60
+            k = next((i for i, (u, ln) in enumerate(paid_units) if ln.get("regular")), None)
+            if k is not None and ready:
+                u, ln = paid_units.pop(k)
+                out["pass_free"] = min(u, ln["base_minor"])
+                if u > ln["base_minor"]:                      # a bigger size or extras: they pay the difference
+                    paid_units.append((u - ln["base_minor"], ln))
+            elif k is not None:
+                out["notes"].append("cooldown")
+        disc_bp = ps["discount_bp"]
+    lo = loyalty(m)
+    if redeem:
+        if not lo["on"]:
+            raise Invalid("la lealtad está apagada · loyalty is off", "redeem")
+        if stamps(conn, biz["id"], ph) < lo["need"]:
+            raise Invalid("aún no junta los sellos · not enough stamps yet", "redeem")
+        drinks = sorted([(u, ln) for u, ln in paid_units if ln.get("drink")], key=lambda x: -x[0])
+        if not drinks:
+            raise Invalid("agregue una bebida para canjear · add a drink to redeem", "redeem")
+        u, ln = drinks[0]
+        paid_units.remove((u, ln))
+        out["loyal_free"], out["redeemed"] = u, lo["need"]
+    if disc_bp:                                                # % off what is still paid (after the free drinks)
+        out["pass_disc"] = money.part(sum(u for u, _ in paid_units), disc_bp)
+    if lo["on"]:
+        out["earn"] = sum(1 for u, ln in paid_units if ln.get("drink"))
+    return out
+
+
+def _record(conn: Connection, biz: dict, actor: str, sale: dict, ph: str, perks: dict, m: dict) -> None:
+    if perks["redeemed"]:
+        conn.execute(select(func.pg_advisory_xact_lock(func.hashtext("stamps:" + str(biz["id"]) + ph))))
+        if stamps(conn, biz["id"], ph) < perks["redeemed"]:
+            raise Invalid("esos sellos ya se usaron · those stamps were just used", "redeem")
+        conn.execute(insert(ST).values(business_id=biz["id"], phone=ph, delta=-perks["redeemed"], sale_id=sale["id"]))
+    if perks["earn"]:
+        conn.execute(insert(ST).values(business_id=biz["id"], phone=ph, delta=min(perks["earn"], 100), sale_id=sale["id"]))
+    for kind, amt in (("free", perks["pass_free"]), ("discount", perks["pass_disc"])):
+        if amt and perks["pass_id"]:
+            conn.execute(insert(PU).values(business_id=biz["id"], pass_id=perks["pass_id"], sale_id=sale["id"], kind=kind, amount_minor=amt))
+    log(conn, biz["id"], "cafe.perks", actor, sale["id"], {k: perks[k] for k in ("pass_free", "pass_disc", "loyal_free", "earn", "redeemed")})
+
+
+def _earned(lines: list) -> int:
+    """Drinks paid in full on a web order (free ones don't earn)."""
+    n = 0
+    for ln in lines or []:
+        if ln.get("drink"):
+            n += max(0, ln["qty"] - ln.get("free_n", 0))
+    return min(n, 100)
+
+
+def sell_pass(biz: dict, actor: str, plan_id: str, *, name: str, phone: str, pay: str, photo: bytes | None = None,
+              cash_given_minor: int | None = None, user_id: UUID | None = None) -> dict:
+    """A pass at the register: one sale line, then the pass (renewal = the day after the current one ends). -> the pass."""
+    from PIL import Image
+    from . import pos as POS
+    if pay not in PAYS:
+        raise Invalid("efectivo, tarjeta o transferencia · cash, card or transfer", "pay")
+    name = _txt(name, 120)
+    if not name:
+        raise Invalid("nombre del cliente · customer's name", "name")
+    ph = norm_phone(biz, phone)
+    pic = None
+    if photo:
+        if len(photo) > PHOTO_MAX:
+            raise Invalid("una foto de hasta 6 MB · a photo up to 6 MB", "photo")
+        try:
+            im = Image.open(io.BytesIO(photo))
+            im.thumbnail((600, 600))
+            out = io.BytesIO()
+            im.convert("RGB").save(out, "JPEG", quality=82)
+            pic = out.getvalue()
+        except Exception:                                      # noqa: BLE001
+            raise Invalid("eso no es una foto · that's not a photo", "photo") from None
+    with db.tx() as conn:
+        pl = next((x for x in plans(menu(conn, biz["id"])) if x["id"] == plan_id and x["on"]), None)
+        if not pl or not pl["price_minor"]:
+            raise Invalid("elija un plan · pick a plan", "plan")
+    sale = POS.sell(biz, actor, lines=[{"description": f"{pl['name']} ({pl['days']} días)", "qty": 1, "unit_minor": pl["price_minor"]}],
+                    method=POS_METHOD[pay], cash_given_minor=cash_given_minor if pay == "efectivo" else None,
+                    note=f"Pase · {name}"[:300], user_id=user_id)
+    try:
+        row = _new_pass(biz, actor, pl, name, ph, pic, sale)
+    except BaseException:
+        with db.tx() as conn:                                  # no pass, no sale: the payment is undone in the register
+            POS.void(conn, biz, actor, sale["id"], "no se pudo guardar el pase")
+        raise
+    row["sale"] = sale
+    return row
+
+
+def _new_pass(biz: dict, actor: str, pl: dict, name: str, ph: str, pic: bytes | None, sale: dict) -> dict:
+    with db.tx() as conn:
+        conn.execute(select(func.pg_advisory_xact_lock(func.hashtext("pass:" + str(biz["id"]) + ph))))
+        last_end = conn.execute(select(func.max(PS_.c.ends_on)).where(PS_.c.business_id == biz["id"], PS_.c.phone == ph)).scalar()
+        start = today(biz) if not last_end or last_end < today(biz) else last_end + timedelta(days=1)
+        if not pic:                                            # a renewal keeps the photo already on file
+            pic = conn.execute(select(PS_.c.photo).where(PS_.c.business_id == biz["id"], PS_.c.phone == ph, PS_.c.photo.is_not(None))
+                               .order_by(PS_.c.created_at.desc())).scalar()
+        row = dict(conn.execute(insert(PS_).values(
+            business_id=biz["id"], plan_id=pl["id"], plan_name=pl["name"], free=pl["free"], discount_bp=pl["discount_bp"],
+            cooldown_min=pl["cooldown_min"], name=name, phone=ph, photo=pic, starts_on=start, ends_on=start + timedelta(days=pl["days"] - 1),
+            price_minor=pl["price_minor"], sale_id=sale["id"]).returning(PS_)).mappings().one())
+        log(conn, biz["id"], "cafe.pass_sold", actor, row["id"], {"plan": pl["name"], "ends_on": row["ends_on"].isoformat()})
+    return row
+
+
+def pass_photo(conn: Connection, business_id: UUID, pass_id: UUID) -> bytes:
+    r = conn.execute(select(PS_.c.photo).where(PS_.c.business_id == business_id, PS_.c.id == pass_id)).scalar()
+    if not r:
+        raise NotFound("photo")
+    return r
+
+
+def passes(conn: Connection, biz: dict, *, soon_days: int = 3) -> dict:
+    """Active passes (one row per phone: the latest), the ones ending in the next days, and the top stamp holders."""
+    d = today(biz)
+    rows = [dict(r) for r in conn.execute(select(PS_.c.id, PS_.c.name, PS_.c.phone, PS_.c.plan_name, PS_.c.starts_on, PS_.c.ends_on,
+                                                 (PS_.c.photo.is_not(None)).label("has_photo"))
+                                          .where(PS_.c.business_id == biz["id"], PS_.c.ends_on >= d).order_by(PS_.c.ends_on)).mappings()]
+    latest: dict = {}
+    for r in rows:
+        latest[r["phone"]] = r if r["phone"] not in latest or r["ends_on"] > latest[r["phone"]]["ends_on"] else latest[r["phone"]]
+    act = sorted(latest.values(), key=lambda r: r["ends_on"])
+    for r in act:
+        r["days_left"] = (r["ends_on"] - d).days
+    top = [dict(r) for r in conn.execute(select(ST.c.phone, func.sum(ST.c.delta).label("n")).where(ST.c.business_id == biz["id"])
+                                         .group_by(ST.c.phone).having(func.sum(ST.c.delta) > 0).order_by(func.sum(ST.c.delta).desc()).limit(30)).mappings()]
+    return {"active": act, "soon": [r for r in act if r["days_left"] <= soon_days], "top": top}
+
+
+def renew_text(biz: dict, r: dict, lang: str = "es") -> str:
+    first = r["name"].split(" ")[0]
+    if lang == "en":
+        return f"Hi {first}! Your {r['plan_name']} at {biz['name']} ends on {r['ends_on'].strftime('%d/%m')}. Want to renew it?"
+    return f"¡Hola {first}! Tu {r['plan_name']} en {biz['name']} vence el {r['ends_on'].strftime('%d/%m')}. ¿Lo renovamos?"

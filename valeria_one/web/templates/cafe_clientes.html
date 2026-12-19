@@ -1,0 +1,54 @@
+{% extends "cafe_base.html" %}
+{% block title %}{{ T.clientes }}{% endblock %}
+{% block style %}
+.pl{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.pl img,.pl .ph{width:48px;height:48px;border-radius:12px;object-fit:cover;background:#3d2844}
+.pr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 90px 90px;gap:8px;align-items:end}
+.pr label{margin-top:8px}
+@media (max-width:700px){.pr{grid-template-columns:1fr 1fr}}
+{% endblock %}
+{% block main %}
+<div class="top"><h1 class="u">{{ T.clientes }}</h1></div>
+<div class="grid2" style="align-items:start">
+<div>
+  <div class="card"><h2 class="u" style="margin:0 0 6px;font-size:20px">{{ T.soon }}</h2>
+    {% for r in d.soon %}<div class="pl">{% if r.has_photo %}<img src="/cafe/pase/{{ r.id }}/foto" alt="">{% else %}<span class="ph"></span>{% endif %}
+      <div><b>{{ r.name }}</b> · {{ r.plan_name }}<div class="small muted">{{ T.until }} {{ r.ends_on.strftime('%d/%m') }} · {{ r.days_left }} {{ T.left }}</div></div>
+      <a class="btn sm ok" href="{{ r.wa }}" target="_blank" rel="noopener">{{ T.renew_wa }}</a></div>
+    {% else %}<p class="muted">{{ T.none }}</p>{% endfor %}</div>
+  <div class="card"><h2 class="u" style="margin:0 0 6px;font-size:20px">{{ T.active }} ({{ d.active | length }})</h2>
+    {% for r in d.active %}<div class="pl">{% if r.has_photo %}<img src="/cafe/pase/{{ r.id }}/foto" alt="">{% else %}<span class="ph"></span>{% endif %}
+      <div><b>{{ r.name }}</b> · {{ r.plan_name }}<div class="small muted">{{ r.phone }}</div></div><span class="small">{{ T.until }} {{ r.ends_on.strftime('%d/%m') }}</span></div>
+    {% else %}<p class="muted">{{ T.none }}</p>{% endfor %}</div>
+</div>
+<div>
+  <div class="card"><h2 class="u" style="margin:0 0 6px;font-size:20px">{{ T.top }}</h2>
+    {% for t in d.top %}<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><span>{{ t.phone }}</span><b>{{ t.n }}{% if lo.on %} / {{ lo.need }}{% endif %}</b></div>
+    {% else %}<p class="muted">{{ T.none }}</p>{% endfor %}</div>
+</div>
+</div>
+{% if role == 'owner' %}
+<div id="ajustes">
+<div class="card lt"><h2 class="u" style="margin:0 0 6px;font-size:22px">{{ T.plans }}</h2>
+  {% for x in plans + [{}] %}
+  <form method="post" action="/cafe/clientes/plan" style="border-bottom:1px solid #e2d5c6;padding-bottom:12px;margin-bottom:12px"><input type="hidden" name="csrf" value="{{ csrf }}">{% if x.id %}<input type="hidden" name="id" value="{{ x.id }}">{% endif %}
+    <div class="pr"><div><label>{{ T.name if x.id else T.new_plan }}</label><input name="name" value="{{ x.name or '' }}" {{ 'required' if x.id }}></div>
+      <div><label>{{ T.name_en }}</label><input name="name_en" value="{{ x.name_en or '' }}"></div>
+      <div><label>{{ T.price }}</label><input name="price" inputmode="decimal" value="{{ '%.2f' % (x.price_minor / 100) if x.price_minor else '' }}"></div>
+      <div><label>{{ T.days }}</label><input name="days" inputmode="numeric" value="{{ x.days or 30 }}"></div></div>
+    <div class="pr"><div><label class="chk" style="color:var(--ink)"><input type="checkbox" name="free" value="1" {{ 'checked' if x.free }}> {{ T.free_reg }}</label></div>
+      <div><label>{{ T.discount }}</label><input name="discount" inputmode="decimal" value="{{ (x.discount_bp or 0) / 100 }}"></div>
+      <div><label>{{ T.cooldown }}</label><input name="cooldown" inputmode="numeric" value="{{ x.cooldown_min if x.cooldown_min is defined else 45 }}"></div>
+      <div><label class="chk" style="color:var(--ink)"><input type="checkbox" name="on" value="1" {{ 'checked' if x.on is not defined or x.on }}> {{ T.on }}</label></div></div>
+    <button class="btn {{ 'org' if x.id else 'mus' }}" style="margin-top:10px">{{ T.save if x.id else T.add }}</button>
+  </form>{% endfor %}
+</div>
+<div class="card lt"><h2 class="u" style="margin:0 0 6px;font-size:22px">{{ T.loyalty }}</h2>
+  <form method="post" action="/cafe/clientes/loyalty" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="chk" style="color:var(--ink)"><input type="checkbox" name="on" value="1" {{ 'checked' if lo.on }}> {{ T.loyal_on }}</label>
+    <div><label for="l_need">{{ T.need }}</label><input id="l_need" name="need" inputmode="numeric" value="{{ lo.need }}" style="max-width:120px"></div>
+    <button class="btn org">{{ T.save }}</button></form>
+</div>
+</div>
+{% endif %}
+{% endblock %}

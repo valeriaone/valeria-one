@@ -24,6 +24,14 @@ dialog .ch{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
 dialog .ch button{min-height:40px;padding:0 14px;border-radius:999px;border:2px solid #e2d5c6;background:#fff;font:600 14px Inter,sans-serif;cursor:pointer}
 dialog .ch button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 .done{background:var(--ok);color:var(--ink);border-radius:16px;padding:14px;margin-top:12px;display:none}
+.cust{border:1px solid var(--line);border-radius:16px;padding:12px;margin:12px 0}
+.cust .row input{flex:1;min-width:0}
+.cinfo{margin-top:10px;display:flex;gap:12px;align-items:center}
+.cinfo img{width:64px;height:64px;border-radius:12px;object-fit:cover;flex:none}
+.cinfo .tg{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tg button{min-height:38px;padding:0 12px;border-radius:999px;border:2px solid var(--line);background:none;color:var(--w);font:700 13px Inter,sans-serif;cursor:pointer}
+.tg button[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--ink)}
+.stp{display:flex;gap:4px;margin-top:6px}.stp i{width:14px;height:14px;border-radius:50%;border:2px solid var(--mus)}.stp i.on{background:var(--mus)}
 @media (max-width:860px){.pos{grid-template-columns:1fr}.cart{position:static}}
 {% endblock %}
 {% block main %}
@@ -38,6 +46,9 @@ dialog .ch button[aria-pressed=true]{background:var(--ink);border-color:var(--in
     <div class="k">{{ T.new_sale }}</div>
     <div id="lines"><p class="muted">{{ T.cart_empty }}</p></div>
     <div class="big"><span>{{ T.total }}</span><span id="tot">$0</span></div>
+    <div class="cust"><label for="ctel" style="margin-top:0">{{ T.phone_lbl }}</label>
+      <div class="row"><input id="ctel" inputmode="tel" placeholder="999 123 4567"><button class="btn sm" id="cfind" type="button">{{ T.find }}</button></div>
+      <div id="cinfo"></div></div>
     <div class="pays" role="group" aria-label="{{ T.pay }}">
       <button data-p="efectivo" aria-pressed="true">{{ T.efectivo }}</button><button data-p="tarjeta" aria-pressed="false">{{ T.tarjeta }}</button><button data-p="transferencia" aria-pressed="false">{{ T.transferencia }}</button>
     </div>
@@ -45,9 +56,21 @@ dialog .ch button[aria-pressed=true]{background:var(--ink);border-color:var(--in
     <p class="small" id="trnote" hidden>{{ T.check_bank }}</p>
     <button class="btn mus" id="go" style="width:100%;margin-top:10px">{{ T.pay }}</button>
     <div class="done" id="done"></div>
+    {% if plans %}<button class="btn ghost" id="sellp" type="button" style="width:100%;margin-top:10px">+ {{ T.sell_pass }}</button>{% endif %}
   </div>
 </div>
 <dialog id="dlg"><div class="in" id="dlgin"></div></dialog>
+<dialog id="pdlg"><form class="in" id="pform" enctype="multipart/form-data">
+  <h2 class="u" style="font-size:22px;margin:0 0 6px">{{ T.sell_pass }}</h2>
+  <label for="p_plan">{{ T.plan }}</label><select id="p_plan" name="plan">{% for x in plans %}<option value="{{ x.id }}">{{ x.name }} · {{ x.price }} · {{ x.days }} {{ T.days | lower }}</option>{% endfor %}</select>
+  <label for="p_name">{{ T.customer }}</label><input id="p_name" name="name" required autocomplete="off">
+  <label for="p_tel">{{ T.phone_lbl }}</label><input id="p_tel" name="phone" inputmode="tel" required>
+  <label for="p_pay">{{ T.pay }}</label><select id="p_pay" name="pay"><option value="efectivo">{{ T.efectivo }}</option><option value="tarjeta">{{ T.tarjeta }}</option><option value="transferencia">{{ T.transferencia }}</option></select>
+  <label for="p_cash">{{ T.cash_given }}</label><input id="p_cash" name="cash" inputmode="decimal" placeholder="$">
+  <label for="p_photo">{{ T.photo_opt }}</label><input id="p_photo" name="photo" type="file" accept="image/*" capture="user">
+  <div class="row" style="margin-top:14px"><button class="btn mus" type="submit">{{ T.sell_pass }}</button><button class="btn" type="button" id="pno">{{ T.cancel }}</button></div>
+  <p class="small" id="pmsg" style="color:var(--m2)"></p>
+</form></dialog>
 {% endblock %}
 {% block script %}<script>
 {
@@ -58,6 +81,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const nm = o => (LANG === 'en' && o.name_en) || o.name;
 const fmt = m => '$' + (m / 100).toLocaleString('es-MX', {minimumFractionDigits: m % 100 ? 2 : 0, maximumFractionDigits: 2});
 let cat = MENU[0] && MENU[0].id, cart = [], pay = 'efectivo';
+let cust = null, usePass = false, redeem = false;
 const items = {}; MENU.forEach(c => c.items.forEach(i => items[i.id] = {...i, food: c.food}));
 function tabs() { $('#tabs').innerHTML = MENU.map(c => `<button data-c="${esc(c.id)}" aria-pressed="${c.id === cat}">${esc(nm(c))}</button>`).join(''); }
 function tiles() {
@@ -100,14 +124,46 @@ $('#tiles').onclick = e => {
 function add(st) { const key = JSON.stringify([st.item, st.size, st.temp, [...st.extras].sort()]); const f = cart.find(p => p.key === key); if (f) f.qty++; else cart.push({...st, key}); $('#done').style.display = 'none'; draw(); }
 $('#go').onclick = async () => {
   if (!cart.length) return; const b = $('#go'); b.disabled = true;
-  const body = new URLSearchParams({csrf: CSRF, pay, cash: pay === 'efectivo' ? $('#cash').value : '', picks: JSON.stringify(cart.map(p => ({item: p.item, size: p.size, temp: p.temp, extras: p.extras, qty: p.qty})))});
+  const body = new URLSearchParams({csrf: CSRF, pay, cash: pay === 'efectivo' ? $('#cash').value : '', phone: cust ? cust.phone : '', use_pass: usePass ? '1' : '', redeem: redeem ? '1' : '', picks: JSON.stringify(cart.map(p => ({item: p.item, size: p.size, temp: p.temp, extras: p.extras, qty: p.qty})))});
   try { const r = await fetch('/cafe/caja', {method: 'POST', body}); const j = await r.json();
     const d = $('#done'); d.style.display = 'block';
     if (!r.ok) { d.style.background = 'var(--bad)'; d.style.color = '#fff'; d.textContent = j.error || 'Error'; }
-    else { d.style.background = ''; d.style.color = ''; d.innerHTML = `<b>${esc(T.done_sale)} #${j.number} · ${esc(j.total)}</b>${j.change ? `<br>${esc(T.change)}: <b>${esc(j.change)}</b>` : ''}<br><a href="${esc(j.receipt)}" target="_blank" rel="noopener">${esc(T.receipt)}</a>`; cart = []; $('#cash').value = ''; draw(); }
+    else { d.style.background = ''; d.style.color = ''; const c = j.cafe || {}; d.innerHTML = `<b>${esc(T.done_sale)} #${j.number} · ${esc(j.total)}</b>${j.change ? `<br>${esc(T.change)}: <b>${esc(j.change)}</b>` : ''}${c.stamps != null ? `<br>${esc(T.stamps)}: <b>${c.stamps} / ${c.need}</b>` : ''}<br><a href="${esc(j.receipt)}" target="_blank" rel="noopener">${esc(T.receipt)}</a>`; cart = []; $('#cash').value = ''; usePass = redeem = false; if (cust) find(); draw(); }
   } catch (e) { $('#done').style.display = 'block'; $('#done').textContent = 'Sin conexión · Offline'; }
   b.disabled = false;
 };
+async function find() {
+  const v = $('#ctel').value.trim(); if (!v) { cust = null; $('#cinfo').innerHTML = ''; return; }
+  const r = await fetch('/cafe/cliente?tel=' + encodeURIComponent(v)); const j = await r.json();
+  if (!r.ok) { cust = null; $('#cinfo').innerHTML = `<p class="small" style="color:var(--bad)">${esc(j.error || '')}</p>`; return; }
+  cust = j; usePass = false; redeem = false; cinfo();
+}
+function cinfo() {
+  const j = cust, p = j.pass; let h = '<div class="cinfo">';
+  if (p && p.photo) h += `<img src="/cafe/pase/${esc(p.id)}/foto" alt="">`;
+  h += '<div>';
+  h += p ? `<b>${esc(p.name)}</b> · ${esc(p.plan)}<div class="small muted">${esc(T.until)} ${esc(p.ends_on)}${p.free ? ' · ' + (p.wait_min ? `${esc(T.wait)} ${p.wait_min} ${esc(T.min)}` : esc(T.free_now)) : ''}</div>` : `<div class="small muted">${esc(T.no_pass)}</div>`;
+  if (j.loyalty) h += `<div class="small" style="margin-top:6px">${esc(T.stamps)}: <b>${j.stamps} / ${j.need}</b></div><div class="stp">${Array.from({length: j.need}, (_, i) => `<i class="${i < j.stamps ? 'on' : ''}"></i>`).join('')}</div>`;
+  h += '<div class="tg">';
+  if (p) h += `<button type="button" data-t="pass" aria-pressed="${usePass}">${esc(T.use_pass)}</button>`;
+  if (j.can_redeem) h += `<button type="button" data-t="redeem" aria-pressed="${redeem}">${esc(T.redeem)}</button>`;
+  h += '</div></div></div>'; $('#cinfo').innerHTML = h;
+}
+$('#cfind').onclick = find; $('#ctel').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); find(); } });
+$('#cinfo').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === 'pass') usePass = !usePass; else redeem = !redeem; cinfo(); };
+const sp = $('#sellp');
+if (sp) {
+  sp.onclick = () => { $('#pmsg').textContent = ''; if (cust) $('#p_tel').value = $('#ctel').value; $('#pdlg').showModal(); };
+  $('#pno').onclick = () => $('#pdlg').close();
+  $('#pform').onsubmit = async e => {
+    e.preventDefault(); const fd = new FormData($('#pform')); fd.append('csrf', CSRF);
+    const r = await fetch('/cafe/pase', {method: 'POST', body: fd}); const j = await r.json();
+    if (!r.ok) { $('#pmsg').textContent = j.error || 'Error'; return; }
+    $('#pdlg').close(); $('#pform').reset(); const d = $('#done'); d.style.display = 'block'; d.style.background = ''; d.style.color = '';
+    d.innerHTML = `<b>${esc(T.sold)}: ${esc(j.plan)} · ${esc(j.total)}</b><br>${esc(T.until)} ${esc(j.until)}${j.change ? `<br>${esc(T.change)}: <b>${esc(j.change)}</b>` : ''}<br><a href="${esc(j.receipt)}" target="_blank" rel="noopener">${esc(T.receipt)}</a>`;
+    if (cust) find();
+  };
+}
 tabs(); tiles(); draw();
 }
 </script>{% endblock %}

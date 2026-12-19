@@ -2430,6 +2430,44 @@ cafe_orders = Table(                                          # an order from th
     CheckConstraint("total_minor >= 0 AND subtotal_minor >= 0 AND free_minor >= 0 AND fee_minor >= 0 AND ref_minor >= 0", name="amounts"),
 )
 Index("ix_cafe_orders_day", cafe_orders.c.business_id, cafe_orders.c.day, cafe_orders.c.status)
+cafe_passes = Table(                                          # cafe03: a monthly pass sold at the register, tied to the customer's phone (+ photo)
+    "cafe_passes", metadata, _id(), _biz(),
+    Column("plan_id", String(12), nullable=False),
+    Column("plan_name", String(60), nullable=False),
+    Column("free", Boolean, nullable=False, server_default=text("false")),       # includes the regular Americano (snapshot at sale)
+    Column("discount_bp", Integer, nullable=False, server_default=text("0")),     # % off everything else, in basis points
+    Column("cooldown_min", Integer, nullable=False, server_default=text("45")),
+    Column("name", String(120), nullable=False),
+    Column("phone", String(30), nullable=False),
+    Column("photo", LargeBinary),                             # re-encoded JPEG, staff only
+    Column("starts_on", Date, nullable=False),
+    Column("ends_on", Date, nullable=False),
+    Column("price_minor", BigInteger, nullable=False),
+    Column("sale_id", UUID(as_uuid=True), ForeignKey("pos_sales.id", ondelete="SET NULL")),
+    _ts(),
+    CheckConstraint("ends_on >= starts_on AND price_minor >= 0 AND discount_bp BETWEEN 0 AND 10000 AND cooldown_min BETWEEN 0 AND 1440", name="ok"),
+)
+Index("ix_cafe_passes_phone", cafe_passes.c.business_id, cafe_passes.c.phone, cafe_passes.c.ends_on)
+cafe_pass_uses = Table(                                       # each time a pass gave something: a free Americano or a discount
+    "cafe_pass_uses", metadata, _id(), _biz(),
+    Column("pass_id", UUID(as_uuid=True), ForeignKey("cafe_passes.id", ondelete="CASCADE"), nullable=False),
+    Column("sale_id", UUID(as_uuid=True), ForeignKey("pos_sales.id", ondelete="SET NULL")),
+    Column("kind", String(10), nullable=False),
+    Column("amount_minor", BigInteger, nullable=False),
+    _ts("used_at"),
+    CheckConstraint("kind IN ('free','discount')", name="kind"),
+)
+Index("ix_cafe_pass_uses_pass", cafe_pass_uses.c.pass_id, cafe_pass_uses.c.used_at)
+cafe_stamps = Table(                                          # loyalty: +N per paid drink, −need when a free drink is redeemed
+    "cafe_stamps", metadata, _id(), _biz(),
+    Column("phone", String(30), nullable=False),
+    Column("delta", Integer, nullable=False),
+    Column("sale_id", UUID(as_uuid=True), ForeignKey("pos_sales.id", ondelete="SET NULL")),
+    Column("order_id", UUID(as_uuid=True), ForeignKey("cafe_orders.id", ondelete="SET NULL")),
+    _ts(),
+    CheckConstraint("delta <> 0 AND delta BETWEEN -100 AND 100", name="delta"),
+)
+Index("ix_cafe_stamps_phone", cafe_stamps.c.business_id, cafe_stamps.c.phone)
 
 _engine = None
 

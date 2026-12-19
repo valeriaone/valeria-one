@@ -151,7 +151,7 @@ async def caja(request: Request):
     biz = ctx["biz"]
     with db.tx() as conn:
         pub = CF.public(biz, CF.menu(conn, biz["id"]), "")
-    return _page(request, ctx, "cafe_caja.html", "cafe_caja", menu=pub["categories"])
+    return _page(request, ctx, "cafe_caja.html", "cafe_caja", menu=pub["categories"], plans=pub["passes"], lo=pub["loyalty"])
 
 
 @router.post("/cafe/caja")
@@ -164,13 +164,14 @@ async def caja_post(request: Request):
     try:
         picks = json.loads(str(f.get("picks") or "[]"))
         given = CF.price(biz, f.get("cash"), "cash", allow_blank=True)
-        sale = CF.ring(biz, ctx["actor"], picks, str(f.get("pay") or ""), cash_given_minor=given, user_id=_uid(ctx), lang=lang)
+        sale = CF.ring(biz, ctx["actor"], picks, str(f.get("pay") or ""), cash_given_minor=given, user_id=_uid(ctx), lang=lang,
+                       phone=str(f.get("phone") or ""), use_pass=f.get("use_pass") == "1", redeem=f.get("redeem") == "1")
     except (Invalid, NotFound, ValueError) as e:
         return JSONResponse({"error": str(e) if isinstance(e, Invalid) else "pedido inválido · bad order"}, status_code=400)
     fm = _fm(biz, lang)
     return JSONResponse({"ok": True, "number": sale["number"], "total": fm(sale["total_minor"]),
                          "change": fm(sale["change_minor"]) if sale.get("change_minor") is not None else None,
-                         "receipt": POS.url(sale)})
+                         "receipt": POS.url(sale), "cafe": {k: v for k, v in (sale.get("cafe") or {}).items() if k != "notes"}})
 
 
 # ---------------------------------------------------------------- Menú (owner)
@@ -400,3 +401,114 @@ async def equipo_post(request: Request):
     except (Invalid, NotFound, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
     return _go("/cafe/equipo")
+
+
+
+# ---------------------------------------------------------------- cafe03 (v0.77.0): passes and loyalty
+W["es"].update({"clientes": "Clientes", "passes": "Pases", "sell_pass": "Vender pase", "plan": "Plan", "customer": "Cliente",
+                "phone_lbl": "Celular del cliente", "find": "Buscar", "use_pass": "Usar pase", "redeem": "Canjear bebida gratis",
+                "stamps": "Sellos", "until": "Vence", "free_now": "Americano gratis disponible", "wait": "Próximo americano gratis en",
+                "min": "min", "no_pass": "Sin pase vigente", "photo_opt": "Foto (opcional, para que no se preste)", "sold": "Pase vendido",
+                "active": "Pases vigentes", "soon": "Vencen pronto", "renew_wa": "Avisar por WhatsApp", "top": "Sellos por cliente",
+                "plans": "Planes de pase", "days": "Días", "free_reg": "Incluye americano regular gratis", "discount": "Descuento en lo demás (%)",
+                "cooldown": "Min. entre gratis", "loyalty": "Lealtad", "loyal_on": "Activar sellos (una bebida = un sello)",
+                "need": "Sellos para una bebida gratis", "new_plan": "Nuevo plan", "none": "Nada por ahora.", "left": "días"})
+W["en"].update({"clientes": "Customers", "passes": "Passes", "sell_pass": "Sell a pass", "plan": "Plan", "customer": "Customer",
+                "phone_lbl": "Customer's phone", "find": "Look up", "use_pass": "Use pass", "redeem": "Redeem free drink",
+                "stamps": "Stamps", "until": "Until", "free_now": "Free Americano available", "wait": "Next free Americano in",
+                "min": "min", "no_pass": "No active pass", "photo_opt": "Photo (optional, so it isn't shared)", "sold": "Pass sold",
+                "active": "Active passes", "soon": "Ending soon", "renew_wa": "Remind on WhatsApp", "top": "Stamps by customer",
+                "plans": "Pass plans", "days": "Days", "free_reg": "Includes a free regular Americano", "discount": "Discount on the rest (%)",
+                "cooldown": "Min. between free", "loyalty": "Loyalty", "loyal_on": "Turn stamps on (one drink = one stamp)",
+                "need": "Stamps for a free drink", "new_plan": "New plan", "none": "Nothing yet.", "left": "days"})
+_stamp_hits: dict = {}
+
+
+@router.get("/cafe/cliente")
+@_guard
+async def cliente(request: Request, tel: str = ""):
+    ctx = _need(request)
+    try:
+        with db.tx() as conn:
+            c = CF.customer(conn, ctx["biz"], tel)
+    except Invalid as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return JSONResponse(c)
+
+
+@router.post("/cafe/pase")
+@_guard
+async def pase(request: Request):
+    ctx = _need(request)
+    f = await _multi_form(request)
+    biz = ctx["biz"]
+    up = f.get("photo")
+    raw = await up.read() if hasattr(up, "read") else b""
+    try:
+        given = CF.price(biz, f.get("cash"), "cash", allow_blank=True)
+        row = CF.sell_pass(biz, ctx["actor"], str(f.get("plan") or ""), name=str(f.get("name") or ""), phone=str(f.get("phone") or ""),
+                           pay=str(f.get("pay") or ""), photo=raw or None, cash_given_minor=given, user_id=_uid(ctx))
+    except (Invalid, NotFound) as e:
+        return JSONResponse({"error": str(e) if isinstance(e, Invalid) else "plan"}, status_code=400)
+    fm = _fm(biz, _l(request, biz))
+    return JSONResponse({"ok": True, "plan": row["plan_name"], "until": row["ends_on"].isoformat(), "total": fm(row["sale"]["total_minor"]),
+                         "change": fm(row["sale"]["change_minor"]) if row["sale"].get("change_minor") is not None else None,
+                         "receipt": POS.url(row["sale"])})
+
+
+@router.get("/cafe/pase/{pid}/foto")
+@_guard
+async def pase_foto(request: Request, pid: UUID):
+    ctx = _need(request)
+    with db.tx() as conn:
+        data = CF.pass_photo(conn, ctx["biz"]["id"], pid)
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/cafe/clientes")
+@_guard
+async def clientes(request: Request):
+    ctx = _need(request)
+    biz = ctx["biz"]
+    lang = _l(request, biz)
+    with db.tx() as conn:
+        d = CF.passes(conn, biz)
+        m = CF.menu(conn, biz["id"])
+    for r in d["soon"]:
+        r["wa"] = CF.wa_link(r["phone"], CF.renew_text(biz, r, lang))
+    return _page(request, ctx, "cafe_clientes.html", "cafe_clientes", d=d, plans=CF.plans(m), lo=CF.loyalty(m))
+
+
+@router.post("/cafe/clientes/{what}")
+@_guard
+async def clientes_post(request: Request, what: str):
+    ctx = _need(request, owner=True)
+    f = await _form(request)
+    with db.tx() as conn:
+        if what == "plan":
+            CF.save_plan(conn, ctx["biz"], ctx["actor"], f, str(f.get("id") or "") or None)
+        elif what == "loyalty":
+            CF.save_loyalty(conn, ctx["biz"], ctx["actor"], f)
+        else:
+            raise NotFound("page")
+    _flash(request, "x", "ok", raw=W[_l(request, ctx["biz"])]["saved"])
+    return _go("/cafe/clientes#ajustes")
+
+
+@router.get("/c/{slug}/sellos")
+async def sellos_public(request: Request, slug: str, tel: str = ""):
+    """The website's «how many stamps do I have»: just the count, for the phone typed (rate-limited)."""
+    try:
+        biz = _cafe(slug)
+    except NotFound:
+        return JSONResponse({"error": "not found"}, status_code=404, headers=_CORS)
+    if not _limit(_stamp_hits, request, 30):
+        return JSONResponse({"error": "too many"}, status_code=429, headers=_CORS)
+    try:
+        with db.tx() as conn:
+            ph = CF.norm_phone(biz, tel)
+            lo = CF.loyalty(CF.menu(conn, biz["id"]))
+            n = CF.stamps(conn, biz["id"], ph) if lo["on"] else 0
+    except Invalid as e:
+        return JSONResponse({"error": str(e)}, status_code=400, headers=_CORS)
+    return JSONResponse({"on": lo["on"], "stamps": n, "need": lo["need"]}, headers={**_CORS, "Cache-Control": "no-store"})
