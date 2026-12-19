@@ -193,3 +193,33 @@ def test_one_migration_head(client):
     from alembic.script import ScriptDirectory
     script = ScriptDirectory.from_config(Config("alembic.ini"))
     assert script.get_heads() == ["e1c4a7b9d2f6"] and script.get_revision("e1c4a7b9d2f6").down_revision == "d7a3f1c9e5b2"
+
+
+def test_hostile_input_is_refused_cleanly(client):
+    _cafe(client)
+    tok, m, ids, oat, shot = _menu(client)
+    client.post("/cafe/menu/item", data={"csrf": tok, "id": ids["Latte"], "cat": m["cats"][0]["id"], "name": "</script><b>x", "size_price_0": "50", "on": "1"})
+    t = client.get("/cafe/caja").text
+    assert "</script><b>x" not in t and "\\u003c/script" in t                       # tojson escapes < in the register menu
+    for bad in ({"item": ids["Americano"], "extras": {"a": 1}}, {"item": ids["Americano"], "extras": "x"}, "nope", {"item": ids["Americano"], "qty": 99}):
+        r = client.post("/c/de-pinta-t/pedido", json={"name": "Ana", "phone": "9991234567", "mode": "llevar", "pay": "efectivo", "lines": [bad]})
+        assert r.status_code == 400, bad
+
+
+def test_a_second_charge_racing_the_first_is_voided_not_kept(client, monkeypatch):
+    _cafe(client)
+    tok, m, ids, *_ = _menu(client)
+    o = client.post("/c/de-pinta-t/pedido", json={"name": "Ana", "phone": "9991234567", "mode": "llevar", "pay": "tarjeta",
+                                                   "lines": [{"item": ids["Latte"], "size": 0}]}).json()
+    with db.tx() as conn:
+        oid = conn.execute(select(db.cafe_orders.c.id)).scalar()
+    biz = _biz()
+    real_get = CF.get_order
+    monkeypatch.setattr(CF, "get_order", lambda *a, **k: {**real_get(*a, **k), "paid": False})   # both taps read «not paid»
+    CF.charge(biz, "t", oid)
+    import pytest
+    with pytest.raises(CF.Invalid):
+        CF.charge(biz, "t", oid)
+    with db.tx() as conn:
+        sales = conn.execute(select(db.pos_sales).order_by(db.pos_sales.c.number)).mappings().all()
+    assert [s["status"] for s in sales] == ["paid", "void"] and o["ok"]

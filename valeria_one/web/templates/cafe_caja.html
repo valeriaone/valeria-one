@@ -51,7 +51,7 @@ dialog .ch button[aria-pressed=true]{background:var(--ink);border-color:var(--in
 {% endblock %}
 {% block script %}<script>
 {
-const MENU = {{ menu_json | safe }};
+const MENU = {{ menu | tojson }};
 const LANG = {{ lang | tojson }}, CSRF = {{ csrf | tojson }}, T = {{ T | tojson }};
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

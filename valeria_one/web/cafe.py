@@ -151,7 +151,7 @@ async def caja(request: Request):
     biz = ctx["biz"]
     with db.tx() as conn:
         pub = CF.public(biz, CF.menu(conn, biz["id"]), "")
-    return _page(request, ctx, "cafe_caja.html", "cafe_caja", menu_json=json.dumps(pub["categories"], ensure_ascii=False))
+    return _page(request, ctx, "cafe_caja.html", "cafe_caja", menu=pub["categories"])
 
 
 @router.post("/cafe/caja")

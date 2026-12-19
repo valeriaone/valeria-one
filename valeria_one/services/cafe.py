@@ -346,8 +346,10 @@ def price_lines(m: dict, picks: list, lang: str = "es") -> dict:
                 temp = "hot"
         else:
             temp = it.get("temp") or ""
-        picked = []
-        for e in (p.get("extras") or [])[:MAX_EXTRAS]:
+        picked, want = [], p.get("extras") or []
+        if not isinstance(want, list):
+            raise Invalid("pedido inválido · bad order", "lines")
+        for e in want[:MAX_EXTRAS]:
             if e not in it.get("extras", []) or e not in ext:
                 raise Invalid("un extra ya no está disponible · an extra is no longer available", "lines")
             if e not in picked:
@@ -509,13 +511,14 @@ def charge(biz: dict, actor: str, order_id: UUID, *, user_id: UUID | None = None
                     cash_given_minor=given if o["pay"] == "efectivo" else None, note=f"Pedido #{o['number']} · {o['name']}"[:300],
                     user_id=user_id)
     with db.tx() as conn:
-        n = conn.execute(update(O).where(O.c.id == o["id"], O.c.paid.is_(False))
+        n = conn.execute(update(O).where(O.c.id == o["id"], O.c.paid.is_(False), O.c.status != "cancelado")
                          .values(paid=True, sale_id=sale["id"], updated_at=func.now())).rowcount
-        if n != 1:                                             # someone charged it at the same moment: undo this sale
-            POS.void(conn, biz, actor, sale["id"], "doble cobro del mismo pedido")
-            raise Invalid("ya estaba cobrado · it was already charged", "paid")
-        log(conn, biz["id"], "cafe.order_paid", actor, o["id"], {"number": o["number"], "sale": sale["number"]})
-        return get_order(conn, biz["id"], order_id)
+        if n == 1:
+            log(conn, biz["id"], "cafe.order_paid", actor, o["id"], {"number": o["number"], "sale": sale["number"]})
+            return get_order(conn, biz["id"], order_id)
+    with db.tx() as conn:                                      # someone charged (or cancelled) it at the same moment: this sale
+        POS.void(conn, biz, actor, sale["id"], "doble cobro del mismo pedido")   # is undone in its own transaction, then refused
+    raise Invalid("ya estaba cobrado · it was already charged", "paid")
 
 
 def wa_text(biz: dict, o: dict, transfer: str, lang: str = "es") -> str:
