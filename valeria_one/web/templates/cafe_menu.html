@@ -44,14 +44,14 @@ h2{margin:0 0 6px;font-size:22px}
     {% for c in m.cats %}
     <form method="post" action="/cafe/menu/cat" class="xr"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ c.id }}">
       <input name="name" value="{{ c.name }}" aria-label="{{ T.name }}"><input name="name_en" value="{{ c.name_en }}" placeholder="{{ T.name_en }}" aria-label="{{ T.name_en }}">
-      <label class="chk" style="margin:0"><input type="checkbox" name="food" value="1" {{ 'checked' if c.food }}> ☕</label>
+      <select name="kind" aria-label="{{ T.kind }}"><option value="drink">{{ T.k_drink }}</option><option value="food" {{ 'selected' if c.food }}>{{ T.k_food }} ☕</option><option value="snack" {{ 'selected' if c.snack and not c.food }}>{{ T.k_snack }}</option></select>
       <button class="btn sm">{{ T.save }}</button>
       <button class="btn sm ghost" formaction="/cafe/menu/cat_del">{{ T.delete }}</button></form>
     {% endfor %}
     <form method="post" action="/cafe/menu/cat" class="xr"><input type="hidden" name="csrf" value="{{ csrf }}">
       <input name="name" placeholder="{{ T.new_cat }}" aria-label="{{ T.new_cat }}" required><input name="name_en" placeholder="{{ T.name_en }}" aria-label="{{ T.name_en }}">
-      <label class="chk" style="margin:0"><input type="checkbox" name="food" value="1"> ☕</label><button class="btn sm mus">{{ T.add }}</button><span></span></form>
-    <p class="small muted">☕ = {{ T.food }}</p>
+      <select name="kind" aria-label="{{ T.kind }}"><option value="drink">{{ T.k_drink }}</option><option value="food">{{ T.k_food }} ☕</option><option value="snack">{{ T.k_snack }}</option></select><button class="btn sm mus">{{ T.add }}</button><span></span></form>
+    <p class="small muted">{{ T.k_drink }} = {{ T.k_drink_h }} · {{ T.k_food }} ☕ = {{ T.food }} · {{ T.k_snack }} = {{ T.k_snack_h }}</p>
   </div>
 
   <div class="card" id="extras">

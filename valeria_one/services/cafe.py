@@ -1,7 +1,9 @@
 """cafe01 (v0.76.0): a café's own admin (Tad 2026-12-19 «usm go build the admin» — De Pinta con Valé, a student café).
 
 The menu is ONE document per café (cafe_menus.data), edited only by the owner:
-  cats    [{id, name, name_en, food}]            food = buying one of these makes a regular Americano free
+  cats    [{id, name, name_en, food, snack}]     food = buying one of these makes a regular Americano free;
+                                                 snack (snack01, v0.79.1) = sold, but no free Americano and no stamps
+                                                 (marquesitas); neither = a drink (stamps, can be the free drink)
   extras  [{id, name, name_en, price_minor, on}] oat milk +$10, extra shot +$15… reused on any item
   items   [{id, cat, name, name_en, desc, desc_en, photo, sizes:[{name, name_en, price_minor}], temp, extras:[ids],
             free_with_food, on}]                 temp: "" | hot | cold | both; on = false hides it everywhere
@@ -132,14 +134,17 @@ def _names(data: dict, n: int = 60) -> tuple[str, str]:
 def save_cat(conn: Connection, biz: dict, actor: str, data: dict, cat_id: str | None = None) -> dict:
     m = _lock(conn, biz)
     name, name_en = _names(data)
-    food = str(data.get("food") or "") in ("1", "on", "true", "True")
+    kind = str(data.get("kind") or "")
+    if kind not in ("drink", "food", "snack"):                 # old form: the ☕ checkbox only
+        kind = "food" if str(data.get("food") or "") in ("1", "on", "true", "True") else "drink"
+    food, snack = kind == "food", kind == "snack"
     if cat_id:
         c = _find(m["cats"], cat_id, "category")
-        c.update(name=name, name_en=name_en, food=food)
+        c.update(name=name, name_en=name_en, food=food, snack=snack)
     else:
         if len(m["cats"]) >= MAX_CATS:
             raise Invalid(f"hasta {MAX_CATS} categorías · up to {MAX_CATS} categories", "name")
-        m["cats"].append({"id": _sid(), "name": name, "name_en": name_en, "food": food})
+        m["cats"].append({"id": _sid(), "name": name, "name_en": name_en, "food": food, "snack": snack})
     return _save(conn, biz, actor, m, "cat")
 
 
@@ -378,7 +383,7 @@ def price_lines(m: dict, picks: list, lang: str = "es") -> dict:
         bits += [((ext[e].get("name_en") if en else "") or ext[e]["name"]) for e in picked]
         desc = nm + (" (" + ", ".join(b for b in bits if b) + ")" if any(bits) else "")
         line = {"item": it["id"], "description": desc[:200], "qty": qty, "unit_minor": unit, "free_minor": 0,
-                "base_minor": it["sizes"][0]["price_minor"], "drink": not cats.get(it["cat"], {}).get("food"),
+                "base_minor": it["sizes"][0]["price_minor"], "drink": not (cats.get(it["cat"], {}).get("food") or cats.get(it["cat"], {}).get("snack")),
                 "regular": bool(it.get("free_with_food"))}
         lines.append(line)
         if cats.get(it["cat"], {}).get("food"):
