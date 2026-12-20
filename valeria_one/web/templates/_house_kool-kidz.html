@@ -33,3 +33,71 @@ html[data-house="kk"]:not(#vo) .btn.dark{background:#2B2140;color:#fff;border-co
 html[data-house="kk"]:not(#vo) .btn.acc{background:#E2479A;border-color:#2B2140;color:#fff}
 html[data-house="kk"]:not(#vo) .k,html[data-house="kk"]:not(#vo) label{letter-spacing:1px}
 </style>
+
+{#- kkoffanim01 (Tad «usm go add more animations to the office»): motion for KOOL KIDZ's own sign-in + salon admin only -#}
+<style>
+html[data-house="kk"]:not(#vo) .kkmark .kkw b{display:inline-block;animation:kkpop .6s cubic-bezier(.3,1.6,.5,1) both}
+html[data-house="kk"]:not(#vo) .kkmark .kkw b:nth-child(2){animation-delay:.06s}html[data-house="kk"]:not(#vo) .kkmark .kkw b:nth-child(3){animation-delay:.12s}
+html[data-house="kk"]:not(#vo) .kkmark .kkw b:nth-child(4){animation-delay:.18s}html[data-house="kk"]:not(#vo) .kkmark .kkw b:nth-child(6){animation-delay:.3s}
+html[data-house="kk"]:not(#vo) .kkmark .kkw b:nth-child(7){animation-delay:.36s}html[data-house="kk"]:not(#vo) .kkmark .kkw b:nth-child(8){animation-delay:.42s}
+html[data-house="kk"]:not(#vo) .kkmark .kkw b:nth-child(9){animation-delay:.48s}
+html[data-house="kk"]:not(#vo) .kkmark .kkw b:hover{animation:kkwig .5s ease-in-out}
+@keyframes kkpop{0%{opacity:0;transform:translateY(18px) scale(.5)}100%{opacity:1;transform:none}}
+@keyframes kkwig{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg) scale(1.15)}75%{transform:rotate(12deg) scale(1.1)}}
+/* menu: items slide in, bounce on hover, the active one breathes */
+html[data-house="kk"]:not(#vo) .side a.nv{animation:kkin .45s cubic-bezier(.2,1.3,.4,1) both;transition:transform .2s,background .2s}
+html[data-house="kk"]:not(#vo) .side a.nv:hover{transform:translateX(6px)}
+html[data-house="kk"]:not(#vo) .side a.nv:hover span{display:inline-block;animation:kkwig .5s ease-in-out}
+@keyframes kkin{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+/* cards and stat tiles rise in, one after another; visits slide in */
+html[data-house="kk"]:not(#vo) main .card,html[data-house="kk"]:not(#vo) main .stat{animation:kkrise .55s cubic-bezier(.2,1.3,.4,1) both}
+html[data-house="kk"]:not(#vo) main .stat:hover,html[data-house="kk"]:not(#vo) main .card:hover{transform:translateY(-3px);transition:transform .2s}
+html[data-house="kk"]:not(#vo) main .vt{animation:kkin .5s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes kkrise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+html[data-house="kk"]:not(#vo) .top h1{animation:kkpop .6s cubic-bezier(.3,1.6,.5,1) both}
+/* buttons: lift on hover, squish on press, the dark (charge) buttons shine */
+html[data-house="kk"]:not(#vo) .btn{transition:transform .15s,box-shadow .15s}
+html[data-house="kk"]:not(#vo) .btn:hover{transform:translateY(-2px)}
+html[data-house="kk"]:not(#vo) .btn:active{transform:translateY(2px) scale(.97);box-shadow:0 1px 0 #2B2140}
+html[data-house="kk"]:not(#vo) .btn.dark{position:relative;overflow:hidden}
+html[data-house="kk"]:not(#vo) .btn.dark::after{content:"";position:absolute;top:0;left:-70%;width:45%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-18deg);animation:kkshine 4.5s ease-in-out infinite}
+@keyframes kkshine{0%,70%{left:-70%}90%,100%{left:130%}}
+/* 🧒 waves, the sensitivity/allergy lines blink once to be seen */
+html[data-house="kk"]:not(#vo) .kidl{animation:kkin .5s .2s both}
+html[data-house="kk"]:not(#vo) main .warn{animation:kkflash 1.2s ease-in-out .5s 2}
+@keyframes kkflash{0%,100%{opacity:1}50%{opacity:.35}}
+/* Club Kool: the dots fill one by one; a full card bounces */
+html[data-house="kk"]:not(#vo) .dots i.on{animation:kkdot .4s cubic-bezier(.3,1.8,.5,1) both}
+@keyframes kkdot{from{transform:scale(0)}to{transform:scale(1)}}
+html[data-house="kk"]:not(#vo) .pill.paid{animation:kkbounce 1s ease-in-out infinite}
+html[data-house="kk"]:not(#vo) #kfree{animation:kkbounce 1.2s ease-in-out infinite}
+@keyframes kkbounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+/* the prize reminder pops and its gift wobbles */
+html[data-house="kk"]:not(#vo) .prize{animation:kkpop .6s cubic-bezier(.3,1.6,.5,1) both,kkwob 1.6s ease-in-out .7s 3}
+@keyframes kkwob{0%,100%{transform:rotate(0)}25%{transform:rotate(-1.5deg)}75%{transform:rotate(1.5deg)}}
+/* sign-in: soap bubbles drift up behind the box */
+html[data-house="kk"]:not(#vo) .kkbub{position:fixed;bottom:-70px;z-index:0;border-radius:50%;border:2px solid rgba(255,255,255,.95);background:radial-gradient(circle at 30% 28%,#fff 0 12%,rgba(255,255,255,.35) 30%,rgba(190,230,255,.18) 60%,rgba(255,180,230,.25));pointer-events:none;animation:kkup linear infinite}
+@keyframes kkup{to{transform:translate(var(--sw),-115vh)}}
+html[data-house="kk"]:not(#vo) .auth{position:relative;z-index:1}
+@media (prefers-reduced-motion:reduce){html[data-house="kk"] *,html[data-house="kk"] *::after{animation:none!important;transition:none!important}html[data-house="kk"] .kkbub{display:none}}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded',function(){
+ if(document.documentElement.getAttribute('data-house')!=='kk')return;
+ var RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ // stagger: menu items, cards, tiles, visits, stamps
+ [].forEach.call(document.querySelectorAll('.side a.nv'),function(e,i){e.style.animationDelay=(i*.04)+'s'});
+ [].forEach.call(document.querySelectorAll('main .stat,main .card'),function(e,i){e.style.animationDelay=(.05+i*.07)+'s'});
+ [].forEach.call(document.querySelectorAll('main .vt'),function(e,i){e.style.animationDelay=(.2+i*.08)+'s'});
+ [].forEach.call(document.querySelectorAll('.dots i.on'),function(e,i){e.style.animationDelay=(.4+i*.15)+'s'});
+ // today's numbers count up (Hoy tiles)
+ if(!RM)[].forEach.call(document.querySelectorAll('main .stat b'),function(b){var t=b.textContent,m=t.match(/[\d,.]+/);if(!m)return;
+  var num=parseFloat(m[0].replace(/,/g,''));if(!num)return;var dec=(m[0].split('.')[1]||'').length,st=null;
+  function f(n){var s=n.toFixed(dec);if(m[0].indexOf(',')>=0)s=s.replace(/\B(?=(\d{3})+(?!\d))/g,',');return t.replace(m[0],s)}
+  function step(ts){st=st||ts;var p=Math.min(1,(ts-st)/900);b.textContent=f(num*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(step)}
+  b.textContent=f(0);requestAnimationFrame(step)});
+ // sign-in: bubbles
+ if(!RM&&document.querySelector('.auth')){for(var i=0;i<12;i++){var e=document.createElement('span');e.className='kkbub';var sz=14+Math.random()*44,d=12+Math.random()*10;
+  e.style.cssText='width:'+sz+'px;height:'+sz+'px;left:'+(Math.random()*100)+'%;--sw:'+(Math.random()*80-40).toFixed(0)+'px;animation-duration:'+d+'s;animation-delay:'+(-Math.random()*d)+'s';document.body.appendChild(e)}}
+});
+</script>

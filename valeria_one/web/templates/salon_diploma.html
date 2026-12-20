@@ -22,7 +22,14 @@ h1{font:400 clamp(34px,6vw,70px)/1 "Luckiest Guy",sans-serif;color:#E2479A;margi
 .foot div{flex:1;border-top:2px solid #2B2140;padding-top:6px;font:800 clamp(13px,1.5vw,16px) Nunito,sans-serif}
 .foot span{display:block;font:400 clamp(16px,2vw,22px) "Gochi Hand",cursive}
 .lock{position:absolute;right:7%;bottom:9%;width:120px;height:120px;border:3px dashed #2B2140;border-radius:50%;display:grid;place-items:center;font:600 13px Nunito,sans-serif;padding:10px;transform:rotate(-8deg)}
-@media print{.bar{display:none}body{background:#fff}.sheet{width:100%;height:100vh;aspect-ratio:auto;margin:0;border-radius:0}}
+/* kkoffanim01: balloons float, the name writes in, confetti once */
+.bal{animation:bfloat 4s ease-in-out infinite}.bal:nth-of-type(2){animation-delay:-1s}.bal:nth-of-type(3){animation-delay:-2s}.bal:nth-of-type(4){animation-delay:-3s}
+@keyframes bfloat{0%,100%{translate:0 0}50%{translate:0 -14px}}
+.kid{animation:kwrite 1.6s ease-out both .3s;clip-path:inset(0 100% 0 0)}@keyframes kwrite{to{clip-path:inset(0 0 0 0)}}
+.cf{position:fixed;top:-20px;width:10px;height:16px;border-radius:3px;pointer-events:none;animation:cfall linear forwards;z-index:9}
+@keyframes cfall{to{transform:translate(var(--x),110vh) rotate(var(--r))}}
+@media (prefers-reduced-motion:reduce){.bal,.kid{animation:none;clip-path:none}.cf{display:none}}
+@media print{.bar{display:none}.cf{display:none}.kid{clip-path:none;animation:none}body{background:#fff}.sheet{width:100%;height:100vh;aspect-ratio:auto;margin:0;border-radius:0}}
 </style></head>
 <body>
 <div class="bar"><button onclick="print()">🖨️ {{ T.print }}</button><a href="/salon">← {{ T.hoy }}</a></div>
@@ -38,4 +45,6 @@ h1{font:400 clamp(34px,6vw,70px)/1 "Luckiest Guy",sans-serif;color:#E2479A;margi
   <div class="foot"><div><span>{{ dp.date }}</span>{{ 'Fecha' if lang == 'es' else 'Date' }}</div><div><span dir="auto">{{ dp.stylist or '&nbsp;'|safe }}</span>{{ 'Estilista' if lang == 'es' else 'Stylist' }}</div></div>
   <div class="lock">{{ 'Mi primer mechón' if lang == 'es' else 'My first lock of hair' }}</div>
 </div>
+<script>if(!matchMedia('(prefers-reduced-motion: reduce)').matches){var C=['#F5DE54','#E2479A','#2A9FD6','#3DB54A','#9B6BC0','#F06A35'];
+for(var i=0;i<60;i++){var e=document.createElement('i');e.className='cf';e.style.cssText='left:'+(Math.random()*100)+'%;background:'+C[i%6]+';--x:'+(Math.random()*160-80).toFixed(0)+'px;--r:'+(Math.random()*720-360).toFixed(0)+'deg;animation-duration:'+(2.5+Math.random()*2.5)+'s;animation-delay:'+(Math.random()*1.2)+'s';document.body.appendChild(e);setTimeout(function(x){return function(){x.remove()}}(e),6500)}}</script>
 </body></html>
