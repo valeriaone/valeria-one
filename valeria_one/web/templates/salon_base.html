@@ -37,13 +37,14 @@ input,select,textarea{width:100%;font:inherit;padding:11px 14px;border:1px solid
  main{padding:20px 16px 50px}.top h1{font-size:36px}}
 {% block style %}{% endblock %}
 </style>
+{% if house %}{% include '_house_' ~ house ~ '.html' %}{% endif %}{#- kklook01: a salon with its own look wears it here too -#}
 </head>
 <body>
 <div class="mbar"><button class="btn sm" onclick="document.querySelector('.side').classList.toggle('open')" aria-label="Menú">☰</button>
-  <span class="disp" style="font-size:20px;letter-spacing:3px;text-transform:uppercase">{{ biz.name }}</span><span></span></div>
+  {% if house %}<span>{% include '_house_' ~ house ~ '_mark.html' %}</span>{% else %}<span class="disp" style="font-size:20px;letter-spacing:3px;text-transform:uppercase">{{ biz.name }}</span>{% endif %}<span></span></div>
 <div class="shell">
 <aside class="side">
-  <div class="brand">{{ biz.name }}</div>
+  {% if house %}<div class="brand" style="letter-spacing:0;text-transform:none">{% include '_house_' ~ house ~ '_mark.html' %}</div>{% else %}<div class="brand">{{ biz.name }}</div>{% endif %}
   {% set NAV = [('salon_hoy','/salon','◷','hoy',0),('salon_agenda','/salon/agenda','▦','agenda',0),('salon_caja','/salon/caja','$','caja',0),
                  ('salon_clientas','/salon/clientas','♡','clientas',0),('salon_whatsapp','/salon/whatsapp','✉','whatsapp',0),
                  ('salon_paquetes','/salon/paquetes','❖','paquetes',0),('salon_resenas','/salon/resenas','★','resenas',0),
