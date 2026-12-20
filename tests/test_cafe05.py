@@ -126,4 +126,4 @@ def test_one_migration_head(client):
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["b4f1e8d3c7a2"] and script.get_revision("b4f1e8d3c7a2").down_revision == "f2d8b6c1a9e4"
+    assert len(script.get_heads()) == 1 and script.get_revision("b4f1e8d3c7a2").down_revision == "f2d8b6c1a9e4"   # kidsalon01 sits on top
