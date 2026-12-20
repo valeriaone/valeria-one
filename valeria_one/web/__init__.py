@@ -1941,6 +1941,10 @@ async def book_submit(request: Request, slug: str, service_id: UUID):
                       email=(f.get("email") or "").strip() or None, marketing_consent=f.get("consent") == "1",
                       notes=f.get("notes", ""), staff_id=f.get("staff") or None, party=party)
         _friend_came(request, conn, ctx["biz"], res["contact"], "booking")
+        from ..services import salonkids as KS              # kidsalon01: a kids' salon asks which child the visit is for
+        if KS.on(ctx["biz"]) and (f.get("kid") or "").strip():
+            KS.visit_kid_named(conn, ctx["biz"], f"customer:{res['contact']['id']}" if res.get("contact") else "customer",
+                               res["appointment"], f["kid"])
     a = res["appointment"]
     from ..services import bookpay as BP                     # bk01: the deposit's pay link (the business's own account)
     lang = _lang(request, ctx["biz"])

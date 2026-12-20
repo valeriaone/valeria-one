@@ -1,0 +1,41 @@
+{#- kidsalon01: the first-haircut diploma — printed on letter paper, landscape; the salon's name, the child, the date, the stylist -#}
+<!doctype html>
+<html lang="{{ lang }}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>{{ T.diploma_t }} · {{ biz.name }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Gochi+Hand&family=Great+Vibes&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+@page{size:letter landscape;margin:0}
+*{box-sizing:border-box}body{margin:0;background:#FFF8EE;font-family:Nunito,system-ui,sans-serif;color:#2B2140}
+.bar{display:flex;gap:10px;justify-content:center;padding:14px}.bar a,.bar button{font:800 15px Nunito,sans-serif;padding:10px 20px;border-radius:999px;border:3px solid #2B2140;background:#F5DE54;color:#2B2140;cursor:pointer;text-decoration:none}
+.sheet{width:min(1056px,100%);aspect-ratio:11/8.5;margin:0 auto 30px;background:#fff;border:12px solid #E29E3B;border-radius:28px;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4% 6%}
+.sheet::before{content:"";position:absolute;inset:12px;border:4px dashed #E2479A;border-radius:18px;pointer-events:none}
+.bal{position:absolute;width:70px;height:86px;border-radius:50%;border:3px solid #2B2140}.bal::after{content:"";position:absolute;left:50%;bottom:-40px;width:2px;height:40px;background:#2B2140}
+.biz{font:400 clamp(30px,5vw,54px)/1 "Luckiest Guy",sans-serif;letter-spacing:.02em}
+.biz b{font-weight:400;-webkit-text-stroke:2px #2B2140;paint-order:stroke fill;text-shadow:3px 4px 0 #2B2140}
+h1{font:400 clamp(34px,6vw,70px)/1 "Luckiest Guy",sans-serif;color:#E2479A;margin:3% 0 1%;-webkit-text-stroke:2px #2B2140;paint-order:stroke fill;text-shadow:3px 4px 0 #2B2140}
+.for{font:400 clamp(18px,2.4vw,26px) "Gochi Hand",cursive}
+.kid{font:400 clamp(44px,8vw,92px)/1.1 "Great Vibes",cursive;color:#2B2140;border-bottom:3px solid #2B2140;padding:0 30px;margin:1% 0 2%;min-width:50%}
+.why{font:600 clamp(15px,1.8vw,20px) Nunito,sans-serif;max-width:70%}
+.foot{display:flex;justify-content:space-between;gap:30px;width:80%;margin-top:5%}
+.foot div{flex:1;border-top:2px solid #2B2140;padding-top:6px;font:800 clamp(13px,1.5vw,16px) Nunito,sans-serif}
+.foot span{display:block;font:400 clamp(16px,2vw,22px) "Gochi Hand",cursive}
+.lock{position:absolute;right:7%;bottom:9%;width:120px;height:120px;border:3px dashed #2B2140;border-radius:50%;display:grid;place-items:center;font:600 13px Nunito,sans-serif;padding:10px;transform:rotate(-8deg)}
+@media print{.bar{display:none}body{background:#fff}.sheet{width:100%;height:100vh;aspect-ratio:auto;margin:0;border-radius:0}}
+</style></head>
+<body>
+<div class="bar"><button onclick="print()">🖨️ {{ T.print }}</button><a href="/salon">← {{ T.hoy }}</a></div>
+<div class="sheet">
+  <span class="bal" style="left:5%;top:8%;background:#F5DE54"></span><span class="bal" style="left:11%;top:4%;background:#2A9FD6;transform:rotate(-8deg)"></span>
+  <span class="bal" style="right:6%;top:6%;background:#3DB54A;transform:rotate(10deg)"></span><span class="bal" style="right:12%;top:12%;background:#E2479A"></span>
+  {%- set cols = ['#F5DE54','#E2479A','#2A9FD6','#3DB54A','#9B6BC0','#F06A35'] -%}
+  <div class="biz">{% for ch in biz.name %}{% if ch == ' ' %}&nbsp;{% else %}<b style="color:{{ cols[loop.index0 % 6] }}">{{ ch }}</b>{% endif %}{% endfor %}</div>
+  <h1>{{ T.diploma_t }}</h1>
+  <div class="for">{{ 'Este diploma se otorga con mucho cariño a' if lang == 'es' else 'This diploma is proudly given to' }}</div>
+  <div class="kid" dir="auto">{{ dp.kid.name if dp.kid else '' }}&nbsp;</div>
+  <div class="why">{{ 'Por su gran valentía y paciencia en su primer corte de cabello.' if lang == 'es' else 'For being so brave and patient at their very first haircut.' }}</div>
+  <div class="foot"><div><span>{{ dp.date }}</span>{{ 'Fecha' if lang == 'es' else 'Date' }}</div><div><span dir="auto">{{ dp.stylist or '&nbsp;'|safe }}</span>{{ 'Estilista' if lang == 'es' else 'Stylist' }}</div></div>
+  <div class="lock">{{ 'Mi primer mechón' if lang == 'es' else 'My first lock of hair' }}</div>
+</div>
+</body></html>

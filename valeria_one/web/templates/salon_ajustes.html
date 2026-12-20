@@ -29,6 +29,9 @@
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input id="dep" name="deposit" inputmode="decimal" placeholder="{{ T.deposit_none }}" value="{{ '%.2f'|format(dep/100) if dep else '' }}" style="max-width:160px"><button class="btn sm dark">{{ T.save }}</button></div>
     <p class="small muted">{{ T.deposit_help }}{% if not mp %} {{ T.mp_first }}{% endif %}</p></form>
 </div>
+{% if kids_on %}<form method="post" class="card" id="clubkool" style="max-width:460px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="kidcard">
+  <div class="k">{{ T.kidcard }}</div><p class="small muted">{{ T.kidcard_intro }}</p>
+  <label for="kneed">{{ T.kidcard_need }}</label><div style="display:flex;gap:6px;align-items:center"><input id="kneed" name="need" inputmode="numeric" value="{{ kneed }}" style="max-width:100px"><button class="btn sm dark">{{ T.save }}</button></div></form>{% endif %}
 <form method="post" class="card" style="max-width:460px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="mypw">
   <div class="k">{{ T.my_pw }}</div>
   <label for="cp">{{ T.current_pw }}</label><input id="cp" name="current" type="password" autocomplete="current-password" required>

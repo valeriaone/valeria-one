@@ -49,6 +49,7 @@ dialog{border:0;border-radius:22px;padding:24px;width:min(440px,92vw);box-shadow
     <label for="f-svc">{{ T.service }}</label><select id="f-svc" name="service">{% for s in svcs %}<option value="{{ s.id }}">{{ s.name }} · {{ s.minutes }} min</option>{% endfor %}</select>
     <label for="f-name">{{ T.client }}</label><input id="f-name" name="name" maxlength="200" value="{{ trial.client if trial else '' }}">
     <label for="f-ph">{{ T.phone }}</label><input id="f-ph" name="phone" inputmode="tel" value="{{ trial.phone if trial else '' }}">
+    {% if kids_on %}<label for="f-kid">🧒 {{ T.kid }}</label><input id="f-kid" name="kid" maxlength="120" autocomplete="off">{% endif %}
     <div id="wt" hidden><label for="f-part">{{ T.part }}</label><select id="f-part" name="part"><option value="">{{ T.any_time }}</option><option value="manana">{{ T.morning }}</option><option value="tarde">{{ T.afternoon }}</option></select></div>
     <div id="hm-box"><label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="f-home" name="home" value="1" style="width:auto"> 🏠 {{ T.home }}</label>
       <div id="hm" hidden><label for="f-addr">{{ T.address }}</label><input id="f-addr" name="address" maxlength="300" autocomplete="street-address">

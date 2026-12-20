@@ -2300,6 +2300,34 @@ salon_arrivals = Table(                                       # «llegó»: the 
     Column("arrived_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
+# ---------------------------------------------------------------- kidsalon01 (v0.80.0): a kids' salon (KOOL KIDZ) — the children under the parent,
+# which child each visit was for, and the Club Kool card (a stamp per paid visit; N stamps = the next cut free)
+salon_kids = Table(                                           # a child of a client (the parent is the contact)
+    "salon_kids", metadata, _id(), _biz(),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False),
+    Column("name", String(120), nullable=False),
+    Column("birthday", Date),
+    Column("likes", Text, nullable=False, server_default=""),          # how they like their cut, what calms them
+    Column("sensitivity", Text, nullable=False, server_default=""),    # afraid of the clippers, sensory, needs a break…
+    Column("allergies", Text, nullable=False, server_default=""),
+    _ts(),
+)
+Index("ix_salon_kids_contact", salon_kids.c.business_id, salon_kids.c.contact_id)
+salon_visit_kids = Table(                                     # the child a visit was for
+    "salon_visit_kids", metadata,
+    Column("appointment_id", UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="CASCADE"), primary_key=True),
+    _biz(),
+    Column("kid_id", UUID(as_uuid=True), ForeignKey("salon_kids.id", ondelete="CASCADE"), nullable=False),
+)
+salon_kidcard = Table(                                        # Club Kool stamps, a ledger by parent (+1 per paid visit, −N on a free cut)
+    "salon_kidcard", metadata, _id(), _biz(),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False),
+    Column("delta", Integer, nullable=False),
+    Column("checkout_id", UUID(as_uuid=True), ForeignKey("salon_checkouts.id", ondelete="SET NULL")),
+    _ts(),
+)
+Index("ix_salon_kidcard_contact", salon_kidcard.c.business_id, salon_kidcard.c.contact_id)
+
 # ---------------------------------------------------------------- salon71 (v0.71): the client's record (photos) and signed consents
 salon_photos = Table(                                         # before/after photos of a client (staff only)
     "salon_photos", metadata, _id(), _biz(),

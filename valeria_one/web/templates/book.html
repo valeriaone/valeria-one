@@ -71,6 +71,7 @@
         <h3>{{ _('book_your_details') }}</h3>
         <label>{{ _('name') }}</label><input name="name" required maxlength="200" autocomplete="name">
         <label>{{ _('phone') }} (WhatsApp)</label><input name="phone" required inputmode="tel" autocomplete="tel" placeholder="+{{ country.phone_cc }}">
+        {% if (biz.features or {}).get('kids_salon') %}<label for="bk-kid">{{ 'Nombre del niño o niña' if lang == 'es' else "Child's name" }}</label><input id="bk-kid" name="kid" maxlength="120" autocomplete="off">{% endif %}
         <label>{{ _('email') }}</label><input name="email" type="email" autocomplete="email">
         <label>{{ _('book_note') }}</label><textarea name="notes" maxlength="1000" style="min-height:60px"></textarea>
         <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-5000px" aria-hidden="true">

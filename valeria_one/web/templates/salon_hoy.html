@@ -6,6 +6,7 @@
 .vt{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 4px;border-top:1px solid var(--line)}
 .vt:first-child{border-top:0}.vt .h{font:300 21px Jost,sans-serif}.vt .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .warn{color:var(--bad);font-size:13px}
+.kidl{font-size:14px;margin:2px 0}
 @media (max-width:640px){.vt{grid-template-columns:60px minmax(0,1fr)}.vt .acts{grid-column:1/-1;justify-content:flex-start}}
 {% endblock %}
 {% block main %}
@@ -22,6 +23,9 @@
   <div class="vt">
     <div class="h">{{ v.hm }}</div>
     <div><b dir="auto">{{ v.client or '—' }}</b> <span class="pill {{ v.state }}">{{ T[v.state] }}</span>
+      {% if v.kid %}<div class="kidl">🧒 <b dir="auto">{{ v.kid.name }}</b>{% if v.kid.age is not none %} · {{ v.kid.age }} {{ T.kid_age1 if v.kid.age == 1 else T.kid_age }}{% endif %}{% if v.kid.likes %} · <span class="muted" dir="auto">{{ v.kid.likes }}</span>{% endif %}</div>
+        {% if v.kid.sensitivity %}<div class="warn">💛 <span dir="auto">{{ v.kid.sensitivity }}</span></div>{% endif %}
+        {% if v.kid.allergies %}<div class="warn">⚠️ {{ T.kid_allergies }}: <span dir="auto">{{ v.kid.allergies }}</span></div>{% endif %}{% endif %}
       <div class="small muted">{{ v.title }}{% if v.stylist %} · {{ v.stylist }}{% endif %} · {{ v.hm }}–{{ v.end }}</div>
       {% for w in v.warnings %}<div class="warn">⚠️ {{ w }}</div>{% endfor %}
       {% if v.skin_pending %}<div class="warn">● {{ T.skin_pending }}</div>{% endif %}
@@ -32,6 +36,7 @@
     <div class="acts">
       {% if v.state == 'coming' %}<form method="post" action="/salon/cita/{{ v.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="arrived"><button class="btn sm">{{ T.arrived }}</button></form>{% endif %}
       {% if v.state in ('coming','here','done') %}<a class="btn sm dark" href="/salon/caja?cita={{ v.id }}">{{ T.charge }}</a>{% endif %}
+      {% if kids_on and v.first_cut %}<a class="btn sm" href="/salon/diploma/{{ v.id }}">🎓 {{ T.diploma }}</a>{% endif %}
       {% if v.state == 'coming' %}<form method="post" action="/salon/cita/{{ v.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="no_show"><button class="btn sm">{{ T.noshow }}</button></form>{% endif %}
     </div>
   </div>

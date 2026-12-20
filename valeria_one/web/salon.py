@@ -19,6 +19,7 @@ from ..services import Invalid, NotFound
 from ..services import inventory as INV
 from ..services import salon as SA
 from ..services import salonplus as SP4
+from ..services import salonkids as KS
 from . import _ctx, _flash, _form, _go, _guard, _lang, render
 
 router = APIRouter(include_in_schema=False)
@@ -106,7 +107,14 @@ async def hoy(request: Request):
     for v in board["visits"]:
         v["hm"] = v["starts_at"].astimezone(tz).strftime("%H:%M")
         v["end"] = v["ends_at"].astimezone(tz).strftime("%H:%M")
-    return _page(request, ctx, "salon_hoy.html", "salon_hoy", b=board, d=d, pend=pend)
+    if KS.on(biz):                                             # kidsalon01: which child, their age and what to watch for
+        with db.tx() as conn:
+            kv = KS.visit_kids(conn, biz["id"], [v["id"] for v in board["visits"]])
+        for v in board["visits"]:
+            k = kv.get(v["id"])
+            v["kid"] = k and {**k, "age": KS.age(k.get("birthday"), d)}
+            v["first_cut"] = "primer corte" in (v.get("title") or "").lower()
+    return _page(request, ctx, "salon_hoy.html", "salon_hoy", b=board, d=d, pend=pend, kids_on=KS.on(biz))
 
 
 @router.post("/salon/cita/{appt_id}")
@@ -182,7 +190,7 @@ async def agenda(request: Request):
     homes = [str(s["id"]) for s in svcs if (sopts.get(s["id"]) or {}).get("home")]
     return _page(request, ctx, "salon_agenda.html", "salon_agenda", d=d, view=view, cols=cols, rows=rows, blocks=blocks,
                  people=people, svcs=svcs, sid=sid, trial=trial, wl=wl, homes=homes, prev=(d - timedelta(days=7 if view == "week" else 1)).isoformat(),
-                 nxt=(d + timedelta(days=7 if view == "week" else 1)).isoformat(), today=SA.today(biz).isoformat())
+                 nxt=(d + timedelta(days=7 if view == "week" else 1)).isoformat(), today=SA.today(biz).isoformat(), kids_on=KS.on(biz))
 
 
 def _at(biz: dict, day: str, hm: str) -> datetime:
@@ -214,12 +222,14 @@ async def agenda_post(request: Request):
                 home = f.get("home") == "1"
                 if home and not " ".join(f.get("address", "").split()):
                     raise Invalid("Escriba la dirección · Write the address", "address")
-                SA.book(conn, biz, ctx["actor"], service_id=UUID(f["service"]), start=_at(biz, f["day"], f["hm"]), staff_id=staff,
+                ap = SA.book(conn, biz, ctx["actor"], service_id=UUID(f["service"]), start=_at(biz, f["day"], f["hm"]), staff_id=staff,
                         name=f.get("name", ""), phone=f.get("phone", ""), note=f.get("note", ""),
                         home_address=f.get("address", "") if home else "",
                         travel_minor=_price(f.get("travel", ""), biz["currency"]) if home else None,
                         travel_minutes=(f.get("travel_minutes") or 0) if home else 0,
                         trial_of=UUID(f["trial_of"]) if f.get("trial_of") else None)
+                if KS.on(biz) and (f.get("kid") or "").strip():      # kidsalon01: the child this visit is for
+                    KS.visit_kid_named(conn, biz, ctx["actor"], ap, f["kid"])
     except (Invalid, NotFound, KeyError, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
     return _go(back)
@@ -259,6 +269,10 @@ async def caja(request: Request):
             client = conn.execute(select(db.contacts.c.name).where(db.contacts.c.id == draft["appt"]["contact_id"])).scalar()
             packs = [{"id": str(p["id"]), "name": p["name"], "left": p["left"]} for p in FA.packages_of(conn, biz["id"], draft["appt"]["contact_id"])
                      if p["left"] > 0]
+        kid, kcard = None, None
+        if KS.on(biz) and draft["appt"]:                         # kidsalon01: the child + the parent's Club Kool card
+            kid = KS.visit_kids(conn, biz["id"], [draft["appt"]["id"]]).get(draft["appt"]["id"])
+            kcard = KS.card(conn, biz, draft["appt"]["contact_id"])
     with db.tx() as conn:
         from ..services import salonpay as SPx
         d0 = SA.today(biz)
@@ -266,7 +280,8 @@ async def caja(request: Request):
     return _page(request, ctx, "salon_caja.html", "salon_caja", draft=draft, people=people, shelf=shelf, svcs=svcs, client=client, came=came,
                  shelf_json=_js([{"id": str(i["id"]), "name": INV.label(i), "price": i["price_minor"], "stock": i.get("stock")} for i in shelf]),
                  svc_json=_js([{"name": s["name"], "price": s["price_minor"]} for s in svcs]),
-                 sale=request.query_params.get("venta"), packs=packs, packs_json=_js(packs))
+                 sale=request.query_params.get("venta"), packs=packs, packs_json=_js(packs), kid=kid, kcard=kcard,
+                 prize=KS.on(biz) and bool(request.query_params.get("venta")))
 
 
 @router.post("/salon/caja")
@@ -275,8 +290,22 @@ async def caja_post(request: Request):
     ctx = _need(request)
     f = await _form(request)
     biz = ctx["biz"]
+    kidfree = KS.on(biz) and f.get("kidfree") == "1"
     try:
         data = json.loads(f.get("payload") or "{}")
+        contact = None
+        if KS.on(biz) and f.get("cita"):
+            with db.tx() as conn:
+                contact = conn.execute(select(db.appointments.c.contact_id).where(db.appointments.c.business_id == biz["id"],
+                                                                               db.appointments.c.id == UUID(f["cita"]))).scalar()
+        if kidfree:                                              # kidsalon01: Club Kool free cut — the card must be full and the
+            cut = max([int(l.get("unit_minor") or 0) for l in (data.get("lines") or []) if l.get("kind") == "service"] or [0])
+            with db.tx() as conn:                                # discount can't be more than the dearest service on the bill
+                kc = KS.card(conn, biz, contact)
+            if not kc or not kc["free"]:
+                raise Invalid("Aún no junta los sellos · Not enough stamps yet", "redeem")
+            if int(data.get("discount") or 0) > cut:
+                raise Invalid("El corte gratis no puede ser más que el servicio · The free cut can't be more than the service", "redeem")
         res = SA.charge(biz, ctx["actor"], lines=data.get("lines") or [], tips=data.get("tips") or [], method=f.get("method", "cash"),
                         appt_id=UUID(f["cita"]) if f.get("cita") else None, discount_minor=int(data.get("discount") or 0),
                         cash_given_minor=int(data["cash_given"]) if data.get("cash_given") else None,
@@ -285,6 +314,13 @@ async def caja_post(request: Request):
     except (Invalid, NotFound, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e))
         return _go("/salon/caja" + (f"?cita={f['cita']}" if f.get("cita") else ""))
+    if KS.on(biz) and contact:
+        with db.tx() as conn:
+            chk = (res.get("checkout") or {}).get("id")
+            if kidfree:
+                KS.redeem(conn, biz, contact, chk)
+            elif (res.get("sale") or {}).get("total_minor", 1) > 0:
+                KS.earn(conn, biz, contact, chk)
     from ..services import pos as POS
     _flash(request, "x", "ok", raw=W[_l(request, biz)]["charged"])
     return _go(f"/salon/caja?venta={POS.url(res['sale'])}")
@@ -363,9 +399,13 @@ async def clienta(request: Request, cid: UUID):
     with db.tx() as conn:
         r = CL.record(conn, ctx["biz"], cid)
         tests = SP4.patch_tests(conn, ctx["biz"]["id"], cid)    # salon4: allergy tests
+        kids = KS.kids_of(conn, ctx["biz"]["id"], cid) if KS.on(ctx["biz"]) else []
+        kcard = KS.card(conn, ctx["biz"], cid) if KS.on(ctx["biz"]) else None
+    for k in kids:
+        k["age"] = KS.age(k.get("birthday"), SA.today(ctx["biz"]))
     base = str(request.base_url).rstrip("/")
     return _page(request, ctx, "salon_clienta.html", "salon_clientas", r=r, kinds=list(CL.CONSENTS), base=base, tests=tests,
-                 today=SA.today(ctx["biz"]).isoformat())
+                 today=SA.today(ctx["biz"]).isoformat(), kids_on=KS.on(ctx["biz"]), kids=kids, kcard=kcard)
 
 
 @router.post("/salon/clienta/{cid}")
@@ -377,6 +417,12 @@ async def clienta_post(request: Request, cid: UUID):
         with db.tx() as conn:
             if f.get("do") == "consent":
                 CL.ask_consent(conn, ctx["biz"], cid, f.get("kind", ""))
+            elif f.get("do") == "kid" and KS.on(ctx["biz"]):     # kidsalon01: a child under this parent
+                KS.save_kid(conn, ctx["biz"], ctx["actor"], cid, kid_id=UUID(f["kid_id"]) if f.get("kid_id") else None,
+                            name=f.get("kid_name", ""), birthday=f.get("kid_birthday", ""), likes=f.get("kid_likes", ""),
+                            sensitivity=f.get("kid_sens", ""), allergies=f.get("kid_allergies", ""))
+            elif f.get("do") == "kid_del" and KS.on(ctx["biz"]):
+                KS.remove_kid(conn, ctx["biz"], ctx["actor"], cid, UUID(f["kid_id"]))
             elif f.get("do") == "patch":
                 SP4.add_patch_test(conn, ctx["biz"], ctx["actor"], cid, done_on=f.get("done_on", ""), result=f.get("result", ""),
                                    product=f.get("product", ""))
@@ -385,7 +431,7 @@ async def clienta_post(request: Request, cid: UUID):
                                 birthday=f.get("birthday", ""), notes=f.get("notes", ""))
     except Invalid as e:
         _flash(request, "x", "warn", raw=str(e))
-    return _go(f"/salon/clienta/{cid}" + ("#pruebas" if f.get("do") == "patch" else ""))
+    return _go(f"/salon/clienta/{cid}" + ("#pruebas" if f.get("do") == "patch" else "#ninos" if (f.get("do") or "").startswith("kid") else ""))
 
 
 @router.post("/salon/clienta/{cid}/foto")
@@ -811,7 +857,7 @@ async def ajustes(request: Request):
         lg = SA.logins(conn, ctx["biz"]["id"])
         mp, dep = SP.account(conn, ctx["biz"]["id"]), SP.deposit(conn, ctx["biz"]["id"])
     return _page(request, ctx, "salon_ajustes.html", "salon_ajustes", people=people, lg=lg, host=SA.login_host(ctx["biz"]),
-                 mp=mp, dep=dep)
+                 mp=mp, dep=dep, kids_on=KS.on(ctx["biz"]), kneed=KS.need(ctx["biz"]))
 
 
 @router.post("/salon/ajustes")
@@ -831,6 +877,8 @@ async def ajustes_post(request: Request):
             elif f.get("do") == "deposit":
                 raw = (f.get("deposit") or "").strip()
                 SP.set_deposit(conn, ctx["biz"], ctx["actor"], money.to_minor(raw, ctx["biz"]["currency"]) if raw else None)
+            elif f.get("do") == "kidcard" and KS.on(ctx["biz"]):     # kidsalon01: stamps for a free cut (0 = off)
+                KS.set_need(conn, ctx["biz"], ctx["actor"], f.get("need", "0"))
             elif f.get("do") == "login":
                 SA.set_login(conn, ctx["biz"], ctx["actor"], UUID(f["id"]), f.get("username", ""), f.get("password", ""))
             elif f.get("do") == "nologin":
@@ -846,7 +894,7 @@ async def ajustes_post(request: Request):
         _flash(request, "x", "ok", raw=W[_l(request, ctx["biz"])]["saved"])
     except (Invalid, NotFound, KeyError, ValueError, ArithmeticError) as e:
         _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
-    return _go("/salon/ajustes" + ("#cobros" if f.get("do") in ("mp", "nomp", "deposit") else ""))
+    return _go("/salon/ajustes" + ("#cobros" if f.get("do") in ("mp", "nomp", "deposit") else "#clubkool" if f.get("do") == "kidcard" else ""))
 
 
 # ---------------------------------------------------------------- Documentos (saldocs01, v0.73.0)
@@ -977,3 +1025,39 @@ async def espera_public(request: Request, slug: str, service_id: UUID):
         _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
         return _go(f"/b/{slug}/{service_id}#espera")
     return render(request, "book.html", ctx, step="espera", svc=svc, slug=slug, wday=row["day"])
+
+
+# ---------------------------------------------------------------- kidsalon01 (v0.80.0): a kids' salon — children, diploma, Club Kool
+W["es"].update({"kid": "Niño o niña", "kids": "Niños", "kid_name": "Nombre", "kid_birthday": "Nacimiento", "kid_age": "años",
+                "kid_likes": "Cómo le gusta su corte", "kid_sens": "Cuidado con… (miedo a la máquina, sensible al ruido…)",
+                "kid_allergies": "Alergias", "kid_add": "Agregar niño o niña", "kid_save": "Guardar", "kid_del": "Quitar",
+                "kid_del_q": "¿Quitar a este niño o niña?", "kid_none": "Todavía no hay niños en esta familia.",
+                "diploma": "Diploma", "diploma_t": "Diploma del primer corte", "print": "Imprimir", "kid_age1": "año",
+                "kidcard": "Tarjeta Club Kool", "kidcard_n": "sellos", "kidcard_free": "¡Le toca un corte gratis!",
+                "kidcard_use": "Canjear corte gratis", "kidcard_need": "Sellos para un corte gratis (0 = apagada)",
+                "kidcard_intro": "Un sello por cada visita pagada, en el celular de la familia. Al juntarlos, la siguiente es gratis.",
+                "prize": "🎁 ¡No olvide su premio del cofre del tesoro!", "first_cut": "Primer corte"})
+W["en"].update({"kid": "Child", "kids": "Children", "kid_name": "Name", "kid_birthday": "Birthday", "kid_age": "years",
+                "kid_likes": "How they like their cut", "kid_sens": "Careful with… (afraid of the clippers, sensitive to noise…)",
+                "kid_allergies": "Allergies", "kid_add": "Add a child", "kid_save": "Save", "kid_del": "Remove",
+                "kid_del_q": "Remove this child?", "kid_none": "No children in this family yet.",
+                "diploma": "Diploma", "diploma_t": "First haircut diploma", "print": "Print", "kid_age1": "year",
+                "kidcard": "Club Kool card", "kidcard_n": "stamps", "kidcard_free": "Their next cut is free!",
+                "kidcard_use": "Redeem free cut", "kidcard_need": "Stamps for a free cut (0 = off)",
+                "kidcard_intro": "One stamp per paid visit, on the family's phone. When they have them all, the next one is free.",
+                "prize": "🎁 Don't forget their treasure-chest prize!", "first_cut": "First haircut"})
+
+
+@router.get("/salon/diploma/{appt_id}")
+@_guard
+async def diploma(request: Request, appt_id: UUID):
+    """kidsalon01: the first-haircut diploma — the child's name, the date, the stylist — to print and hand over."""
+    ctx = _need(request)
+    if not KS.on(ctx["biz"]):
+        raise NotFound("diploma")
+    with db.tx() as conn:
+        dp = KS.diploma(conn, ctx["biz"], appt_id)
+    d = dp["appt"]["starts_at"].astimezone(SA.tz(ctx["biz"])).date()
+    MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    dp["date"] = (f"{d.day} de {MES[d.month - 1]} de {d.year}" if _l(request, ctx["biz"]) == "es" else d.strftime("%B %-d, %Y"))
+    return _page(request, ctx, "salon_diploma.html", "salon_hoy", dp=dp)

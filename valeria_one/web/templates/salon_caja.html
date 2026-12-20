@@ -6,15 +6,21 @@
 .tot{display:flex;justify-content:space-between;align-items:baseline;font:300 30px Jost,sans-serif;margin-top:10px}
 .meth{display:flex;gap:8px;flex-wrap:wrap}.meth label{display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:15px;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:10px 16px;margin:0;cursor:pointer}
 .meth input{width:auto}
+.prize{background:#FFF4C2;font-size:17px;font-weight:600}
+.kidc .kc{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}.dots{display:inline-flex;gap:4px}.dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);display:inline-block}.dots i.on{background:var(--acc)}
 @media (max-width:640px){.ln{grid-template-columns:1fr 1fr}.ln .x{grid-column:2;justify-self:end}}
 {% endblock %}
 {% block main %}
 <div class="top"><div><div class="k">{% if draft.appt %}{{ hm(draft.appt.starts_at) }} · {{ client or '—' }}{% else %}{{ T.new_sale }}{% endif %}</div><h1>{{ T.caja }}</h1></div>
   {% if role == 'owner' %}<a class="btn" href="/salon/caja/corte">{{ T.close }}</a>{% endif %}</div>
 {% if sale %}<div class="card"><b>{{ T.charged }}</b> <a class="btn sm" href="{{ sale }}" target="_blank" rel="noopener">{{ T.receipt }}</a></div>{% endif %}
+{% if prize %}<div class="card prize">{{ T.prize }}</div>{% endif %}
+{% if kid or kcard %}<div class="card kidc">{% if kid %}<div>🧒 <b dir="auto">{{ kid.name }}</b>{% if kid.sensitivity %} · <span class="small" dir="auto">💛 {{ kid.sensitivity }}</span>{% endif %}</div>{% endif %}
+  {% if kcard %}<div class="kc"><span class="k">{{ T.kidcard }}</span> <span class="dots">{% for i in range(kcard.need) %}<i class="{{ 'on' if i < kcard.show }}"></i>{% endfor %}</span> <b>{{ kcard.stamps }}/{{ kcard.need }}</b>
+    {% if kcard.free %}<span class="pill paid">{{ T.kidcard_free }}</span> <button type="button" class="btn sm acc" id="kfree">🎉 {{ T.kidcard_use }}</button>{% endif %}</div>{% endif %}</div>{% endif %}
 <form method="post" action="/salon/caja" id="cf"><input type="hidden" name="csrf" value="{{ csrf }}">
   {% if draft.appt %}<input type="hidden" name="cita" value="{{ draft.appt.id }}">{% endif %}
-  <input type="hidden" name="payload" id="payload">
+  <input type="hidden" name="payload" id="payload"><input type="hidden" name="kidfree" id="kidfree" value="">
   <div class="card"><div id="lines"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn sm" id="add-s">+ {{ T.add_service }}</button>
       <button type="button" class="btn sm" id="add-p">+ {{ T.add_product }}</button>
@@ -84,6 +90,8 @@
   document.getElementById('cf').onsubmit=function(){document.getElementById('payload').value=JSON.stringify({lines:lines,tips:tips,discount:minor(document.getElementById('disc').value),
     cash_given:minor(document.getElementById('given').value)||null,gift_code:document.getElementById('gc').value.trim(),gift_minor:minor(document.getElementById('gm').value)})};
   document.getElementById('gm').oninput=total;
+  var kf=document.getElementById('kfree');if(kf)kf.onclick=function(){var top=lines.filter(function(l){return l.kind==='service'}).reduce(function(a,l){return Math.max(a,l.unit_minor||0)},0);
+    if(!top)return;document.getElementById('disc').value=(top/100).toFixed(2);document.getElementById('kidfree').value='1';kf.disabled=true;kf.textContent='✓ '+kf.textContent.replace('🎉 ','');total()};
   var dl=document.createElement('datalist');dl.id='svcl';dl.innerHTML=SVCS.map(function(s){return '<option value="'+s.name.replace(/"/g,'&quot;')+'">'}).join('');document.body.appendChild(dl);
   draw();
 })();

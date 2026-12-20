@@ -30,6 +30,28 @@
     <label for="bd">{{ T.birthday }}</label><input id="bd" name="birthday" type="date" value="{{ r.birthday }}">
     <label for="nt">{{ T.notes }}</label><textarea id="nt" name="notes" rows="4" maxlength="4000">{{ r.c.notes }}</textarea>
     <button class="btn dark" style="margin-top:12px">{{ T.save }}</button></form>
+  {% if kids_on %}<div class="card" id="ninos"><div class="k">🧒 {{ T.kids }}</div>
+    {% if kcard %}<div class="small" style="margin:4px 0 10px">{{ T.kidcard }}: <b>{{ kcard.stamps }}/{{ kcard.need }}</b>{% if kcard.free %} · {{ T.kidcard_free }}{% endif %}</div>{% endif %}
+    {% for k in kids %}<details class="hv"><summary style="cursor:pointer"><b dir="auto">{{ k.name }}</b>{% if k.age is not none %} · {{ k.age }} {{ T.kid_age1 if k.age == 1 else T.kid_age }}{% endif %}
+        {% if k.sensitivity %}<div class="small" style="color:var(--bad)">💛 <span dir="auto">{{ k.sensitivity }}</span></div>{% endif %}
+        {% if k.allergies %}<div class="small" style="color:var(--bad)">⚠️ <span dir="auto">{{ k.allergies }}</span></div>{% endif %}</summary>
+      <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="kid"><input type="hidden" name="kid_id" value="{{ k.id }}">
+        <label for="kn-{{ k.id }}">{{ T.kid_name }}</label><input id="kn-{{ k.id }}" name="kid_name" value="{{ k.name }}" maxlength="120" required>
+        <label for="kb-{{ k.id }}">{{ T.kid_birthday }}</label><input id="kb-{{ k.id }}" name="kid_birthday" type="date" value="{{ k.birthday or '' }}" max="{{ today }}">
+        <label for="kl-{{ k.id }}">{{ T.kid_likes }}</label><input id="kl-{{ k.id }}" name="kid_likes" value="{{ k.likes }}" maxlength="1000">
+        <label for="ks-{{ k.id }}">{{ T.kid_sens }}</label><input id="ks-{{ k.id }}" name="kid_sens" value="{{ k.sensitivity }}" maxlength="1000">
+        <label for="ka-{{ k.id }}">{{ T.kid_allergies }}</label><input id="ka-{{ k.id }}" name="kid_allergies" value="{{ k.allergies }}" maxlength="1000">
+        <button class="btn sm dark" style="margin-top:10px">{{ T.kid_save }}</button></form>
+      <form method="post" onsubmit="return confirm('{{ T.kid_del_q }}')" style="margin-top:6px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="kid_del"><input type="hidden" name="kid_id" value="{{ k.id }}"><button class="btn sm">{{ T.kid_del }}</button></form></details>
+    {% else %}<p class="muted small">{{ T.kid_none }}</p>{% endfor %}
+    <details style="margin-top:10px"><summary class="btn sm" style="display:inline-flex">+ {{ T.kid_add }}</summary>
+      <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="kid">
+        <label for="kn-new">{{ T.kid_name }}</label><input id="kn-new" name="kid_name" maxlength="120" required>
+        <label for="kb-new">{{ T.kid_birthday }}</label><input id="kb-new" name="kid_birthday" type="date" max="{{ today }}">
+        <label for="kl-new">{{ T.kid_likes }}</label><input id="kl-new" name="kid_likes" maxlength="1000">
+        <label for="ks-new">{{ T.kid_sens }}</label><input id="ks-new" name="kid_sens" maxlength="1000">
+        <label for="ka-new">{{ T.kid_allergies }}</label><input id="ka-new" name="kid_allergies" maxlength="1000">
+        <button class="btn sm dark" style="margin-top:10px">{{ T.kid_save }}</button></form></details></div>{% endif %}
   {% if r.upcoming %}<div class="card"><div class="k">{{ T.upcoming }}</div>
     {% for a in r.upcoming %}<div class="hv">{{ day(a.starts_at) }} · {{ hm(a.starts_at) }} — {{ a.title }}</div>{% endfor %}</div>{% endif %}
   {% if r.packages %}<div class="card"><div class="k">{{ T.packages }}</div>
