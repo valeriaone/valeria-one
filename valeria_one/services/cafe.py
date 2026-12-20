@@ -78,7 +78,7 @@ def price(biz: dict, v, field: str = "price", *, allow_blank: bool = False) -> i
 # ---------------------------------------------------------------- the menu document
 def _blank() -> dict:
     return {"cats": [], "extras": [], "items": [],
-            "orders": {"pickup": True, "sala": True, "delivery": False, "zones": [], "transfer": ""}}
+            "orders": {"pickup": True, "sala": True, "delivery": False, "zones": [], "transfer": "", "wa": ""}}
 
 
 def _norm(d: dict | None) -> dict:
@@ -284,8 +284,14 @@ def save_orders(conn: Connection, biz: dict, actor: str, data: dict) -> dict:
                       "fee_minor": price(biz, data.get(f"zone_fee_{i}") or "0", f"zone_fee_{i}"),
                       "min_minor": price(biz, data.get(f"zone_min_{i}") or "0", f"zone_min_{i}")})
     on = lambda k: str(data.get(k) or "") in ("1", "on", "true", "True")   # noqa: E731
+    wa = ""
+    if str(data.get("wa") or "").strip():                      # cafe06: the café's own WhatsApp (customers send their order there)
+        try:
+            wa = phones.e164(str(data.get("wa")), packs.country(biz["country"]))
+        except phones.BadPhone:
+            raise Invalid("el WhatsApp del café a 10 dígitos · the café's WhatsApp, 10 digits", "wa") from None
     m["orders"] = {"pickup": on("pickup"), "sala": on("sala"), "delivery": on("delivery") and bool(zones), "zones": zones,
-                   "transfer": str(data.get("transfer") or "").strip()[:300]}
+                   "transfer": str(data.get("transfer") or "").strip()[:300], "wa": wa}
     return _save(conn, biz, actor, m, "orders")
 
 
@@ -319,6 +325,7 @@ def public(biz: dict, m: dict, base: str) -> dict:
            for x in plans(m) if x["on"] and x["price_minor"]]
     return {"passes": pls, "loyalty": lo, "business": biz["name"], "slug": biz.get("slug"), "currency": biz["currency"], "categories": cats,
             "orders": {"pickup": bool(o.get("pickup")), "sala": bool(o.get("sala")), "delivery": bool(o.get("delivery")),
+                       "transfer": bool(o.get("transfer")), "wa": re.sub(r"[^0-9]", "", o.get("wa") or ""),
                        "zones": [{"id": z["id"], "name": z["name"], "name_en": z.get("name_en") or "", "fee_minor": z["fee_minor"],
                                   "min_minor": z["min_minor"], "fee": fm(z["fee_minor"]), "min": fm(z["min_minor"])}
                                  for z in o.get("zones", [])]}}
@@ -465,6 +472,8 @@ def place(biz: dict, data: dict, *, source: str = "web", lang: str = "es") -> di
         if mode not in MODES or (mode == "llevar" and not o.get("pickup")) or (mode == "sala" and not o.get("sala")) \
                 or (mode == "entrega" and not o.get("delivery")):
             raise Invalid("esa forma de pedir no está disponible · that way of ordering isn't available", "mode")
+        if pay == "transferencia" and not o.get("transfer"):
+            raise Invalid("la transferencia todavía no está disponible · transfer isn't available yet", "pay")
         p = price_lines(m, data.get("lines"), lang)
         fee, detail = 0, _txt(data.get("detail"), 300)
         if mode == "entrega":
@@ -568,10 +577,14 @@ def wa_text(biz: dict, o: dict, transfer: str, lang: str = "es") -> str:
         s = f"Hi {first}! Order #{o['number']} at {biz['name']}: {amt}."
         if o["pay"] == "transferencia" and transfer:
             s += f" Please transfer exactly {amt} to: {transfer}. The exact amount is how we find your payment."
+        elif o["pay"] == "tarjeta":
+            s += " You pay by card on our terminal " + ("on delivery." if o["mode"] == "entrega" else "at pickup.")
         return s
     s = f"¡Hola {first}! Pedido #{o['number']} en {biz['name']}: {amt}."
     if o["pay"] == "transferencia" and transfer:
         s += f" Transfiere exactamente {amt} a: {transfer}. Con el monto exacto encontramos tu pago."
+    elif o["pay"] == "tarjeta":
+        s += " Pagas con tarjeta en nuestra terminal al " + ("recibir." if o["mode"] == "entrega" else "recoger.")
     return s
 
 
@@ -580,6 +593,24 @@ def ready_text(biz: dict, o: dict, lang: str = "es") -> str:
     if o["mode"] == "entrega":
         return f"{first}, your order #{o['number']} is on the way." if lang == "en" else f"{first}, tu pedido #{o['number']} va en camino."
     return f"{first}, your order #{o['number']} is ready." if lang == "en" else f"{first}, tu pedido #{o['number']} está listo."
+
+
+def to_cafe_text(biz: dict, o: dict, lang: str = "es") -> str:
+    """cafe06: what the CUSTOMER sends the café by WhatsApp after ordering on the website (their own tap, from their phone)."""
+    amt = money.fmt(o["total_minor"], biz["currency"], locale=packs.country(biz["country"]).locale)
+    en = lang == "en"
+    how = {"llevar": ("To go", "Para llevar"), "sala": ("La Sala", "La Sala"), "entrega": ("Delivery", "Entrega")}[o["mode"]][0 if en else 1]
+    pay = {"efectivo": ("cash", "efectivo"), "tarjeta": ("card", "tarjeta"), "transferencia": ("transfer", "transferencia")}[o["pay"]][0 if en else 1]
+    items = "\n".join(f"{ln['qty']}× {ln['description']}" for ln in o["lines"])
+    head = f"Hi! I'm {o['name']}, order #{o['number']}" if en else f"¡Hola! Soy {o['name']}, pedido #{o['number']}"
+    tail = f"{how}{' · ' + o['detail'] if o['detail'] else ''} · {pay} · Total {amt}"
+    return f"{head}\n{items}\n{tail}"
+
+
+def status_public(conn: Connection, business_id: UUID, order_id: UUID) -> dict:
+    """cafe06: what the customer's page shows while they wait (the order id is the secret; no name, no phone)."""
+    o = get_order(conn, business_id, order_id)
+    return {"number": o["number"], "status": o["status"], "paid": bool(o["paid"]), "mode": o["mode"], "pay": o["pay"]}
 
 
 def wa_link(phone: str, text: str) -> str:

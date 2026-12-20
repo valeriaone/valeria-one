@@ -117,6 +117,8 @@ h2{margin:0 0 6px;font-size:22px}
       {% endfor %}
       <label for="o_tr">{{ T.transfer }}</label><textarea id="o_tr" name="transfer" rows="3">{{ o.transfer or '' }}</textarea>
       <p class="small muted">{{ T.transfer_help }}</p>
+      <label for="o_wa">{{ T.cafe_wa }}</label><input id="o_wa" name="wa" type="tel" inputmode="tel" value="{{ o.wa or '' }}">
+      <p class="small muted">{{ T.cafe_wa_help }}</p>
       <button class="btn mus">{{ T.save }}</button>
     </form>
   </div>

@@ -47,6 +47,7 @@ W = {
            "orders_cfg": "Cómo pueden pedir", "pickup": "Para llevar", "lounge": "En La Sala (QR de mesa)", "delivery": "Entrega",
            "zones": "Zonas de entrega", "zone": "Zona", "zone_fee": "Costo", "zone_min": "Mínimo", "transfer": "Datos para transferencia",
            "transfer_help": "Su banco, a nombre de quién y su cuenta o CLABE. Se manda al cliente por WhatsApp cuando paga por transferencia.",
+           "cafe_wa": "WhatsApp del café", "cafe_wa_help": "El número donde sus clientes le mandan su pedido desde la página. Vacío = el botón no aparece.",
            "today": "Hoy", "by_method": "Por forma de pago", "sales": "Ventas", "net": "Neto del día", "float": "Fondo de caja",
            "counted": "Contado en caja", "expected": "Debe haber", "difference": "Diferencia", "do_close": "Hacer el corte",
            "closes": "Cortes hechos", "count_blind": "Cuente el efectivo y escriba cuánto hay. La dueña ve si cuadra.",
@@ -73,6 +74,7 @@ W = {
            "orders_cfg": "How people can order", "pickup": "To go", "lounge": "In La Sala (table QR)", "delivery": "Delivery",
            "zones": "Delivery zones", "zone": "Zone", "zone_fee": "Fee", "zone_min": "Minimum", "transfer": "Transfer details",
            "transfer_help": "Your bank, the account holder and account or CLABE. Sent to the customer on WhatsApp when they pay by transfer.",
+           "cafe_wa": "The café's WhatsApp", "cafe_wa_help": "The number your customers send their order to from the website. Empty = the button doesn't show.",
            "today": "Today", "by_method": "By payment", "sales": "Sales", "net": "Day's net", "float": "Starting cash",
            "counted": "Counted in drawer", "expected": "Should be", "difference": "Difference", "do_close": "Close the day",
            "closes": "Closes done", "count_blind": "Count the cash and write how much there is. The owner sees if it matches.",
@@ -355,10 +357,30 @@ async def pedido_public(request: Request, slug: str):
     with db.tx() as conn:
         transfer = CF.menu(conn, biz["id"])["orders"].get("transfer") or ""
     loc = packs.country(biz["country"]).locale
-    return JSONResponse({"ok": True, "number": o["number"], "total_minor": o["total_minor"],
+    with db.tx() as conn:
+        cafe_wa = CF.menu(conn, biz["id"])["orders"].get("wa") or ""
+    return JSONResponse({"ok": True, "id": str(o["id"]), "number": o["number"], "total_minor": o["total_minor"],
                          "total": money.fmt(o["total_minor"], biz["currency"], locale=loc),
-                         "free_minor": o["free_minor"], "pay": o["pay"],
-                         "transfer": transfer if o["pay"] == "transferencia" else ""}, headers=_CORS)
+                         "free_minor": o["free_minor"], "fee_minor": o["fee_minor"], "pay": o["pay"], "mode": o["mode"],
+                         "transfer": transfer if o["pay"] == "transferencia" else "",
+                         "wa": CF.wa_link(cafe_wa, CF.to_cafe_text(biz, o, lang)) if cafe_wa else ""}, headers=_CORS)
+
+
+_status_hits: dict = {}
+
+
+@router.get("/c/{slug}/pedido/{oid}")
+async def pedido_estado(request: Request, slug: str, oid: UUID):
+    """cafe06: the customer's page asks how their order is going (the order id is the secret)."""
+    if not _limit(_status_hits, request, 600):
+        return JSONResponse({"error": "too many"}, status_code=429, headers=_CORS)
+    try:
+        biz = _cafe(slug)
+        with db.tx() as conn:
+            st = CF.status_public(conn, biz["id"], oid)
+    except NotFound:
+        return JSONResponse({"error": "not found"}, status_code=404, headers=_CORS)
+    return JSONResponse(st, headers={**_CORS, "Cache-Control": "no-store"})
 
 
 # ---------------------------------------------------------------- Equipo (owner): the employee's own sign-in
