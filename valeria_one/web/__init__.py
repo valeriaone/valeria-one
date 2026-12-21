@@ -125,6 +125,8 @@ def _back_page(request: Request, saved: str | None, home: str) -> str:
     """The remembered page when it belongs to the same area as this business's home (a salon → /salon…), else home."""
     if not saved or not saved.startswith("/") or saved.startswith("//") or "\\" in saved:
         return home
+    if saved == "/mostrador":                                    # counterlogin01: signing in from the counter goes back to it
+        return saved
     area = "/" + home.strip("/").split("/")[0] if home != "/" else home
     ok = saved == area or saved.startswith(area + "/") or saved.startswith(area + "?")
     if not ok and area == "/app":

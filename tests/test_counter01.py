@@ -180,3 +180,17 @@ def test_english_counter_words(client):
     ipad.post("/lang/en", data={"csrf": t2})
     p = ipad.get("/mostrador").text
     assert "Who are you?" in p and "¿Quién eres?" not in p
+
+
+def test_owner_signing_in_from_the_counter_page_comes_back_to_it(client):
+    biz, ana, luz, ipad = _counter_on(client, pins=False)
+    own = TestClient(app, raise_server_exceptions=False, base_url=f"https://{HOST}")
+    assert "Entrar como dueña" in own.get("/mostrador").text
+    lt = _tok(own, "/login")
+    r = own.post("/login", data={"csrf": lt, "email": "lupita@example.com", "password": "una-clave-larga"}, follow_redirects=False)
+    assert r.headers["location"] == "/mostrador"
+    assert "Usar este equipo como mostrador" in own.get("/mostrador").text
+    other = TestClient(app, raise_server_exceptions=False, base_url=f"https://{HOST}")       # a plain sign-in still lands on Hoy
+    lt = _tok(other, "/login")
+    r = other.post("/login", data={"csrf": lt, "email": "lupita@example.com", "password": "una-clave-larga"}, follow_redirects=False)
+    assert r.headers["location"] == "/salon"

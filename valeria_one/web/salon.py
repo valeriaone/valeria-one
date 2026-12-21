@@ -1890,7 +1890,10 @@ async def mostrador(request: Request):
     with db.tx() as conn:
         dev = MO.device(conn, biz, request.cookies.get(MO.COOKIE))
         people = MO.counter_people(conn, biz["id"]) if dev else []
-    return _counter_page(request, biz, dev=dev, people=people, owner=_is_owner(request, biz), pick=request.query_params.get("p"))
+    owner = _is_owner(request, biz)
+    if not dev and not owner:                                  # counterlogin01: «Entrar como dueña» comes back here
+        request.session["after_login"] = "/mostrador"
+    return _counter_page(request, biz, dev=dev, people=people, owner=owner, pick=request.query_params.get("p"))
 
 
 @router.post("/mostrador/equipo")
