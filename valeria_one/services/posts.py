@@ -51,6 +51,10 @@ KINDS = ("idea", "offer", "product", "holiday", "review")
 POST_SCOPES = {"facebook": "pages_manage_posts", "instagram": "instagram_content_publish"}
 MAX_TEXT = {"facebook": 5000, "instagram": 2200, "google": 1500, "tiktok": 2200, "whatsapp": 700, "linkedin": 3000, "x": 280}
 MAX_IMAGE = 5 * 1024 * 1024           # Google's and Instagram's limit for a picture
+MAX_VIDEO = 100 * 1024 * 1024         # redes01: a video / reel (Meta fetches it from our signed address)
+MAX_PHOTOS = 10                       # redes01: Instagram's carousel limit (Facebook takes the same set)
+VIDEO_MIMES = ("video/mp4", "video/quicktime")
+VIDEO_WAIT = (60, 5)                  # redes01: Instagram processes a reel: up to 60 checks, 5 s apart
 SIGNED_DAYS = 3                       # a signed picture address works this long (Meta and Google fetch it right away)
 STALE_MINUTES = 15                    # "publishing" longer than this = the worker died: shown as failed, never retried alone
 PER_ROUND = 20
@@ -203,15 +207,53 @@ def _file_ok(conn: Connection, business_id: UUID, file_id: UUID | None) -> None:
         raise Invalid("the picture must be a JPG or PNG up to 5 MB", "file")
 
 
+def media_of(conn: Connection, business_id: UUID, ids: list) -> list[dict]:
+    """redes01: the post's photos (1–10) or its one video, in the owner's order -> [{"id", "type"}]. Checked here."""
+    F = db.files
+    ids = [UUID(str(i)) for i in ids or [] if i]
+    if not ids:
+        return []
+    rows = {r.id: r for r in conn.execute(select(F.c.id, F.c.mime, F.c.size, F.c.kind).where(F.c.business_id == business_id,
+                                                                                             F.c.id.in_(ids)))}
+    out = []
+    for i in ids:
+        r = rows.get(i)
+        if not r:
+            raise NotFound("file")
+        if r.mime in ("image/jpeg", "image/png") and r.size <= MAX_IMAGE:
+            out.append({"id": str(i), "type": "image"})
+        elif r.mime in VIDEO_MIMES and r.size <= MAX_VIDEO and r.kind == "post":
+            out.append({"id": str(i), "type": "video"})
+        else:
+            raise Invalid("fotos JPG/PNG de hasta 5 MB o un video MP4/MOV de hasta 100 MB · photos JPG/PNG up to 5 MB or one MP4/MOV "
+                          "video up to 100 MB", "file")
+    vids = [m for m in out if m["type"] == "video"]
+    if vids and len(out) > 1:
+        raise Invalid("un video va solo (sin fotos) · a video goes alone (no photos)", "file")
+    if len(out) > MAX_PHOTOS:
+        raise Invalid(f"hasta {MAX_PHOTOS} fotos · up to {MAX_PHOTOS} photos", "file")
+    return out
+
+
+def _first_photo(media: list[dict]) -> UUID | None:
+    return next((UUID(m["id"]) for m in media if m["type"] == "image"), None)
+
+
 def create(conn: Connection, biz: dict, actor: str, *, kind: str = "idea", idea: str = "", nets: list[str] | None = None,
-           texts: dict | None = None, file_id: UUID | None = None, by_ai: bool = False, by_hand: list[str] | None = None) -> dict:
+           texts: dict | None = None, file_id: UUID | None = None, by_ai: bool = False, by_hand: list[str] | None = None,
+           media: list | None = None) -> dict:
     if kind not in KINDS:
         raise Invalid("unknown kind of post", "kind")
     nets = _nets(nets or [])
-    _file_ok(conn, biz["id"], file_id)
+    if media is not None:                                     # redes01: several photos or a video
+        med = media_of(conn, biz["id"], media)
+        file_id = _first_photo(med)
+    else:
+        _file_ok(conn, biz["id"], file_id)
+        med = [{"id": str(file_id), "type": "image"}] if file_id else []
     row = conn.execute(insert(P).values(business_id=biz["id"], kind=kind, idea=(idea or "")[:2000], networks=nets,
                                         texts=_texts(texts, nets), file_id=file_id, by_ai=by_ai, created_by=actor,
-                                        by_hand=_hand(nets, by_hand))
+                                        by_hand=_hand(nets, by_hand), media=med)
                        .returning(P)).mappings().one()
     log(conn, biz["id"], "post.drafted", actor, row["id"], {"networks": nets, "by_ai": by_ai})
     return dict(row)
@@ -228,6 +270,7 @@ def save(conn: Connection, biz: dict, actor: str, post_id: UUID, *, nets: list[s
     if file_id != "keep":
         _file_ok(conn, biz["id"], file_id or None)
         vals["file_id"] = file_id or None
+        vals["media"] = [{"id": str(file_id), "type": "image"}] if file_id else []
     if p["status"] == "scheduled":                         # changed after approval: it waits for a new OK
         vals["status"] = "draft"
     if p["by_ai"]:                                         # the owner changed the AI's words: Valeria learns their voice
@@ -252,8 +295,11 @@ def approve(conn: Connection, biz: dict, actor: str, post_id: UUID, when: dateti
     if missing:
         raise Invalid(f"write the text for {', '.join(missing)}", missing[0])
     auto = [n for n in p["networks"] if n not in (p["by_hand"] or [])]            # v0.21: by hand = a reminder, no door needed
-    if "instagram" in auto and not p["file_id"]:
+    med = p.get("media") or ([{"id": str(p["file_id"]), "type": "image"}] if p["file_id"] else [])
+    if "instagram" in auto and not med:
         raise Invalid("Instagram needs a picture: add one, or leave Instagram out", "file")
+    if "google" in auto and any(m["type"] == "video" for m in med):     # redes01: Google's local posts take a photo only
+        raise Invalid("Google Maps no acepta video: quite Google o use una foto · Google takes a photo, not a video", "google")
     nets = {n["network"]: n for n in networks(conn, biz)}
     for n in auto:
         if not nets[n]["connected"]:
@@ -308,6 +354,17 @@ def image_url(conn: Connection, biz: dict, file_id: UUID) -> str:
     return signed_url(file_id)
 
 
+def save_video(conn: Connection, biz: dict, actor: str, raw: bytes, name: str = "") -> dict:
+    """redes01: a post's video / reel, kept whole (MP4 or MOV, what Facebook and Instagram take), up to 100 MB."""
+    from . import files as FL
+    if len(raw or b"") > MAX_VIDEO:
+        raise Invalid("videos de hasta 100 MB · videos up to 100 MB", "file")
+    real = FL._video_ok(raw or b"")
+    if real not in VIDEO_MIMES:
+        raise Invalid("el video debe ser MP4 o MOV (el del celular) · the video must be MP4 or MOV", "file")
+    return FL.save(conn, biz, actor, raw=raw, mime=real, name=name or "video.mp4", kind="post")
+
+
 def save_picture(conn: Connection, biz: dict, actor: str, raw: bytes, mime: str, name: str = "") -> dict:
     """A picture for a post: kept as a JPEG (what Instagram takes), no bigger than 5 MB."""
     from PIL import Image, UnidentifiedImageError
@@ -346,8 +403,23 @@ def _meta_ok(r: httpx.Response) -> dict:
     return j
 
 
-def _facebook(cfg: dict, text: str, image: str | None, h: httpx.Client) -> dict:
+def _facebook(cfg: dict, text: str, image: str | None, h: httpx.Client, media: list[dict] | None = None) -> dict:
     tok = {"access_token": cfg["page_token"]}
+    media = media or []
+    if media and media[0]["type"] == "video":                 # redes01: a video on the Page
+        j = _meta_ok(h.post(f"{graph()}/{cfg['page_id']}/videos", params=tok, data={"file_url": media[0]["url"], "description": text}))
+        vid = j.get("id")
+        return {"id": vid, "url": f"https://www.facebook.com/{cfg['page_id']}/videos/{vid}" if vid else None}
+    if len(media) > 1:                                        # redes01: several photos in one post
+        ids = []
+        for m in media:
+            ids.append(_meta_ok(h.post(f"{graph()}/{cfg['page_id']}/photos", params=tok,
+                                       data={"url": m["url"], "published": "false"})).get("id"))
+        if not all(ids):
+            raise PostError("Facebook did not take one of the photos")
+        data = {"message": text, **{f"attached_media[{i}]": json.dumps({"media_fbid": x}) for i, x in enumerate(ids)}}
+        pid = _meta_ok(h.post(f"{graph()}/{cfg['page_id']}/feed", params=tok, data=data)).get("id")
+        return {"id": pid, "url": f"https://www.facebook.com/{pid}" if pid else None}
     if image:
         j = _meta_ok(h.post(f"{graph()}/{cfg['page_id']}/photos", params=tok, data={"url": image, "message": text, "published": "true"}))
         pid = j.get("post_id") or j.get("id")
@@ -357,7 +429,22 @@ def _facebook(cfg: dict, text: str, image: str | None, h: httpx.Client) -> dict:
     return {"id": pid, "url": f"https://www.facebook.com/{pid}" if pid else None}
 
 
-def _instagram(cfg: dict, text: str, image: str, by_ai: bool, h: httpx.Client) -> dict:
+def _ig_wait(h: httpx.Client, tok: dict, cid: str, video: bool) -> None:
+    """A container is ready (FINISHED) — a photo at once, a reel after Instagram processes it (redes01)."""
+    tries, pause = VIDEO_WAIT if video else (5, 2)
+    for _ in range(tries):
+        st = _meta_ok(h.get(f"{graph()}/{cid}", params={**tok, "fields": "status_code"})).get("status_code")
+        if st in (None, "FINISHED", "PUBLISHED"):
+            return
+        if st in ("ERROR", "EXPIRED"):
+            raise PostError("Instagram no pudo usar el video (MP4/MOV, H.264, de 3 s a 15 min) · Instagram could not use the video"
+                            if video else "Instagram could not use the picture (it must be a JPG anyone can open)")
+        time.sleep(pause)
+    if video:
+        raise PostError("Instagram sigue procesando el video; intente de nuevo en unos minutos · Instagram is still processing the video")
+
+
+def _instagram(cfg: dict, text: str, image: str, by_ai: bool, h: httpx.Client, media: list[dict] | None = None) -> dict:
     tok = {"access_token": cfg["page_token"]}
     ig = cfg["ig_user_id"]
     lim = _meta_ok(h.get(f"{graph()}/{ig}/content_publishing_limit", params={**tok, "fields": "config,quota_usage"}))
@@ -365,19 +452,27 @@ def _instagram(cfg: dict, text: str, image: str, by_ai: bool, h: httpx.Client) -
     total = (row.get("config") or {}).get("quota_total")
     if total is not None and int(row.get("quota_usage") or 0) >= int(total):
         raise PostError(f"Instagram's limit for today is reached ({total} posts in 24 h); try again tomorrow")
-    body = {"image_url": image, "caption": text}
+    media = media or []
+    video = bool(media) and media[0]["type"] == "video"
+    if video:                                                 # redes01: a reel (also shown in the feed)
+        body = {"media_type": "REELS", "video_url": media[0]["url"], "caption": text, "share_to_feed": "true"}
+    elif len(media) > 1:                                      # redes01: a carousel of up to 10 photos
+        kids = []
+        for m in media:
+            k = _meta_ok(h.post(f"{graph()}/{ig}/media", params=tok, data={"image_url": m["url"], "is_carousel_item": "true"})).get("id")
+            if not k:
+                raise PostError("Instagram did not take one of the photos")
+            _ig_wait(h, tok, k, False)
+            kids.append(k)
+        body = {"media_type": "CAROUSEL", "children": ",".join(kids), "caption": text}
+    else:
+        body = {"image_url": image, "caption": text}
     if by_ai and (config.get("VO_META_AI_LABEL") or "off").lower() == "on":
         body["is_ai_generated"] = "true"                      # only where the operator confirmed the Graph version takes it
     c = _meta_ok(h.post(f"{graph()}/{ig}/media", params=tok, data=body)).get("id")
     if not c:
         raise PostError("Instagram did not take the picture")
-    for _ in range(5):                                        # a picture is usually ready at once; give it a few seconds
-        st = _meta_ok(h.get(f"{graph()}/{c}", params={**tok, "fields": "status_code"})).get("status_code")
-        if st in (None, "FINISHED", "PUBLISHED"):
-            break
-        if st in ("ERROR", "EXPIRED"):
-            raise PostError("Instagram could not use the picture (it must be a JPG anyone can open)")
-        time.sleep(2)
+    _ig_wait(h, tok, c, video)
     mid = _meta_ok(h.post(f"{graph()}/{ig}/media_publish", params=tok, data={"creation_id": c})).get("id")
     link = None
     try:
@@ -387,7 +482,7 @@ def _instagram(cfg: dict, text: str, image: str, by_ai: bool, h: httpx.Client) -
     return {"id": mid, "url": link}
 
 
-def _one(biz: dict, p: dict, net: str, image: str | None, http: httpx.Client) -> dict:
+def _one(biz: dict, p: dict, net: str, image: str | None, http: httpx.Client, media: list[dict] | None = None) -> dict:
     from . import gbp
     text = p["texts"][net]
     if net == "google":
@@ -404,10 +499,10 @@ def _one(biz: dict, p: dict, net: str, image: str | None, http: httpx.Client) ->
     cfg = crypto.open_(acc["config"])
     try:
         if net == "facebook":
-            return _facebook(cfg, text, image, http)
-        if not image:
+            return _facebook(cfg, text, image, http, media)
+        if not image and not media:
             raise PostError("Instagram needs a picture")
-        return _instagram(cfg, text, image, p["by_ai"], http)
+        return _instagram(cfg, text, image, p["by_ai"], http, media)
     except PostError as e:
         if e.reconnect:                                       # remember it, so the screens say "reconnect to allow posting"
             with db.tx() as conn:
@@ -440,6 +535,8 @@ def _publish(p: dict, http=None, now: datetime | None = None) -> dict:
     with db.tx() as conn:
         biz = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == p["business_id"])).mappings().one())
         image = image_url(conn, biz, p["file_id"]) if p["file_id"] else None
+        media = [{**m, "url": signed_url(m["id"], now) if m["type"] == "video" else image_url(conn, biz, UUID(m["id"]))}
+                 for m in (p.get("media") or [])]             # redes01: every photo / the video, where Meta can fetch it
     done = dict(p["results"] or {})
     hand = [n for n in p["networks"] if n in (p["by_hand"] or [])]
     for net in hand:                                          # v0.21: never published by us — the owner is reminded, now
@@ -450,7 +547,7 @@ def _publish(p: dict, http=None, now: datetime | None = None) -> dict:
         if net in hand or (done.get(net) or {}).get("id"):
             continue                                          # by hand, or already out on this network: never twice
         try:
-            res = {**_one(biz, p, net, image, h), "error": None, "at": now.isoformat()}
+            res = {**_one(biz, p, net, image, h, media), "error": None, "at": now.isoformat()}
             if not res.get("id"):
                 raise PostError("the network did not confirm the post")
         except PostError as e:

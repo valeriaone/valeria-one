@@ -1061,3 +1061,199 @@ async def diploma(request: Request, appt_id: UUID):
     MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
     dp["date"] = (f"{d.day} de {MES[d.month - 1]} de {d.year}" if _l(request, ctx["biz"]) == "es" else d.strftime("%B %-d, %Y"))
     return _page(request, ctx, "salon_diploma.html", "salon_hoy", dp=dp)
+
+
+# ---------------------------------------------------------------- redes01: «Redes sociales» — post once, out to all
+from ..services import posts as PO          # noqa: E402
+from ..services import salonsocial as SOC  # noqa: E402
+
+REDES_AUTO = ("facebook", "instagram")
+REDES_HAND = ("whatsapp", "tiktok")
+W["es"].update({"redes": "Redes sociales"})
+W["en"].update({"redes": "Social media"})
+
+
+def redes_on(biz: dict) -> bool:
+    return (biz.get("features") or {}).get("salon_social") is True
+
+
+def _redes_need(request: Request) -> dict:
+    ctx = _need(request, owner=True)
+    if not redes_on(ctx["biz"]):
+        raise NotFound("page")
+    return ctx
+
+
+def _redes_when(biz: dict, v: str) -> datetime | None:
+    v = (v or "").strip()
+    if not v:
+        return None
+    try:
+        return datetime.fromisoformat(v).replace(tzinfo=SA.tz(biz))
+    except ValueError:
+        raise Invalid("Elija fecha y hora · Pick a date and time", "when") from None
+
+
+def _redes_view(p: dict, now: datetime) -> dict:
+    """One post for the list: its media (signed addresses the owner's browser can open) and each network's state."""
+    med = p.get("media") or ([{"id": str(p["file_id"]), "type": "image"}] if p.get("file_id") else [])
+    nets = []
+    for n in p["networks"]:
+        r = (p["results"] or {}).get(n) or {}
+        if r.get("hand"):
+            st = "done" if r.get("done_at") else "hand"
+        elif r.get("id"):
+            st = "ok"
+        elif r.get("error"):
+            st = "err"
+        else:
+            st = "wait"
+        nets.append({"net": n, "st": st, "url": r.get("url"), "err": r.get("error"), "text": (p["texts"] or {}).get(n, "")})
+    return {**p, "med": [{**m, "url": PO.signed_url(m["id"], now)} for m in med], "nets": nets}
+
+
+@router.get("/salon/redes")
+@_guard
+async def redes(request: Request):
+    ctx = _redes_need(request)
+    biz, now = ctx["biz"], datetime.now(SA.tz(ctx["biz"]))
+    with db.tx() as conn:
+        accs = {n["network"]: n for n in PO.networks(conn, biz)}
+        posts = [_redes_view(p, now) for p in PO.list_(conn, biz["id"], limit=40)]
+        edit = None
+        pid = request.query_params.get("p")
+        if pid:
+            try:
+                edit = _redes_view(PO.get(conn, biz["id"], UUID(pid)), now)
+            except (NotFound, ValueError):
+                edit = None
+    return _page(request, ctx, "salon_redes.html", "salon_redes", accs=accs, posts=posts, edit=edit, kids=KS.on(biz),
+                 auto=REDES_AUTO, hand=REDES_HAND, today=now.strftime("%Y-%m-%dT%H:%M"), tz=SA.tz(biz))
+
+
+async def _redes_media(request: Request, conn, biz: dict, actor: str, files) -> list[str]:
+    files = [u for u in files if hasattr(u, "read") and getattr(u, "filename", "")]
+    if len(files) > PO.MAX_PHOTOS:                          # checked before anything is read into memory
+        raise Invalid(f"Hasta {PO.MAX_PHOTOS} fotos o un video · Up to {PO.MAX_PHOTOS} photos or one video", "file")
+    total, ids = 0, []
+    for up in files:
+        if not hasattr(up, "read") or not getattr(up, "filename", ""):
+            continue
+        raw = await up.read(PO.MAX_VIDEO + 1)
+        if not raw:
+            continue
+        total += len(raw)
+        if total > PO.MAX_VIDEO + PO.MAX_PHOTOS * 1024 * 1024:   # one video, or 10 phone photos
+            raise Invalid("Demasiado grande: un video de hasta 100 MB o hasta 10 fotos · Too big", "file")
+        ct = (getattr(up, "content_type", "") or "").lower()
+        from ..services import files as FL
+        if ct.startswith("video/") or FL._video_ok(raw):
+            ids.append(str(PO.save_video(conn, biz, actor, raw, up.filename)["id"]))
+        else:
+            ids.append(str(PO.save_picture(conn, biz, actor, raw, ct, up.filename)["id"]))
+    return ids
+
+
+@router.post("/salon/redes")
+@_guard
+async def redes_post(request: Request):
+    ctx = _redes_need(request)
+    biz, actor = ctx["biz"], ctx["actor"]
+    form = await _multi_form(request)
+    do, act = str(form.get("do") or ""), str(form.get("act") or "")
+    back = "/salon/redes"
+    try:
+        if do == "connect":
+            from starlette.concurrency import run_in_threadpool
+            page = await run_in_threadpool(SOC.find_page, str(form.get("token") or ""))
+            with db.tx() as conn:
+                got = SOC.connect(conn, biz, actor, page)
+            msg = f"Conectado: Facebook «{got['page']}»" + (f" e Instagram @{got['instagram']}" if got["instagram"] else
+                                                             " · no encontramos Instagram ligado a esa página")
+            if got["missing"]:
+                msg += " · faltan permisos: " + ", ".join(got["missing"])
+            _flash(request, "x", "ok" if not got["missing"] else "warn", raw=msg)
+        elif do == "disconnect":
+            with db.tx() as conn:
+                SOC.disconnect(conn, biz, actor)
+            _flash(request, "x", "ok", raw="Cuentas desconectadas · Accounts disconnected")
+        elif do in ("new", "edit"):
+            nets = [n for n in (*REDES_AUTO, *REDES_HAND) if form.get(f"net_{n}") == "1"]
+            if not nets:
+                raise Invalid("Elija al menos una red · Pick at least one network", "networks")
+            with db.tx() as conn:
+                accs = {n["network"]: n for n in PO.networks(conn, biz)}
+            hand = [n for n in nets if n in REDES_HAND or not accs.get(n, {}).get("connected")]
+            with db.tx() as conn:
+                if do == "new":
+                    ids = await _redes_media(request, conn, biz, actor, form.getlist("media"))
+                    if ids and KS.on(biz) and form.get("consent") != "1":
+                        raise Invalid("Confirme que los papás de los niños que salen dieron permiso · Confirm the parents said yes",
+                                      "consent")
+                    text = str(form.get("text") or "").strip()
+                    p = PO.create(conn, biz, actor, idea=text, nets=nets, texts={n: text for n in nets} if text else {},
+                                  by_hand=hand, media=ids)
+                    if ids and KS.on(biz):
+                        from ..services import log
+                        log(conn, biz["id"], "redes.consent", actor, p["id"], {"photos": len(ids)})
+                else:
+                    p = PO.get(conn, biz["id"], UUID(str(form.get("post"))))
+                    got = {n: str(form.get(f"text_{n}") or "").strip() for n in nets}
+                    any_t = next((t for t in got.values() if t), "") or next((t for t in (p["texts"] or {}).values() if t), "")
+                    p = PO.save(conn, biz, actor, p["id"], nets=nets, by_hand=hand,
+                                texts={n: got[n] or any_t for n in nets})   # a network ticked now takes the words already there
+            pid = p["id"]
+            if act == "write":                              # Valeria writes it, the owner reviews before anything goes out
+                from starlette.concurrency import run_in_threadpool
+                from ..services import ai as AI
+                idea = str(form.get("text") or "") or p["idea"] or "una publicación de la semana del salón"
+                try:
+                    texts = await run_in_threadpool(lambda: PO.draft(biz, actor, kind="idea", idea=idea, nets=[n for n in nets if n in PO.NETWORKS]))
+                except AI.AIError:
+                    texts = {}
+                    _flash(request, "x", "warn", raw="Valeria está ocupada; escriba el texto usted · Valeria is busy, write it yourself")
+                with db.tx() as conn:
+                    full = {n: texts.get(n) or texts.get("instagram") or texts.get("facebook") or "" for n in nets}
+                    conn.execute(update(db.posts).where(db.posts.c.id == pid).values(texts={k: v for k, v in full.items() if v},
+                                                                                     by_ai=bool(texts)))
+                return _go(f"/salon/redes?p={pid}#editar")
+            if act == "save":
+                _flash(request, "x", "ok", raw="Guardado · Saved")
+                return _go(f"/salon/redes?p={pid}#editar")
+            if act == "schedule":
+                when = _redes_when(biz, str(form.get("when") or ""))
+                if not when:
+                    raise Invalid("Elija fecha y hora · Pick a date and time", "when")
+                with db.tx() as conn:
+                    PO.approve(conn, biz, actor, pid, when)
+                _flash(request, "x", "ok", raw="Programada ✓ · Scheduled")
+            elif act == "now":
+                with db.tx() as conn:
+                    q = PO.get(conn, biz["id"], pid)
+                video = any(m["type"] == "video" for m in (q.get("media") or []))
+                if video:                                   # a reel takes minutes at Instagram: the job publishes it
+                    with db.tx() as conn:
+                        PO.approve(conn, biz, actor, pid, None)
+                    _flash(request, "x", "ok", raw="Publicando el video… en 1–5 minutos queda en sus redes · Publishing the video…")
+                else:
+                    from starlette.concurrency import run_in_threadpool
+                    q = await run_in_threadpool(PO.publish_now, biz, actor, pid)
+                    ok = q["status"] == "published"
+                    _flash(request, "x", "ok" if ok else "warn",
+                           raw="¡Publicado! ✓" if ok else "Algo no salió: revise abajo y toque «Reintentar» · Something failed, see below")
+            else:
+                return _go(f"/salon/redes?p={pid}#editar")
+        elif do in ("retry", "cancel", "posted"):
+            pid = UUID(str(form.get("post")))
+            with db.tx() as conn:
+                if do == "retry":
+                    PO.retry(conn, biz, actor, pid)
+                elif do == "cancel":
+                    PO.cancel(conn, biz, actor, pid)
+                else:
+                    PO.posted_by_hand(conn, biz, actor, pid, str(form.get("net") or ""))
+            _flash(request, "x", "ok", raw={"retry": "Reintentando… · Trying again…", "cancel": "Cancelada · Cancelled",
+                                            "posted": "Marcada como publicada ✓ · Marked as posted"}[do])
+    except (Invalid, NotFound, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go(back)

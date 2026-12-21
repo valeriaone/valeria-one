@@ -1025,6 +1025,8 @@ posts = Table(                                               # a post for the bu
     # ars02 (v0.21): the networks the OWNER posts on by hand (not connected, or no posting door): at the time they get a
     # reminder with the words to copy; results[net] = {"hand": true, "due_at", "done_at"} — never published by us
     Column("by_hand", ARRAY(String(20)), nullable=False, server_default=text("'{}'")),
+    # redes01 (v0.81.0): several photos (≤10) or one video — [{"id": file id, "type": "image"|"video"}]; file_id = the first photo
+    Column("media", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     _ts(), _ts("updated_at"),
     CheckConstraint("status IN ('draft','scheduled','publishing','published','failed','cancelled')", name="status"),
     CheckConstraint("kind IN ('idea','offer','product','holiday','review')", name="kind"),

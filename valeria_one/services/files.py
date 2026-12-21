@@ -48,6 +48,7 @@ META = [c for c in F.c if c.name not in ("data", "thumb")]
 WORK_TYPES = {"dwg": ("application/acad", "AutoCAD DWG"), "dxf": ("application/dxf", "AutoCAD DXF"),
               "skp": ("application/vnd.sketchup.skp", "SketchUp"), "psd": ("application/x-photoshop", "Photoshop")}
 WORK_ACCEPT = ",".join("." + e for e in WORK_TYPES)
+MAX_POST_VIDEO = 100 * 1024 * 1024  # redes01: a post's video (reel), kept whole for Meta to fetch
 MAX_WORK = 100 * 1024 * 1024       # a work file: kept whole in the database, sent in pieces
 CHUNK = 4 * 1024 * 1024            # one piece of a download
 _SKP = b"\xff\xfe\xff\x0e" + "SketchUp".encode("utf-16-le")     # SketchUp: "SketchUp Model" in UTF-16 after a marker
@@ -121,6 +122,9 @@ def save(conn: Connection, biz: dict, actor: str, *, raw: bytes, mime: str, name
     if wext:
         if len(raw) > MAX_WORK:
             raise Invalid("work files up to 100 MB", "file")
+    elif kind == "post" and _video_ok(raw):                  # redes01: a post's video / reel, up to 100 MB
+        if len(raw) > MAX_POST_VIDEO:
+            raise Invalid("videos up to 100 MB", "file")
     elif len(raw) > MAX_IN:
         raise Invalid("files up to 25 MB", "file")
     mime = (mime or "").split(";")[0].strip().lower()
@@ -142,7 +146,7 @@ def save(conn: Connection, biz: dict, actor: str, *, raw: bytes, mime: str, name
         data, thumb, mime = _image(raw)
     elif mime in DOC_TYPES and raw[:5] == b"%PDF-":
         data, thumb = raw, None
-    elif kind == "site" and (mime in VIDEO_TYPES or mime.startswith("video/")):
+    elif kind in ("site", "post") and (mime in VIDEO_TYPES or mime.startswith("video/") or _video_ok(raw)):
         real = _video_ok(raw)                                # page01: what it really is, never what it claims
         if not real:
             raise Invalid("videos: MP4, MOV or WebM", "file")
