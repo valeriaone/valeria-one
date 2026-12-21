@@ -221,7 +221,8 @@ def charge(biz: dict, actor: str, *, lines: list[dict], tips: list[dict], method
     """Ring up the visit. Services and products go to the register (products by their shelf item: stock goes down,
     priced from the shelf); tips go in as their own lines so the drawer adds up, and are kept apart for the reports."""
     from . import pos as POS
-    if method not in METHODS:
+    from . import salonpayroll as PRL
+    if method not in METHODS and not (method == "link" and PRL.on(biz)):   # payroll01: «pago con el celular» = her own pay link
         raise Invalid("efectivo, tarjeta o transferencia · cash, card or transfer", "method")
     with db.tx() as conn:
         names = {str(r["id"]): r["name"] for r in team(conn, biz["id"])}
@@ -331,10 +332,11 @@ def charge(biz: dict, actor: str, *, lines: list[dict], tips: list[dict], method
 
 
 def checkouts(conn: Connection, business_id: UUID, d: date, until: date | None = None) -> list[dict]:
-    """The checkouts of a day (or of the days d..until), of sales not refunded or voided."""
+    """The checkouts of a day (or of the days d..until), of sales paid (not refunded, voided — or still waiting for a phone
+    payment: payroll01, a pay link not yet paid counts nothing until it is)."""
     rows = conn.execute(select(CO).select_from(CO.outerjoin(db.pos_sales, db.pos_sales.c.id == CO.c.sale_id))
                         .where(CO.c.business_id == business_id, CO.c.day >= d, CO.c.day <= (until or d),
-                               CO.c.sale_id.is_(None) | db.pos_sales.c.status.in_(("paid", "pending"))))
+                               CO.c.sale_id.is_(None) | (db.pos_sales.c.status == "paid")))
     return [dict(r) for r in rows.mappings()]
 
 

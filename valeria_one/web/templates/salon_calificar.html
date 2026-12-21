@@ -1,0 +1,31 @@
+{% extends "salon_public.html" %}
+{% block title %}{{ T.rt_title }}{% endblock %}
+{#- payroll01: the client rates the visit 1–5 ⭐ (once), an optional comment; then a Google review button for everyone -#}
+{% block style %}
+.rt{max-width:520px;margin:0 auto;text-align:center}
+.stars{display:flex;justify-content:center;gap:6px;margin:18px 0 6px;flex-direction:row-reverse}
+.stars input{position:absolute;opacity:0;width:1px;height:1px}
+.stars label{font-size:46px;line-height:1;cursor:pointer;color:#D9CFC4;margin:0;padding:4px;text-transform:none;letter-spacing:0;min-width:52px;min-height:52px}
+.stars input:checked~label,.stars label:hover,.stars label:hover~label{color:#F2B705}
+.stars input:focus-visible+label{outline:3px solid var(--ink);border-radius:10px}
+.big{font-size:44px;color:#F2B705;letter-spacing:4px}
+textarea{min-height:90px;margin-top:6px}
+{% endblock %}
+{% block main %}
+<article class="card rt">
+  <div class="k">{{ biz.name }}</div>
+  {% if done %}
+    <h2 style="font-size:32px;margin:8px 0">{{ T.rt_thanks }}</h2>
+    <div class="big" aria-label="{{ done }} / 5">{{ '★' * done }}</div>
+    {% if google %}<p>{{ T.rt_google_ask }}</p><a class="btn dark" style="width:100%;justify-content:center" href="/calificar/{{ token }}/google" rel="noopener">⭐ {{ T.rt_google }}</a>{% endif %}
+  {% else %}
+    <h2 style="font-size:32px;margin:8px 0">{{ T.rt_title }}</h2>
+    <p class="small muted">{{ day(v.day) }}{% if v.services %} · {{ v.services|join(', ') }}{% endif %}{% if v.who %} · {{ T.rt_with }} {{ v.who|join(', ') }}{% endif %}</p>
+    <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <fieldset style="border:0;padding:0;margin:0"><legend class="small">{{ T.rt_pick }}</legend>
+      <div class="stars">{% for n in [5,4,3,2,1] %}<input type="radio" name="stars" id="s{{ n }}" value="{{ n }}" required><label for="s{{ n }}" aria-label="{{ n }} / 5">★</label>{% endfor %}</div></fieldset>
+      <label for="cm" style="text-align:left">{{ T.rt_comment }}</label><textarea id="cm" name="comment" maxlength="1000"></textarea>
+      <button class="btn dark" style="margin-top:16px;width:100%;justify-content:center">{{ T.rt_send }}</button></form>
+  {% endif %}
+</article>
+{% endblock %}

@@ -33,7 +33,7 @@ from .. import db, money
 from . import Invalid, NotFound, log
 from . import salon as SA
 
-PR, AD, CC, RC = db.salon_payroll, db.salon_advances, db.salon_card_checks, db.salon_receipts
+PR, AD, CC, RC, RT = db.salon_payroll, db.salon_advances, db.salon_card_checks, db.salon_receipts, db.salon_ratings
 PAY, ST, BE = db.salon_staff_pay, db.staff_members, db.book_entries
 FORGOT_HOURS = 12
 UNCHARGED_AFTER = timedelta(minutes=60)          # «llegó» and this long past the end with no checkout = flagged
@@ -322,6 +322,81 @@ def _actor_names(conn: Connection, biz: dict, actors: set) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- 3b. red flags: long stretches with no sale while clocked in
+GAP_MINUTES = 60                                                  # features.payroll_gap_minutes changes it
+
+
+def gap_minutes(biz: dict) -> int:
+    v = (biz.get("features") or {}).get("payroll_gap_minutes")
+    return v if isinstance(v, int) and 15 <= v <= 480 else GAP_MINUTES
+
+
+def gap_flags(conn: Connection, biz: dict, d: date, now: datetime | None = None) -> list[dict]:
+    """Tad 2026-12-21: «if she rings and the time from the last ring doesn't match, red flag». For each person, the stretches
+    of her clocked-in time with no sale rung for her services (clock-in → first sale, sale → sale, last sale → clock-out or
+    now) longer than gap_minutes — with how many sales the rest of the team rang in that same stretch."""
+    from . import staff as SF
+    now = now or datetime.now(timezone.utc)
+    limit = timedelta(minutes=gap_minutes(biz))
+    rings: dict = {}                                              # staff_id (str) → sorted ring times (her service lines, paid)
+    for c in SA.checkouts(conn, biz["id"], d):
+        for sid in {ln.get("staff_id") for ln in c["lines"] if ln.get("kind") != "product" and ln.get("staff_id")}:
+            rings.setdefault(sid, []).append(c["created_at"])
+    for v in rings.values():
+        v.sort()
+    out = []
+    for e in SF.entries(conn, biz, d, d):
+        if e["voided"]:
+            continue
+        sid = str(e["staff_id"])
+        a, b = e["in_at"], e["out_at"] or min(now, datetime.combine(d + timedelta(days=1), datetime.min.time(), SA.tz(biz)))
+        if b <= a:
+            continue
+        marks = [a] + [t for t in rings.get(sid, []) if a <= t <= b] + [b]
+        for x, y in zip(marks, marks[1:]):
+            if y - x > limit:
+                others = sum(1 for o, ts in rings.items() if o != sid for t in ts if x <= t <= y)
+                out.append({"staff_id": e["staff_id"], "name": e["staff_name"], "start": x, "end": y,
+                            "minutes": int((y - x).total_seconds() // 60), "others": others, "open": e["out_at"] is None and y == b})
+    return sorted(out, key=lambda g: (g["start"], g["name"]))
+
+
+def productivity(conn: Connection, biz: dict, d: date, now: datetime | None = None) -> list[dict]:
+    """Per person, the day: hours clocked in, services rung up, sales, and how much of her shift those services fill
+    (each service's own minutes from the menu; 30 when unknown) — «busy %». Flagged when hers is under half of the
+    best on the team that day (two or more people working, each 2 h or more)."""
+    from . import staff as SF
+    now = now or datetime.now(timezone.utc)
+    end_of_day = datetime.combine(d + timedelta(days=1), datetime.min.time(), SA.tz(biz))
+    mins = {r.name: r.minutes for r in conn.execute(select(db.booking_services.c.name, db.booking_services.c.minutes)
+                                                     .where(db.booking_services.c.business_id == biz["id"]))}
+    per: dict = {}
+    for e in SF.entries(conn, biz, d, d):
+        if e["voided"]:
+            continue
+        b = e["out_at"] or min(now, end_of_day)
+        p = per.setdefault(str(e["staff_id"]), {"staff_id": e["staff_id"], "name": e["staff_name"], "clocked": 0, "n": 0, "service_min": 0, "sales_minor": 0})
+        p["clocked"] += max(0, int((b - e["in_at"]).total_seconds() // 60))
+    for c in SA.checkouts(conn, biz["id"], d):
+        for ln in c["lines"]:
+            p = per.get(ln.get("staff_id") or "")
+            if not p or ln.get("kind") == "product":
+                continue
+            q = int(ln.get("qty") or 1)
+            p["n"] += q
+            p["service_min"] += q * int(mins.get(ln.get("name") or "", 30) or 30)
+            p["sales_minor"] += int(ln.get("value_minor") or ln.get("unit_minor") or 0) * q
+    rows = list(per.values())
+    for p in rows:
+        p["busy"] = round(100 * p["service_min"] / p["clocked"]) if p["clocked"] else 0
+        p["per_hour"] = round(p["n"] * 60 / p["clocked"], 1) if p["clocked"] else 0
+    working = [p for p in rows if p["clocked"] >= 120]
+    best = max((p["busy"] for p in working), default=0)
+    for p in rows:
+        p["flag"] = len(working) >= 2 and p in working and best > 0 and p["busy"] * 2 < best
+    return sorted(rows, key=lambda p: p["name"])
+
+
 # ---------------------------------------------------------------- 4. the card terminal vs the register
 def register_card(conn: Connection, biz: dict, d: date) -> int:
     from . import pos as POS
@@ -360,12 +435,27 @@ def queue_receipt(conn: Connection, biz: dict, checkout: dict) -> None:
     st = "pending" if checkout.get("contact_id") else "none"
     conn.execute(pg_insert(RC).values(checkout_id=checkout["id"], business_id=biz["id"], contact_id=checkout.get("contact_id"), status=st,
                                       why="" if st == "pending" else "no_client").on_conflict_do_nothing())
+    if checkout.get("contact_id"):                             # the receipt carries «¿Cómo nos fue?» — one rating per paid visit
+        import secrets
+        staff = sorted({ln.get("staff_id") for ln in checkout.get("lines") or [] if ln.get("kind") != "product" and ln.get("staff_id")})
+        conn.execute(pg_insert(RT).values(checkout_id=checkout["id"], business_id=biz["id"], contact_id=checkout["contact_id"],
+                                          token=secrets.token_urlsafe(18), staff_ids=staff).on_conflict_do_nothing())
 
 
 def receipt_link(biz: dict, sale: dict) -> str:
     from . import pos as POS
     host = (biz.get("studio_host") or "").strip().lower()
     return f"https://{host}/receipt/{sale['token']}" if host else POS.url(sale)
+
+
+def _base(biz: dict) -> str:
+    from .. import config
+    host = (biz.get("studio_host") or "").strip().lower()
+    return f"https://{host}" if host else config.PUBLIC_URL()
+
+
+def rating_link(biz: dict, token: str) -> str:
+    return f"{_base(biz)}/calificar/{token}"
 
 
 def receipt_text(conn: Connection, biz: dict, co: dict, sale: dict, lang: str) -> str:
@@ -387,6 +477,9 @@ def receipt_text(conn: Connection, biz: dict, co: dict, sale: dict, lang: str) -
         if kc:
             out.append(f"Tarjeta Club Kool: {kc['show']} de {kc['need']} sellos." if es else f"Club Kool card: {kc['show']} of {kc['need']} stamps.")
     out.append(("Su recibo: " if es else "Your receipt: ") + receipt_link(biz, sale))
+    tok = conn.execute(select(RT.c.token).where(RT.c.checkout_id == co["id"])).scalar()
+    if tok:
+        out.append(("¿Cómo nos fue? Califíquenos de 1 a 5 ⭐: " if es else "How did we do? Rate us 1 to 5 ⭐: ") + rating_link(biz, tok))
     return "\n".join(out)
 
 
@@ -405,6 +498,12 @@ def send_receipts(biz: dict, http=None, now: datetime | None = None, limit: int 
                 continue
             co = dict(conn.execute(select(db.salon_checkouts).where(db.salon_checkouts.c.id == r["checkout_id"])).mappings().one())
             sale = dict(conn.execute(select(db.pos_sales).where(db.pos_sales.c.id == co["sale_id"])).mappings().one())
+            if sale["status"] == "pending":                    # paid by phone, not yet: the receipt waits
+                conn.execute(update(RC).where(RC.c.checkout_id == r["checkout_id"]).values(status="pending"))
+                continue
+            if sale["status"] != "paid":
+                conn.execute(update(RC).where(RC.c.checkout_id == r["checkout_id"]).values(status="none", why="void"))
+                continue
             text = receipt_text(conn, biz, co, sale, OW.lang_of(biz))
         ch, why = (None, "no_client") if not r["contact_id"] else K._deliver(biz, "valeria", r["contact_id"], text, http=http, now=now)
         with db.tx() as conn:
@@ -423,6 +522,152 @@ def receipts_day(conn: Connection, biz: dict, d: date) -> dict:
     rows = conn.execute(select(RC.c.status).join(CO, CO.c.id == RC.c.checkout_id).where(CO.c.business_id == biz["id"], CO.c.day == d)).all()
     return {"total": len(rows), "sent": sum(1 for r in rows if r.status == "sent"), "not_sent": sum(1 for r in rows if r.status == "none"),
             "pending": sum(1 for r in rows if r.status in ("pending", "sending"))}
+
+
+# ---------------------------------------------------------------- 5a. pay by phone after the visit (her own Mercado Pago link)
+def can_phone_pay(conn: Connection, biz: dict) -> bool:
+    from . import payments as PM
+    return on(biz) and PM.can_link(conn, biz["id"])
+
+
+def phone_pay(conn: Connection, biz: dict, checkout_id) -> dict | None:
+    """The waiting phone payment of a checkout: its sale, the pay link, the client's phone."""
+    from . import pos as POS
+    co = conn.execute(select(db.salon_checkouts).where(db.salon_checkouts.c.business_id == biz["id"],
+                                                       db.salon_checkouts.c.id == checkout_id)).mappings().first()
+    if not co or not co["sale_id"]:
+        return None
+    sale = dict(conn.execute(select(db.pos_sales).where(db.pos_sales.c.id == co["sale_id"])).mappings().one())
+    if sale["method"] != "link":
+        return None
+    phone = conn.execute(select(db.contacts.c.phone).where(db.contacts.c.id == co["contact_id"])).scalar() if co["contact_id"] else ""
+    return {"sale": sale, "status": sale["status"], "url": POS.pay_url(conn, sale), "phone": phone or "", "checkout_id": co["id"]}
+
+
+def unpaid_phone(conn: Connection, biz: dict, d: date | None = None) -> list[dict]:
+    """Visits charged «by phone» whose payment hasn't arrived (the day's, or all still waiting)."""
+    PS, CO = db.pos_sales, db.salon_checkouts
+    q = (select(PS.c.id, PS.c.number, PS.c.total_minor, PS.c.created_at, CO.c.id.label("checkout_id"), db.contacts.c.name.label("client"))
+         .select_from(PS.join(CO, CO.c.sale_id == PS.c.id).outerjoin(db.contacts, db.contacts.c.id == CO.c.contact_id))
+         .where(PS.c.business_id == biz["id"], PS.c.method == "link", PS.c.status == "pending"))
+    if d:
+        q = q.where(PS.c.day == d)
+    return [dict(r) for r in conn.execute(q.order_by(PS.c.created_at)).mappings()]
+
+
+def cancel_phone_pay(conn: Connection, biz: dict, actor: str, checkout_id, reason: str) -> None:
+    """The owner cancels a phone payment that never came (the client paid another way, or left): the sale is voided
+    (kept, with the reason) and the visit can be charged again at Caja."""
+    from . import pos as POS
+    reason = " ".join((reason or "").split())[:300]
+    if len(reason) < 3:
+        raise Invalid("Escriba el motivo · Write the reason", "reason")
+    p = phone_pay(conn, biz, checkout_id)
+    if not p or p["status"] != "pending":
+        raise Invalid("Ese cobro ya no está esperando · That payment is no longer waiting", "sale")
+    POS.void(conn, biz, actor, p["sale"]["id"], reason)
+    conn.execute(db.salon_kidcard.delete().where(db.salon_kidcard.c.checkout_id == checkout_id, db.salon_kidcard.c.delta > 0))   # its stamp too
+    conn.execute(db.salon_checkouts.delete().where(db.salon_checkouts.c.id == checkout_id))
+    log(conn, biz["id"], "salon.phone_pay_cancelled", actor, p["sale"]["id"], {"reason": reason, "number": p["sale"]["number"]})
+
+
+# ---------------------------------------------------------------- 5b. «¿Cómo nos fue?» — the client rates the visit 1–5 ⭐
+RATE_DAYS = 30                                                    # the link works this long after the visit
+LOW = 3                                                           # 1–3 ⭐ = the owner is told at once
+
+
+def rating_by_token(conn: Connection, token: str) -> tuple[dict, dict]:
+    r = conn.execute(select(RT).where(RT.c.token == (token or "")[:40])).mappings().first()
+    if not r or r["created_at"] < datetime.now(timezone.utc) - timedelta(days=RATE_DAYS):
+        raise NotFound("rating")
+    biz = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == r["business_id"])).mappings().one())
+    if not on(biz):
+        raise NotFound("rating")
+    return dict(r), biz
+
+
+def rating_view(conn: Connection, r: dict, biz: dict) -> dict:
+    """What the client sees: who did her visit, the services, the day."""
+    co = conn.execute(select(db.salon_checkouts).where(db.salon_checkouts.c.id == r["checkout_id"])).mappings().one()
+    names = {str(x["id"]): x["name"] for x in SA.team(conn, biz["id"])}
+    return {"day": co["day"], "services": [ln.get("name") or "" for ln in co["lines"] if ln.get("kind") != "product"],
+            "who": [names[s] for s in r["staff_ids"] if s in names]}
+
+
+def rate(conn: Connection, token: str, stars, comment: str = "") -> dict:
+    """Once per visit: 1–5 stars and an optional comment (kept as written)."""
+    r, biz = rating_by_token(conn, token)
+    try:
+        n = int(stars)
+    except (TypeError, ValueError):
+        raise Invalid("Elija de 1 a 5 estrellas · Pick 1 to 5 stars", "stars") from None
+    if not 1 <= n <= 5:
+        raise Invalid("Elija de 1 a 5 estrellas · Pick 1 to 5 stars", "stars")
+    if not conn.execute(update(RT).where(RT.c.checkout_id == r["checkout_id"], RT.c.stars.is_(None)).values(
+            stars=n, comment=(comment or "").strip()[:1000], rated_at=func.now())).rowcount:
+        raise Invalid("Esta visita ya se calificó. ¡Gracias! · This visit was already rated. Thank you!", "stars")
+    log(conn, biz["id"], "salon.rated", f"contact:{r['contact_id']}", r["checkout_id"], {"stars": n})
+    return {**r, "stars": n}
+
+
+def google_link(conn: Connection, token: str) -> str | None:
+    r, biz = rating_by_token(conn, token)
+    url = (biz.get("review_url") or "").strip()
+    if url.startswith("https://"):
+        conn.execute(update(RT).where(RT.c.checkout_id == r["checkout_id"], RT.c.google_at.is_(None)).values(google_at=func.now()))
+        return url
+    return None
+
+
+def ratings(conn: Connection, biz: dict, start: date, end: date) -> dict:
+    """Ratings of visits rated in the period: per stylist (average, how many), all comments, Google taps."""
+    a = datetime.combine(start, datetime.min.time(), SA.tz(biz))
+    b = datetime.combine(end + timedelta(days=1), datetime.min.time(), SA.tz(biz))
+    rows = [dict(r) for r in conn.execute(select(RT, db.contacts.c.name.label("client"), db.contacts.c.phone.label("phone"))
+                                          .select_from(RT.outerjoin(db.contacts, db.contacts.c.id == RT.c.contact_id))
+                                          .where(RT.c.business_id == biz["id"], RT.c.rated_at >= a, RT.c.rated_at < b)
+                                          .order_by(RT.c.rated_at.desc())).mappings()]
+    names = {str(x["id"]): x["name"] for x in SA.team(conn, biz["id"])}
+    per: dict = {}
+    for r in rows:
+        r["who"] = [names.get(s, "") for s in r["staff_ids"]]
+        for s in r["staff_ids"]:
+            p = per.setdefault(s, {"name": names.get(s, "—"), "n": 0, "sum": 0, "low": 0})
+            p["n"] += 1
+            p["sum"] += r["stars"]
+            p["low"] += 1 if r["stars"] <= LOW else 0
+    people = sorted([{**p, "avg": round(p["sum"] / p["n"], 1)} for p in per.values()], key=lambda p: (-p["avg"], p["name"]))
+    sent = int(conn.execute(select(func.count()).select_from(RT).where(RT.c.business_id == biz["id"], RT.c.created_at >= a, RT.c.created_at < b)).scalar())
+    n = len(rows)
+    return {"rows": rows, "people": people, "n": n, "avg": round(sum(r["stars"] for r in rows) / n, 1) if n else None,
+            "google": sum(1 for r in rows if r["google_at"]), "asked": sent}
+
+
+def alert_low(biz: dict, http=None, now: datetime | None = None) -> int:
+    """A 1–3 ⭐ rating: the owner hears it at once (who, which stylist, the comment, the phone) — once per visit."""
+    from . import owner as OW
+    now = now or datetime.now(timezone.utc)
+    with db.tx() as conn:
+        low = [dict(r) for r in conn.execute(select(RT, db.contacts.c.name.label("client"), db.contacts.c.phone.label("phone"))
+                                             .select_from(RT.outerjoin(db.contacts, db.contacts.c.id == RT.c.contact_id))
+                                             .where(RT.c.business_id == biz["id"], RT.c.stars <= LOW, RT.c.alerted.is_(False))).mappings()]
+    n = 0
+    for r in low:
+        with db.tx() as conn:
+            if not conn.execute(update(RT).where(RT.c.checkout_id == r["checkout_id"], RT.c.alerted.is_(False)).values(alerted=True)).rowcount:
+                continue
+            names = {str(x["id"]): x["name"] for x in SA.team(conn, biz["id"])}
+            es = not OW.lang_of(biz).startswith("en")
+            who = ", ".join(names.get(s, "") for s in r["staff_ids"]) or "—"
+            text = ((f"⚠️ Calificación baja: {'⭐' * r['stars']} — {r['client'] or '—'} (atendió: {who})" if es else
+                     f"⚠️ Low rating: {'⭐' * r['stars']} — {r['client'] or '—'} (served by: {who})")
+                    + (f"\n«{r['comment']}»" if r["comment"] else "") + (f"\n{'Llámele' if es else 'Call'}: {r['phone']}" if r["phone"] else ""))
+            a = OW.ask(conn, biz, "notice", text, {"text": text}, contact_id=r["contact_id"], by="valeria",
+                       dedupe=f"payroll:low:{r['checkout_id']}", owner_says_go=True, now=now)
+        if a:
+            OW.run_now(biz, a["id"], http=http, now=now)
+            n += 1
+    return n
 
 
 # ---------------------------------------------------------------- 6. turn order for walk-ins
@@ -509,14 +754,22 @@ W = {
            "card_none": "falta anotar el total de la terminal", "unch": "⚠️ Citas sin cobrar: {n}", "unch_l": "  – {t} {client} · {who}",
            "off": "No vino / canceladas: {n}", "off_l": "  – {t} {client} (marcó: {by})", "rc": "Recibos: {sent} de {total} llegaron",
            "rc_bad": "⚠️ {n} sin recibo (sin teléfono o sin canal)", "forgot": "⚠️ Olvidó salir del turno: {names}",
-           "exp": "Gastos de hoy: {v}", "none": "Hoy no hubo cobros."},
+           "exp": "Gastos de hoy: {v}", "none": "Hoy no hubo cobros.",
+           "rt": "Calificaciones: {avg} ⭐ ({n})", "rt_low": " · ⚠️ {n} baja(s)",
+           "unpaid": "⚠️ Cobros por celular sin pagar: {n} ({v})",
+           "prod": "{flag}{name}: {h} h {m:02d} min en turno · {n} servicios · {v} · ocupada {busy} %",
+           "gap": "🚩 {name}: {h} h {m:02d} min sin cobrar ({a}–{b}) en turno", "gap_o": " · el resto del equipo cobró {n}"},
     "en": {"head": "📊 {biz} · {day}", "sales": "Sales: {v} ({n} charges)", "per": "• {name}: {v} in services ({n})",
            "cash": "Drawer: {state}", "cash_ok": "matched ✅", "cash_diff": "difference {v} ⚠️", "cash_none": "not closed yet ⚠️",
            "card": "Terminal: {state}", "card_ok": "matches «Card» ✅", "card_gap": "difference {v} ⚠️",
            "card_none": "terminal total not written yet", "unch": "⚠️ Visits not charged: {n}", "unch_l": "  – {t} {client} · {who}",
            "off": "No-shows / cancelled: {n}", "off_l": "  – {t} {client} (marked by: {by})", "rc": "Receipts: {sent} of {total} delivered",
            "rc_bad": "⚠️ {n} with no receipt (no phone or no channel)", "forgot": "⚠️ Forgot to clock out: {names}",
-           "exp": "Expenses today: {v}", "none": "No charges today."},
+           "exp": "Expenses today: {v}", "none": "No charges today.",
+           "rt": "Ratings: {avg} ⭐ ({n})", "rt_low": " · ⚠️ {n} low",
+           "unpaid": "⚠️ Phone payments not paid: {n} ({v})",
+           "prod": "{flag}{name}: {h} h {m:02d} min on shift · {n} services · {v} · busy {busy} %",
+           "gap": "🚩 {name}: {h} h {m:02d} min with no sale ({a}–{b}) while clocked in", "gap_o": " · the rest of the team rang {n}"},
 }
 
 
@@ -540,6 +793,13 @@ def summary_text(conn: Connection, biz: dict, d: date, lang: str) -> str:
     if cc["register_minor"] or cc["terminal_minor"] is not None:
         out.append(L["card"].format(state=L["card_none"] if cc["terminal_minor"] is None else L["card_ok"] if cc["gap_minor"] == 0
                                     else L["card_gap"].format(v=fm(cc["gap_minor"]))))
+    eod = min(datetime.now(timezone.utc), datetime.combine(d + timedelta(days=1), datetime.min.time(), tz))   # an open shift counts to now
+    for p in productivity(conn, biz, d, now=eod):
+        out.append(L["prod"].format(flag="🚩 " if p["flag"] else "", name=p["name"], h=p["clocked"] // 60, m=p["clocked"] % 60, n=p["n"],
+                                    v=fm(p["sales_minor"]), busy=p["busy"]))
+    for g in gap_flags(conn, biz, d, now=eod):
+        out.append(L["gap"].format(name=g["name"], h=g["minutes"] // 60, m=g["minutes"] % 60, a=g["start"].astimezone(tz).strftime("%H:%M"),
+                                   b=g["end"].astimezone(tz).strftime("%H:%M")) + (L["gap_o"].format(n=g["others"]) if g["others"] else ""))
     un = uncharged(conn, biz, d, now=datetime.combine(d + timedelta(days=1), datetime.min.time(), tz))
     if un:
         out.append(L["unch"].format(n=len(un)))
@@ -553,6 +813,13 @@ def summary_text(conn: Connection, biz: dict, d: date, lang: str) -> str:
         out.append(L["rc"].format(sent=rc["sent"], total=rc["total"]))
         if rc["not_sent"]:
             out.append(L["rc_bad"].format(n=rc["not_sent"]))
+    up = unpaid_phone(conn, biz)
+    if up:
+        out.append(L["unpaid"].format(n=len(up), v=fm(sum(u["total_minor"] for u in up))))
+    rt = ratings(conn, biz, d, d)
+    if rt["n"]:
+        out.append(L["rt"].format(avg=rt["avg"], n=rt["n"]) + (L["rt_low"].format(n=sum(1 for r in rt["rows"] if r["stars"] <= LOW))
+                                                                if any(r["stars"] <= LOW for r in rt["rows"]) else ""))
     forgot = sorted({e["staff_name"] for e in shifts(conn, biz, monday(d), d)["entries"] if e["forgot"]})
     if forgot:
         out.append(L["forgot"].format(names=", ".join(forgot)))
@@ -580,6 +847,7 @@ def round_(now: datetime | None = None, http=None) -> dict:
         if not on(biz):
             continue
         stats["receipts"] += send_receipts(biz, http=http, now=now)
+        stats["low"] = stats.get("low", 0) + alert_low(biz, http=http, now=now)
         local = now.astimezone(SA.tz(biz))
         if local.hour < summary_hour(biz):
             continue

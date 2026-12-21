@@ -13,7 +13,14 @@
 {% block main %}
 <div class="top"><div><div class="k">{% if draft.appt %}{{ hm(draft.appt.starts_at) }} · {{ client or '—' }}{% else %}{{ T.new_sale }}{% endif %}</div><h1>{{ T.caja }}</h1></div>
   {% if role == 'owner' %}<a class="btn" href="/salon/caja/corte">{{ T.close }}</a>{% endif %}</div>
-{% if sale %}<div class="card"><b>{{ T.charged }}</b> <a class="btn sm" href="{{ sale }}" target="_blank" rel="noopener">{{ T.receipt }}</a>
+{% if pp and pp.status == 'pending' %}<div class="card" id="ppwait" data-u="/salon/caja/pago/{{ pp.checkout_id }}" style="text-align:center">
+  <div class="k">{{ T.link_wait }}</div><p style="font:300 30px Jost,sans-serif;margin:6px 0">{{ fm(pp.sale.total_minor) }}</p>
+  {% if ppqr %}<div style="max-width:230px;margin:0 auto">{{ ppqr }}</div><p class="small muted">{{ T.link_scan }}</p>{% endif %}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">{% if ppwa %}<a class="btn sm acc" href="{{ ppwa }}" target="_blank" rel="noopener">{{ T.link_wa }}</a>{% endif %}
+    {% if pp.url %}<button type="button" class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText('{{ pp.url }}')">{{ T['copy'] }}</button>{% endif %}</div>
+  <p class="small" id="ppst">⏳ {{ T.link_waiting }}</p></div>
+{% elif pp and pp.status == 'paid' %}<div class="card"><b>✓ {{ T.link_paid }}</b></div>{% endif %}
+{% if sale and not (pp and pp.status == 'pending') %}<div class="card"><b>{{ T.charged }}</b> <a class="btn sm" href="{{ sale }}" target="_blank" rel="noopener">{{ T.receipt }}</a>
   {#- payroll01: does the client get the receipt; a WhatsApp tap from this phone when no channel can send it -#}
   {% if rc %}<div class="small" style="margin-top:8px">{% if rc.state == 'noclient' %}<span class="muted">{{ T.rc_noclient }}</span>{% elif rc.state == 'sent' %}✓ {{ T.rc_sent }}{% else %}<span class="muted">{{ T.rc_none }}</span>{% endif %}
     {% if rc.wa %} <a class="btn sm acc" href="{{ rc.wa }}" target="_blank" rel="noopener">{{ T.rc_wa }}</a>{% endif %}</div>{% endif %}</div>{% endif %}
@@ -39,7 +46,10 @@
     {% if draft.deposit_paid_minor %}<div class="tot" style="font-size:15px;margin-bottom:8px"><span>✓ {{ T.dep_paid }} <span class="muted small">({{ T.dep_off }})</span></span><span>−{{ fm(draft.deposit_paid_minor) }}</span></div>{% endif %}
     <label for="disc">{{ T.discount }}</label><input id="disc" inputmode="decimal" placeholder="0" style="max-width:160px">
     <label>{{ T.method }}</label>
-    <div class="meth">{% for m in ('cash','card','other') %}<label><input type="radio" name="method" value="{{ m }}" {{ 'checked' if loop.first }}>{{ T[m] }}</label>{% endfor %}</div>
+    <div class="meth">{% for m in ('cash','card','other') %}<label><input type="radio" name="method" value="{{ m }}" {{ 'checked' if loop.first }}>{{ T[m] }}</label>{% endfor %}
+      {#- payroll01: the client pays from her phone (the salon's own Mercado Pago) — the money never passes through hands -#}
+      {% if phone_ok %}<label><input type="radio" name="method" value="link">📱 {{ T.pp_link }}</label>{% endif %}</div>
+    {% if phone_ok %}<p class="small muted" style="margin:6px 0 0">{{ T.link_help }}</p>{% endif %}
     <div id="cashbox"><label for="given">{{ T.cash_given }}</label><input id="given" inputmode="decimal" style="max-width:160px"></div>
     <div class="tot"><span>{{ T.total }}</span><span id="total">$0.00</span></div>
     <button class="btn dark" style="margin-top:14px;width:100%">{{ T.charge }}</button>
@@ -91,6 +101,7 @@
     var i=lines.findIndex(function(l){return l.kind==='service'});var who=i>=0?lines[i].staff_id:'';if(i>=0)lines.splice(i,1);
     lines.push({kind:'package',package_id:p.id,name:p.name,staff_id:who,qty:1,unit_minor:0});draw()}});
   document.getElementById('disc').oninput=total;
+  (function(){var w=document.getElementById('ppwait');if(!w)return;var t=setInterval(function(){fetch(w.dataset.u,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){if(j.status==='paid'){clearInterval(t);location.reload()}else if(j.status!=='pending'){clearInterval(t);document.getElementById('ppst').textContent='—'}}).catch(function(){})},5000)})();
   [].forEach.call(document.querySelectorAll('input[name=method]'),function(r){r.onchange=function(){document.getElementById('cashbox').hidden=r.value!=='cash'}});
   document.getElementById('cf').onsubmit=function(){document.getElementById('payload').value=JSON.stringify({lines:lines,tips:tips,discount:minor(document.getElementById('disc').value),
     cash_given:minor(document.getElementById('given').value)||null,gift_code:document.getElementById('gc').value.trim(),gift_minor:minor(document.getElementById('gm').value)})};

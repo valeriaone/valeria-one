@@ -119,12 +119,17 @@ async def hoy(request: Request):
     if PRL.on(biz):                                            # payroll01: visits not charged, no-shows marked, who's next for a walk-in
         with db.tx() as conn:
             chk = {"uncharged": PRL.uncharged(conn, biz, d), "off": PRL.marked_off(conn, biz, d) if ctx.get("role") == "owner" else [],
-                   "walkin": PRL.walkin_order(conn, biz) if d == SA.today(biz) else []}
+                   "walkin": PRL.walkin_order(conn, biz) if d == SA.today(biz) else [], "unpaid": PRL.unpaid_phone(conn, biz),
+                   "gaps": PRL.gap_flags(conn, biz, d) if ctx.get("role") == "owner" else [],
+                   "prod": PRL.productivity(conn, biz, d) if ctx.get("role") == "owner" else []}
+        for g in chk["gaps"]:
+            g["a"], g["b"] = g["start"].astimezone(tz).strftime("%H:%M"), g["end"].astimezone(tz).strftime("%H:%M")
         for u in chk["uncharged"]:
             u["hm"] = u["at"].astimezone(tz).strftime("%H:%M")
         for o in chk["off"]:
             o["hm"] = o["starts_at"].astimezone(tz).strftime("%H:%M")
-    return _page(request, ctx, "salon_hoy.html", "salon_hoy", b=board, d=d, pend=pend, kids_on=KS.on(biz), chk=chk)
+    return _page(request, ctx, "salon_hoy.html", "salon_hoy", b=board, d=d, pend=pend, kids_on=KS.on(biz), chk=chk,
+                 gapm=PRL.gap_minutes(biz) if chk else 60)
 
 
 @router.post("/salon/cita/{appt_id}")
@@ -287,16 +292,30 @@ async def caja(request: Request):
         from ..services import salonpay as SPx
         d0 = SA.today(biz)
         came = {"online": SPx.online(conn, biz, d0, d0), "mp": SPx.received(conn, biz, d0, d0)}
-    rc, walkin = None, []
-    if PRL.on(biz):                                            # payroll01: the receipt of the sale just made; who's next for a walk-in
-        with db.tx() as conn:
+    rc, walkin, phone_ok, pp, ppqr, ppwa = None, [], False, None, None, ""
+    if PRL.on(biz):                                            # payroll01: the receipt of the sale just made; who's next for a walk-in;
+        with db.tx() as conn:                                  # pay by phone (her own Mercado Pago) and the payment it waits for
+            phone_ok = PRL.can_phone_pay(conn, biz)
             if not draft["appt"]:
                 walkin = PRL.walkin_order(conn, biz)
             co = request.query_params.get("co")
             if co:
                 rc = _receipt_view(conn, biz, co)
+                try:
+                    pp = PRL.phone_pay(conn, biz, UUID(co))
+                except ValueError:
+                    pp = None
+        if pp and pp["status"] == "pending" and pp["url"]:
+            from markupsafe import Markup
+            from urllib.parse import quote
+            from .. import qr
+            ppqr = Markup(qr.svg(pp["url"]))
+            digits = "".join(ch for ch in pp["phone"] if ch.isdigit())
+            msg = (f"{biz['name']}: " + ("su total es " if _l(request, biz) == "es" else "your total is ")
+                   + money.fmt(pp["sale"]["total_minor"], biz["currency"], locale="es_MX" if _l(request, biz) == "es" else "en_US") + (". Páguelo aquí: " if _l(request, biz) == "es" else ". Pay here: ") + pp["url"])
+            ppwa = f"https://wa.me/{digits}?text={quote(msg)}" if digits else ""
     return _page(request, ctx, "salon_caja.html", "salon_caja", draft=draft, people=people, shelf=shelf, svcs=svcs, client=client, came=came,
-                 rc=rc, walkin=walkin,
+                 rc=rc, walkin=walkin, phone_ok=phone_ok, pp=pp, ppqr=ppqr, ppwa=ppwa,
                  shelf_json=_js([{"id": str(i["id"]), "name": INV.label(i), "price": i["price_minor"], "stock": i.get("stock")} for i in shelf]),
                  svc_json=_js([{"name": s["name"], "price": s["price_minor"]} for s in svcs]),
                  sale=request.query_params.get("venta"), packs=packs, packs_json=_js(packs), kid=kid, kcard=kcard,
@@ -819,7 +838,11 @@ async def resenas(request: Request):
                                                 .group_by(C_.c.id, C_.c.name).order_by(func.max(AP_.c.starts_at).desc()).limit(40)).mappings()]
         for r in recent:
             r["asked"] = RV.recently_asked(conn, biz["id"], r["id"])
-    return _page(request, ctx, "salon_resenas.html", "salon_resenas", nps=nps, st=st, recent=recent)
+    rt = None
+    if PRL.on(biz) and ctx.get("role") == "owner":              # payroll01: the clients' 1–5 ⭐ per stylist + every comment
+        with db.tx() as conn:
+            rt = PRL.ratings(conn, biz, SA.today(biz) - timedelta(days=29), SA.today(biz))
+    return _page(request, ctx, "salon_resenas.html", "salon_resenas", nps=nps, st=st, recent=recent, rt=rt)
 
 
 @router.post("/salon/resenas")
@@ -1361,7 +1384,18 @@ W["es"].update({"turnos": "Turnos", "nomina": "Nómina", "gastos": "Gastos", "ga
                 "walkin_n": "sin cita hoy", "busy": "ocupada", "not_clocked": "nadie ha marcado entrada",
                 "rc_sent": "El recibo le llega al cliente por su canal.", "rc_none": "No hay canal para mandarle el recibo: mándelo por WhatsApp desde su teléfono.",
                 "rc_wa": "Mandar recibo por WhatsApp", "rc_noclient": "Venta sin cliente: no se manda recibo.",
-                "receipts_lbl": "Recibos de hoy", "rc_of": "de", "rc_reached": "llegaron"})
+                "receipts_lbl": "Recibos de hoy", "rc_of": "de", "rc_reached": "llegaron",
+                "rt_title": "¿Cómo nos fue?", "rt_pick": "Toque las estrellas (1 a 5)", "rt_comment": "¿Algo que quiera decirnos? (opcional)",
+                "rt_send": "Enviar", "rt_thanks": "¡Gracias por calificarnos!", "rt_with": "con", "rt_google_ask": "¿Nos ayuda con una reseña en Google? Le toma un minuto.",
+                "rt_google": "Déjenos una reseña en Google", "rt_box": "Calificaciones de clientes (30 días)", "rt_avg": "Promedio",
+                "rt_n": "calificaciones", "rt_asked": "recibos con enlace", "rt_gclick": "fueron a Google", "rt_none": "Todavía no hay calificaciones.",
+                "pp_link": "Pago con el celular", "link_help": "El cliente paga desde su teléfono con su Mercado Pago; el dinero le llega a la dueña, nadie lo toca.",
+                "link_wait": "Esperando el pago del cliente", "link_scan": "Que lo escanee con la cámara de su teléfono.", "link_wa": "Mandar enlace de pago por WhatsApp",
+                "link_waiting": "Esperando… se marca pagado solo.", "link_paid": "Pagado desde el celular. Recibo listo.",
+                "unpaid_ph": "Cobros por celular sin pagar", "cancel_pp": "Cancelar este cobro", "cancel_why": "Motivo (pagó de otra forma, se fue…)",
+                "prod_t": "Turno contra cobros", "prod_h": "en turno", "prod_n": "servicios", "prod_busy": "ocupada",
+                "prod_help": "Ocupada = minutos de los servicios cobrados ÷ minutos en turno. 🚩 = menos de la mitad que la más ocupada del día.",
+                "gaps": "Banderas rojas: tiempo en turno sin cobrar", "gap_now": "sigue", "gap_others": "el resto cobró", "gap_help": "Más de {m} min sin cobrar mientras está en turno. Compárelo con su cámara."})
 W["en"].update({"turnos": "Shifts", "nomina": "Payroll", "gastos": "Expenses", "ganancias": "Profit",
                 "clock_in": "Clock in", "clock_out": "Clock out", "on_shift": "On shift since", "off_shift": "Off shift",
                 "no_staff": "Your sign-in isn't on the team: ask the owner to give you access.", "my_week": "My shifts this week",
@@ -1391,7 +1425,18 @@ W["en"].update({"turnos": "Shifts", "nomina": "Payroll", "gastos": "Expenses", "
                 "walkin_n": "walk-ins today", "busy": "busy", "not_clocked": "nobody has clocked in",
                 "rc_sent": "The receipt goes to the client on their channel.", "rc_none": "No channel to send the receipt: send it by WhatsApp from your phone.",
                 "rc_wa": "Send receipt by WhatsApp", "rc_noclient": "Sale with no client: no receipt is sent.",
-                "receipts_lbl": "Today's receipts", "rc_of": "of", "rc_reached": "delivered"})
+                "receipts_lbl": "Today's receipts", "rc_of": "of", "rc_reached": "delivered",
+                "rt_title": "How did we do?", "rt_pick": "Tap the stars (1 to 5)", "rt_comment": "Anything you'd like to tell us? (optional)",
+                "rt_send": "Send", "rt_thanks": "Thank you for rating us!", "rt_with": "with", "rt_google_ask": "Would you help us with a Google review? It takes a minute.",
+                "rt_google": "Leave us a Google review", "rt_box": "Client ratings (30 days)", "rt_avg": "Average",
+                "rt_n": "ratings", "rt_asked": "receipts with the link", "rt_gclick": "went to Google", "rt_none": "No ratings yet.",
+                "pp_link": "Pay by phone", "link_help": "The client pays from their phone with Mercado Pago; the money goes to the owner, nobody handles it.",
+                "link_wait": "Waiting for the client's payment", "link_scan": "Have them scan it with their phone's camera.", "link_wa": "Send pay link by WhatsApp",
+                "link_waiting": "Waiting… it marks itself paid.", "link_paid": "Paid by phone. Receipt ready.",
+                "unpaid_ph": "Phone payments not paid", "cancel_pp": "Cancel this charge", "cancel_why": "Reason (paid another way, left…)",
+                "prod_t": "Shift vs sales", "prod_h": "on shift", "prod_n": "services", "prod_busy": "busy",
+                "prod_help": "Busy = minutes of the services charged ÷ minutes on shift. 🚩 = less than half of the busiest person that day.",
+                "gaps": "Red flags: on shift with no sale", "gap_now": "ongoing", "gap_others": "the rest rang", "gap_help": "Over {m} min with no sale while clocked in. Check it against your camera."})
 
 
 def _pr_need(request: Request, owner: bool = False) -> dict:
@@ -1621,3 +1666,79 @@ def _receipt_view(conn, biz: dict, co: str) -> dict | None:
     wa = f"https://wa.me/{digits}?text={quote(PRL.receipt_text(conn, biz, dict(chk), sale, OW.lang_of(biz)))}" if digits else ""
     going = r["status"] == "sent" or (has_ch and r["status"] in ("pending", "sending"))
     return {"state": "sent" if going else "none", "wa": "" if r["status"] == "sent" else wa}
+
+
+# ---------------------------------------------------------------- payroll01: «¿Cómo nos fue?» — the client's 1–5 ⭐ (public link on the receipt)
+_rate_hits: dict = {}
+
+
+def _rate_page(request: Request, biz: dict, **kw):
+    lang = _l(request, biz)
+    return render(request, "salon_calificar.html", {"biz": biz, "user": None, "actor": "rating_page", "role": None, "businesses": []},
+                  page="salon_calificar", T=W[lang], lang=lang, sc=(biz.get("site") or {}).get("color") or "#384443", **kw)
+
+
+@router.get("/calificar/{token}")
+@_guard
+async def calificar(request: Request, token: str):
+    with db.tx() as conn:
+        try:
+            r, biz = PRL.rating_by_token(conn, token)
+        except NotFound:
+            return HTMLResponse("Not found", status_code=404)
+        v = PRL.rating_view(conn, r, biz)
+    return _rate_page(request, biz, v=v, token=token, done=r["stars"], google=bool((biz.get("review_url") or "").startswith("https://")))
+
+
+@router.post("/calificar/{token}")
+@_guard
+async def calificar_post(request: Request, token: str):
+    if not _limit(_rate_hits, request, 30):
+        return HTMLResponse("Too many tries; try again in an hour.", status_code=429)
+    f = await _form(request)
+    with db.tx() as conn:
+        try:
+            r, biz = PRL.rating_by_token(conn, token)
+        except NotFound:
+            return HTMLResponse("Not found", status_code=404)
+    try:
+        with db.tx() as conn:
+            PRL.rate(conn, token, f.get("stars"), str(f.get("comment") or ""))
+    except Invalid as e:
+        _flash(request, "x", "warn", raw=str(e))
+    return _go(f"/calificar/{token}")
+
+
+@router.get("/calificar/{token}/google")
+@_guard
+async def calificar_google(request: Request, token: str):
+    with db.tx() as conn:
+        try:
+            url = PRL.google_link(conn, token)
+        except NotFound:
+            return HTMLResponse("Not found", status_code=404)
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url, status_code=302) if url else _go(f"/calificar/{token}")
+
+
+# ---------------------------------------------------------------- payroll01: pay by phone — the waiting payment's status; the owner cancels one
+@router.get("/salon/caja/pago/{co}")
+@_guard
+async def pago_estado(request: Request, co: UUID):
+    ctx = _pr_need(request)
+    with db.tx() as conn:
+        p = PRL.phone_pay(conn, ctx["biz"], co)
+    return JSONResponse({"status": p["status"] if p else "none"}, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/salon/caja/pago/{co}/cancelar")
+@_guard
+async def pago_cancelar(request: Request, co: UUID):
+    ctx = _pr_need(request, owner=True)
+    f = await _form(request)
+    try:
+        with db.tx() as conn:
+            PRL.cancel_phone_pay(conn, ctx["biz"], ctx["actor"], co, str(f.get("why") or ""))
+    except (Invalid, NotFound) as e:
+        _flash(request, "x", "warn", raw=str(e))
+    return _go("/salon")

@@ -23,9 +23,22 @@
 {% if chk %}
 {% if chk.walkin %}<div class="card wk"><span class="k">{{ T.next_walkin }}</span> <b class="wkn">{{ chk.walkin[0].name }}</b>
   <span class="small muted">{% for w in chk.walkin %}{{ w.name }} · {{ w.walkins }} {{ T.walkin_n }}{% if w.busy %} ({{ T.busy }}){% endif %}{{ '' if loop.last else ' — ' }}{% endfor %}{% if not chk.walkin[0].clocked %} · {{ T.not_clocked }}{% endif %}</span></div>{% endif %}
+{% if chk.prod %}<div class="card"><div class="k">{{ T.prod_t }}</div><p class="small muted" style="margin:4px 0 0">{{ T.prod_help }}</p>
+  {% for p in chk.prod %}<div class="vt"><div class="h small">{{ p.clocked // 60 }} h {{ '%02d' % (p.clocked % 60) }}</div>
+    <div><b>{% if p.flag %}🚩 {% endif %}{{ p.name }}</b> <span class="small muted">· {{ p.n }} {{ T.prod_n }} · {{ fm(p.sales_minor) }}</span></div>
+    <div class="{{ 'warn' if p.flag }}">{{ T.prod_busy }} {{ p.busy }} %</div></div>{% endfor %}</div>{% endif %}
+{% if chk.gaps %}<div class="card" id="banderas" style="border-color:#E3A3A3"><div class="k warn">🚩 {{ T.gaps }} ({{ chk.gaps|length }})</div>
+  <p class="small muted" style="margin:4px 0 0">{{ T.gap_help.format(m=gapm) }}</p>
+  {% for g in chk.gaps %}<div class="vt"><div class="h small">{{ g.a }}–{{ g.b }}</div><div><b>{{ g.name }}</b> · <span class="warn">{{ g.minutes // 60 }} h {{ '%02d' % (g.minutes % 60) }} min{% if g.open %} ({{ T.gap_now }}){% endif %}</span>
+    {% if g.others %}<div class="small muted">{{ T.gap_others }} {{ g.others }}</div>{% endif %}</div><div></div></div>{% endfor %}</div>{% endif %}
 {% if chk.uncharged %}<div class="card" id="sin-cobrar"><div class="k warn">⚠️ {{ T.uncharged }} ({{ chk.uncharged|length }})</div>
   {% for u in chk.uncharged %}<div class="vt"><div class="h">{{ u.hm }}</div><div><b dir="auto">{{ u.client }}</b><div class="small muted">{{ u.title }}{% if u.stylist %} · {{ u.stylist }}{% endif %}</div><div class="warn">{{ T['u_' ~ u.why] }}</div></div>
     <div class="acts"><a class="btn sm dark" href="/salon/caja?cita={{ u.id }}">{{ T.charge }}</a></div></div>{% endfor %}</div>{% endif %}
+{% if chk.unpaid %}<div class="card"><div class="k warn">⚠️ {{ T.unpaid_ph }} ({{ chk.unpaid|length }})</div>
+  {% for u in chk.unpaid %}<div class="vt"><div class="h small">#{{ u.number }}</div><div><b dir="auto">{{ u.client or '—' }}</b> · {{ fm(u.total_minor) }}
+    <div class="small muted">{{ dt(u.created_at, 'short') }}</div></div>
+    <div class="acts"><a class="btn sm dark" href="/salon/caja?co={{ u.checkout_id }}">{{ T.link_wa }}</a>
+      {% if role == 'owner' %}<form method="post" action="/salon/caja/pago/{{ u.checkout_id }}/cancelar" style="display:flex;gap:6px;flex-wrap:wrap"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="why" required placeholder="{{ T.cancel_why }}" style="max-width:200px;padding:6px 10px"><button class="btn sm">{{ T.cancel_pp }}</button></form>{% endif %}</div></div>{% endfor %}</div>{% endif %}
 {% if chk.off %}<div class="card"><div class="k">{{ T.marked_off }} ({{ chk.off|length }})</div>
   {% for o in chk.off %}<div class="vt"><div class="h">{{ o.hm }}</div><div><b dir="auto">{{ o.client or o.title }}</b> <span class="pill no_show">{{ T[o.status] if o.status == 'no_show' else T.cancel }}</span>
     <div class="small muted">{{ o.title }}{% if o.by %} · {{ T.marked_by }}: {{ o.by }}{% endif %}</div></div><div></div></div>{% endfor %}</div>{% endif %}

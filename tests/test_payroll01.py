@@ -317,3 +317,160 @@ def test_a_shift_left_open_last_week_stays_flagged_on_turnos(client):
                                                                              SA.tz(biz)).replace(hour=18)))
     t = client.get("/salon/turnos").text
     assert "Olvidó salir" in t and "Ana López" in t
+
+
+def test_star_rating_link_on_the_receipt_once_per_visit_low_score_tells_the_owner_google_for_everyone(client):
+    biz, nails, hair, ana, luz, oil = _on(client)
+    ap = _book(client, biz, hair, ana, phone="9991110009", name="Laura Pérez")
+    _charge(client, [{"kind": "service", "name": ap["title"], "staff_id": str(ana["id"]), "qty": 1, "unit_minor": 40000},
+                     {"kind": "product", "item_id": str(oil["id"]), "staff_id": str(luz["id"]), "qty": 1}], cita=ap["id"])
+    with db.tx() as conn:
+        rt = dict(conn.execute(select(db.salon_ratings)).mappings().one())
+        co = dict(conn.execute(select(db.salon_checkouts)).mappings().one())
+        sale = dict(conn.execute(select(db.pos_sales)).mappings().one())
+        txt = PRL.receipt_text(conn, biz, co, sale, "es")
+    assert rt["staff_ids"] == [str(ana["id"])]                 # the product seller isn't rated for the visit
+    assert f"/calificar/{rt['token']}" in txt and "¿Cómo nos fue?" in txt
+    assert client.get("/calificar/nope").status_code == 404
+    page = client.get(f"/calificar/{rt['token']}").text
+    assert "¿Cómo nos fue?" in page and "Ana López" in page and "Google" not in page          # no review link saved yet
+    tok = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+    client.post(f"/calificar/{rt['token']}", data={"csrf": tok, "stars": "2", "comment": "Tardaron mucho"})
+    client.post(f"/calificar/{rt['token']}", data={"csrf": tok, "stars": "5"})                 # once only
+    with db.tx() as conn:
+        r = dict(conn.execute(select(db.salon_ratings)).mappings().one())
+    assert r["stars"] == 2 and r["comment"] == "Tardaron mucho" and r["rated_at"]
+    assert PRL.alert_low(biz) == 1 and PRL.alert_low(biz) == 0
+    with db.tx() as conn:
+        note = conn.execute(select(db.assistant_actions.c.summary).where(db.assistant_actions.c.kind == "notice")).scalar()
+    assert "⭐⭐ " in note and "Laura Pérez" in note and "Ana López" in note and "Tardaron mucho" in note
+    # Google: shown to every rater once the salon has its link (never only to happy ones)
+    with db.tx() as conn:
+        conn.execute(update(db.businesses).values(review_url="https://search.google.com/local/writereview?placeid=X"))
+    page = client.get(f"/calificar/{rt['token']}").text
+    assert "Déjenos una reseña en Google" in page and "★★" in page
+    g = client.get(f"/calificar/{rt['token']}/google", follow_redirects=False)
+    assert g.status_code == 302 and g.headers["location"].startswith("https://search.google.com/")
+    with db.tx() as conn:
+        assert conn.execute(select(db.salon_ratings.c.google_at)).scalar()
+        rs = PRL.ratings(conn, biz, SA.today(biz), SA.today(biz))
+        txt = PRL.summary_text(conn, biz, SA.today(biz), "es")
+    assert rs["avg"] == 2.0 and rs["people"][0]["name"] == "Ana López" and rs["google"] == 1
+    assert "Calificaciones: 2.0 ⭐ (1) · ⚠️ 1 baja(s)" in txt
+    rp = client.get("/salon/resenas").text
+    assert "Calificaciones de clientes" in rp and "Tardaron mucho" in rp
+
+
+def test_rating_page_is_off_where_payroll_is_off(client):
+    biz, nails, hair, ana, luz, oil = _on(client)
+    ap = _book(client, biz, hair, ana, phone="9991110010")
+    _charge(client, [{"kind": "service", "name": ap["title"], "staff_id": str(ana["id"]), "qty": 1, "unit_minor": 40000}], cita=ap["id"])
+    with db.tx() as conn:
+        t = conn.execute(select(db.salon_ratings.c.token)).scalar()
+        conn.execute(update(db.businesses).values(features={"salon_admin": True}))
+    assert client.get(f"/calificar/{t}").status_code == 404
+
+
+from test_salonpay01 import TOKEN, mp  # noqa: E402,F401  (the fake Mercado Pago)
+
+
+def test_pay_by_phone_waits_counts_nothing_until_paid_then_receipt_and_commission(client, mp):
+    from valeria_one.services import salonpay as SP
+    biz, nails, hair, ana, luz, oil = _on(client)
+    assert "Pago con el celular" not in client.get("/salon/caja").text            # no Mercado Pago connected: not offered
+    SP.connect(biz, "t", TOKEN)
+    assert "Pago con el celular" in client.get("/salon/caja").text
+    ap = _book(client, biz, hair, ana, phone="9991110011", name="Laura Pérez")
+    r = _charge(client, [{"kind": "service", "name": ap["title"], "staff_id": str(ana["id"]), "qty": 1, "unit_minor": 40000}],
+                method="link", cita=ap["id"])
+    assert r.status_code == 303 and "&co=" in r.headers["location"]
+    with db.tx() as conn:
+        sale = dict(conn.execute(select(db.pos_sales)).mappings().one())
+        co = dict(conn.execute(select(db.salon_checkouts)).mappings().one())
+    assert sale["method"] == "link" and sale["status"] == "pending" and sale["payment_id"]
+    page = client.get(r.headers["location"]).text
+    assert "Esperando el pago del cliente" in page and "<svg" in page and "wa.me/52" in page and "mercadopago" in page
+    assert "built-in method" not in page and ">Copiar<" in page
+    assert client.get(f"/salon/caja/pago/{co['id']}").json() == {"status": "pending"}
+    with db.tx() as conn:                                                          # waiting: no commission, no receipt, flagged
+        e = next(p for p in SA.earnings(conn, biz, SA.today(biz), SA.today(biz)) if p["id"] == ana["id"])
+        assert e["services_minor"] == 0
+        assert [u["client"] for u in PRL.unpaid_phone(conn, biz)] == ["Laura Pérez"]
+        assert "Cobros por celular sin pagar: 1" in PRL.summary_text(conn, biz, SA.today(biz), "es")
+        assert PRL.uncharged(conn, biz, SA.today(biz)) == []                       # it was charged — just not paid yet
+    PRL.send_receipts(biz)
+    with db.tx() as conn:
+        assert conn.execute(select(db.salon_receipts.c.status)).scalar() == "pending"
+    assert "Cobros por celular sin pagar" in client.get("/salon").text
+    # Mercado Pago says paid (the job reads it back): the sale is paid, she earns her commission, the receipt can go
+    mp.results = [{"id": 900, "status": "approved", "external_reference": str(sale["payment_id"]), "transaction_amount": 400}]
+    SP.sync(biz)
+    assert client.get(f"/salon/caja/pago/{co['id']}").json() == {"status": "paid"}
+    with db.tx() as conn:
+        assert conn.execute(select(db.pos_sales.c.status)).scalar() == "paid"
+        e = next(p for p in SA.earnings(conn, biz, SA.today(biz), SA.today(biz)) if p["id"] == ana["id"])
+        assert e["services_minor"] == 40000 and PRL.unpaid_phone(conn, biz) == []
+    PRL.send_receipts(biz)
+    with db.tx() as conn:
+        assert conn.execute(select(db.salon_receipts.c.status)).scalar() == "none"     # no channel in tests: counted as not sent
+    assert "Pago con el celular" in client.get(f"/salon/caja/corte?d={SA.today(biz).isoformat()}").text
+
+
+def test_owner_cancels_a_phone_payment_that_never_came_and_the_visit_can_be_charged_again(client, mp):
+    from valeria_one.services import salonpay as SP
+    biz, nails, hair, ana, luz, oil = _on(client)
+    SP.connect(biz, "t", TOKEN)
+    ap = _book(client, biz, hair, ana, phone="9991110012")
+    _charge(client, [{"kind": "service", "name": ap["title"], "staff_id": str(ana["id"]), "qty": 1, "unit_minor": 40000}], method="link", cita=ap["id"])
+    with db.tx() as conn:
+        co = conn.execute(select(db.salon_checkouts.c.id)).scalar()
+    tok = csrf(client, "/salon")
+    client.post(f"/salon/caja/pago/{co}/cancelar", data={"csrf": tok, "why": ""})              # a reason is required
+    with db.tx() as conn:
+        assert conn.execute(select(db.pos_sales.c.status)).scalar() == "pending"
+    client.post(f"/salon/caja/pago/{co}/cancelar", data={"csrf": tok, "why": "pagó en efectivo"})
+    with db.tx() as conn:
+        s = dict(conn.execute(select(db.pos_sales)).mappings().one())
+        assert s["status"] == "void" and s["undo_reason"] == "pagó en efectivo"
+        assert not conn.execute(select(db.salon_checkouts)).first()
+    r = _charge(client, [{"kind": "service", "name": ap["title"], "staff_id": str(ana["id"]), "qty": 1, "unit_minor": 40000}], cita=ap["id"])
+    with db.tx() as conn:
+        assert [x["status"] for x in conn.execute(select(db.pos_sales).order_by(db.pos_sales.c.number)).mappings()] == ["void", "paid"]
+
+
+def test_pay_by_phone_refused_where_payroll_is_off(client, mp):
+    from valeria_one.services import salonpay as SP
+    biz, nails, hair, ana, luz, oil = _salon(client)
+    SP.connect(biz, "t", TOKEN)
+    r = _charge(client, [{"kind": "service", "name": "Cabello · Corte de dama", "staff_id": str(ana["id"]), "qty": 1, "unit_minor": 40000}], method="link")
+    with db.tx() as conn:
+        assert not conn.execute(select(db.pos_sales)).first()
+    assert "Pago con el celular" not in client.get("/salon/caja").text
+
+
+def test_red_flags_long_gap_with_no_sale_while_clocked_in_and_busy_percent(client):
+    biz, nails, hair, ana, luz, oil = _on(client)
+    now = datetime.now(timezone.utc)
+    start = now - timedelta(hours=4)
+    with db.tx() as conn:
+        for m in (ana, luz):
+            conn.execute(db.clock_entries.insert().values(business_id=biz["id"], staff_id=m["id"], in_at=start, source="self"))
+    for i in range(4):                                         # Ana rings every hour; Luz rings nothing
+        _charge(client, [{"kind": "service", "name": "Cabello · Corte de dama", "staff_id": str(ana["id"]), "qty": 1, "unit_minor": 40000}])
+    with db.tx() as conn:
+        ids = [r[0] for r in conn.execute(select(db.salon_checkouts.c.id).order_by(db.salon_checkouts.c.created_at))]
+        for i, cid in enumerate(ids):
+            conn.execute(update(db.salon_checkouts).where(db.salon_checkouts.c.id == cid).values(created_at=start + timedelta(minutes=30 + 60 * i)))
+        gaps = PRL.gap_flags(conn, biz, SA.today(biz), now=now)
+        prod = {p["name"]: p for p in PRL.productivity(conn, biz, SA.today(biz), now=now)}
+        txt = PRL.summary_text(conn, biz, SA.today(biz), "es")
+    assert [(g["name"], g["others"], g["open"]) for g in gaps] == [("Luz Pérez", 4, True)] and g_minutes(gaps[0]) >= 239
+    assert prod["Ana López"]["n"] == 4 and prod["Ana López"]["busy"] == 100 and not prod["Ana López"]["flag"]     # 4 × 60 min in 4 h
+    assert prod["Luz Pérez"]["n"] == 0 and prod["Luz Pérez"]["flag"]
+    assert "🚩 Luz Pérez: 4 h" in txt and "el resto del equipo cobró 4" in txt and "ocupada 100 %" in txt
+    page = client.get("/salon").text
+    assert "Banderas rojas" in page and "Turno contra cobros" in page
+
+
+def g_minutes(g):
+    return g["minutes"]

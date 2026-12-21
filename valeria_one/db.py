@@ -2365,6 +2365,22 @@ salon_receipts = Table(                                       # the client's rec
     Column("sent_at", DateTime(timezone=True)),
 )
 Index("ix_salon_receipts_status", salon_receipts.c.status, salon_receipts.c.created_at)
+salon_ratings = Table(                                        # the client's 1–5 ⭐ of a paid visit (link on the receipt), per stylist
+    "salon_ratings", metadata,
+    Column("checkout_id", UUID(as_uuid=True), ForeignKey("salon_checkouts.id", ondelete="CASCADE"), primary_key=True),
+    _biz(),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL")),
+    Column("token", String(40), nullable=False, unique=True),     # the link's secret
+    Column("staff_ids", JSONB, nullable=False, server_default=text("'[]'::jsonb")),   # who did the services of that visit
+    Column("stars", Integer),
+    Column("comment", Text, nullable=False, server_default=""),
+    _ts(),
+    Column("rated_at", DateTime(timezone=True)),
+    Column("google_at", DateTime(timezone=True)),                # tapped «Déjenos una reseña en Google»
+    Column("alerted", Boolean, nullable=False, server_default=text("false")),   # a low score told to the owner
+    CheckConstraint("stars IS NULL OR stars BETWEEN 1 AND 5", name="stars"),
+)
+Index("ix_salon_ratings_rated", salon_ratings.c.business_id, salon_ratings.c.rated_at)
 
 # ---------------------------------------------------------------- kidsalon01 (v0.80.0): a kids' salon (KOOL KIDZ) — the children under the parent,
 # which child each visit was for, and the Club Kool card (a stamp per paid visit; N stamps = the next cut free)
