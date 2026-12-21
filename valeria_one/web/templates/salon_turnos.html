@@ -23,6 +23,8 @@ details{border-top:1px dashed var(--line);padding:6px 0}details summary{cursor:p
     <input type="file" name="photo" id="ckp" accept="image/*" capture="user" hidden>
     <button type="button" class="btn big {{ '' if cur else 'dark' }}" onclick="document.getElementById('ckp').click()">{{ T.clock_out if cur else T.clock_in }} · 📷</button></form>
   <p class="small muted" style="margin:0">{{ T.ct_photo_help }}</p>
+  {% if cur and brk is defined %}<form method="post" action="/salon/mi-dia/pausa"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/salon/turnos">
+    {% if brk %}<span class="pill">{{ T.brk_now }} {{ local(brk.started_at).strftime('%H:%M') }}</span> <button class="btn sm dark">{{ T.brk_off }}</button>{% else %}<button class="btn sm">{{ T.brk_on }}</button>{% endif %}</form>{% endif %}
   <script>document.getElementById('ckp').addEventListener('change',function(){if(this.files.length)document.getElementById('ckf').submit()})</script>
   {% else %}<form method="post" action="/salon/turnos/clock"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn big {{ '' if cur else 'dark' }}">{{ T.clock_out if cur else T.clock_in }}</button></form>{% endif %}
 </div>

@@ -30,7 +30,7 @@ from . import salon as SA
 CS, CD, CP, ST = db.salon_counter_staff, db.salon_counters, db.salon_clock_photos, db.staff_members
 _ph = PasswordHasher()
 PERMS = ("hoy", "agenda", "clientas", "productos", "gastos", "paquetes", "resenas", "whatsapp", "docs", "corte", "descuentos")
-BASE = ("/salon/turnos", "/salon/caja", "/salon/mi-dia")       # every stylist at the counter
+BASE = ("/salon/turnos", "/salon/caja", "/salon/mi-dia", "/salon/espera")       # every stylist at the counter
 MAX_TRIES, LOCK = 5, timedelta(minutes=15)
 PHOTO_DAYS = 60
 COOKIE = "vo_counter"
@@ -42,14 +42,14 @@ def on(biz: dict) -> bool:
 
 # ---------------------------------------------------------------- what a stylist may open
 _PATHS = (("/salon/caja/corte", "corte"), ("/salon/caja/terminal", "corte"), ("/salon/caja", None), ("/salon/turnos", None),
-          ("/salon/mi-dia", None), ("/salon/agenda", "agenda"), ("/salon/cita", "hoy"), ("/salon/diploma", "hoy"),
+          ("/salon/mi-dia", None), ("/salon/espera", None), ("/salon/agenda", "agenda"), ("/salon/cita", "hoy"), ("/salon/diploma", "hoy"),
           ("/salon/clientas", "clientas"), ("/salon/clienta", "clientas"), ("/salon/foto", "clientas"),
           ("/salon/consentimiento", "clientas"), ("/salon/productos", "productos"), ("/salon/gastos", "gastos"),
           ("/salon/gasto", "gastos"), ("/salon/paquetes", "paquetes"), ("/salon/resenas", "resenas"),
           ("/salon/whatsapp", "whatsapp"), ("/salon/documentos", "docs"), ("/salon/documento", "docs"))
 NAV_PERM = {"salon_hoy": "hoy", "salon_agenda": "agenda", "salon_clientas": "clientas", "salon_productos": "productos",
             "salon_gastos": "gastos", "salon_paquetes": "paquetes", "salon_resenas": "resenas", "salon_whatsapp": "whatsapp",
-            "salon_docs": "docs", "salon_caja": None, "salon_turnos": None, "salon_midia": None}
+            "salon_docs": "docs", "salon_caja": None, "salon_turnos": None, "salon_midia": None, "salon_espera": None}
 
 
 def need_for(path: str) -> tuple[bool, str | None]:
@@ -273,4 +273,141 @@ def my_day(conn: Connection, biz: dict, staff_id: UUID) -> dict:
                 rings.append({"at": c["created_at"], "name": ln.get("name") or "", "minor": int(ln.get("unit_minor") or 0) * int(ln.get("qty") or 1)})
     rings.sort(key=lambda r: r["at"])
     row = next((r for r in PRL.sheet(conn, biz, ws) if r["staff_id"] == staff_id), None) if PRL.on(biz) else None
-    return {"today_min": mins(today_e), "week_min": mins(week_e), "rings": rings, "week": row, "open": SF.open_entry(conn, biz["id"], staff_id)}
+    st, en = SA._span(biz, d)                                    # counterday01: her appointments today (with the child's notes)
+    tz = SA.tz(biz)
+    appts = [v for v in SA.visits(conn, biz, st, en, staff_id=staff_id)]
+    from . import salonkids as KS
+    if KS.on(biz) and appts:
+        kv = KS.visit_kids(conn, biz["id"], [v["id"] for v in appts])
+        for v in appts:
+            k = kv.get(v["id"])
+            v["kid"] = k and {**k, "age": KS.age(k.get("birthday"), d)}
+    for v in appts:
+        v["hm"] = v["starts_at"].astimezone(tz).strftime("%H:%M")
+    stars = None
+    if PRL.on(biz):                                              # counterday01: the parents' stars about her (30 days)
+        rt = PRL.ratings(conn, biz, d - timedelta(days=29), d)
+        mine = [r for r in rt["rows"] if sid in r["staff_ids"]]
+        stars = {"n": len(mine), "avg": round(sum(r["stars"] for r in mine) / len(mine), 1) if mine else None,
+                 "rows": [{"stars": r["stars"], "comment": r["comment"], "at": r["rated_at"]} for r in mine[:10]]}
+    return {"today_min": mins(today_e), "week_min": mins(week_e), "rings": rings, "week": row, "open": SF.open_entry(conn, biz["id"], staff_id),
+            "appts": appts, "stars": stars, "brk": open_break(conn, biz["id"], staff_id)}
+
+
+# ---------------------------------------------------------------- counterday01 (v0.84.0): walk-ins, breaks, «se acabó»
+WK, BR = db.salon_walkins, db.salon_breaks
+WALKIN_STUCK = timedelta(minutes=60)                            # taken and not charged after this long = flagged
+
+
+def add_walkin(conn: Connection, biz: dict, actor: str, child: str, phone: str = "") -> dict:
+    """A child who walks in: written down at once (with the parent's phone when given — the family's record, stamps, receipt)."""
+    child = " ".join((child or "").split())[:120]
+    if not child:
+        raise Invalid("Escriba el nombre del niño o niña · Write the child's name", "child")
+    cid = None
+    if (phone or "").strip():
+        cid = SA.client_for(conn, biz, actor, f"Familia de {child}", phone)
+    row = dict(conn.execute(insert(WK).values(business_id=biz["id"], day=SA.today(biz), child=child, phone=(phone or "").strip()[:40],
+                                              contact_id=cid, created_by=actor[:100]).returning(WK)).mappings().one())
+    log(conn, biz["id"], "salon.walkin_added", actor, row["id"], {"child": child})
+    return row
+
+
+def walkins(conn: Connection, biz: dict, d=None) -> list[dict]:
+    d = d or SA.today(biz)
+    q = (select(WK, ST.c.name.label("stylist")).select_from(WK.outerjoin(ST, ST.c.id == WK.c.staff_id))
+         .where(WK.c.business_id == biz["id"], WK.c.day == d).order_by(WK.c.created_at))
+    return [dict(r) for r in conn.execute(q).mappings()]
+
+
+def _wk(conn: Connection, biz: dict, wid: UUID) -> dict:
+    r = conn.execute(select(WK).where(WK.c.business_id == biz["id"], WK.c.id == wid).with_for_update()).mappings().first()
+    if not r:
+        raise NotFound("walkin")
+    return dict(r)
+
+
+def take_walkin(conn: Connection, biz: dict, actor: str, wid: UUID, staff_id: UUID) -> dict:
+    w = _wk(conn, biz, wid)
+    if w["status"] != "waiting":
+        raise Invalid("Ya lo está atendiendo alguien · Someone is already on it", "walkin")
+    conn.execute(update(WK).where(WK.c.id == wid).values(status="serving", staff_id=staff_id, started_at=func.now()))
+    log(conn, biz["id"], "salon.walkin_taken", actor, wid, {"staff_id": str(staff_id)})
+    return {**w, "status": "serving", "staff_id": staff_id}
+
+
+def left_walkin(conn: Connection, biz: dict, actor: str, wid: UUID, reason: str) -> None:
+    w = _wk(conn, biz, wid)
+    reason = " ".join((reason or "").split())[:300]
+    if len(reason) < 3:
+        raise Invalid("Escriba por qué se fue · Write why they left", "reason")
+    if w["status"] in ("done", "left"):
+        return
+    conn.execute(update(WK).where(WK.c.id == wid).values(status="left", note=reason, ended_at=func.now(), ended_by=actor[:100]))
+    log(conn, biz["id"], "salon.walkin_left", actor, wid, {"reason": reason})
+
+
+def walkin_charged(conn: Connection, biz: dict, wid: UUID, checkout_id: UUID, actor: str) -> None:
+    conn.execute(update(WK).where(WK.c.business_id == biz["id"], WK.c.id == wid, WK.c.status.in_(("waiting", "serving")))
+                 .values(status="done", checkout_id=checkout_id, ended_at=func.now(), ended_by=actor[:100]))
+
+
+def walkin_flags(conn: Connection, biz: dict, d=None, now: datetime | None = None) -> dict:
+    """The day's walk-ins: how many came, were charged, left (and who marked it), and taken > 60 min with no charge."""
+    now = now or datetime.now(timezone.utc)
+    rows = walkins(conn, biz, d)
+    stuck = [w for w in rows if w["status"] == "serving" and w["started_at"] and now - w["started_at"] > WALKIN_STUCK]
+    names = {}
+    for w in rows:
+        if w["status"] == "left" and w["ended_by"].startswith("user:"):
+            st = staff_of_user(conn, biz["id"], w["ended_by"][5:])
+            names[w["id"]] = st["name"] if st else ""
+    return {"n": len(rows), "done": sum(1 for w in rows if w["status"] == "done"), "left": [{**w, "by": names.get(w["id"], "")} for w in rows if w["status"] == "left"],
+            "stuck": stuck, "waiting": sum(1 for w in rows if w["status"] == "waiting")}
+
+
+def open_break(conn: Connection, business_id: UUID, staff_id: UUID) -> dict | None:
+    r = conn.execute(select(BR).where(BR.c.business_id == business_id, BR.c.staff_id == staff_id, BR.c.ended_at.is_(None))).mappings().first()
+    return dict(r) if r else None
+
+
+def toggle_break(conn: Connection, biz: dict, actor: str, staff_id: UUID) -> str:
+    """«Pausa» / «Regresé» — only while clocked in. -> "on" | "off"."""
+    from . import staff as SF
+    if not SF.open_entry(conn, biz["id"], staff_id):
+        raise Invalid("Primero marque su entrada · Clock in first", "break")
+    b = open_break(conn, biz["id"], staff_id)
+    if b:
+        conn.execute(update(BR).where(BR.c.id == b["id"]).values(ended_at=func.now()))
+        log(conn, biz["id"], "salon.break_end", actor, b["id"])
+        return "off"
+    bid = conn.execute(insert(BR).values(business_id=biz["id"], staff_id=staff_id).returning(BR.c.id)).scalar()
+    log(conn, biz["id"], "salon.break_start", actor, bid)
+    return "on"
+
+
+def close_breaks(conn: Connection, business_id: UUID, staff_id: UUID) -> None:
+    conn.execute(update(BR).where(BR.c.business_id == business_id, BR.c.staff_id == staff_id, BR.c.ended_at.is_(None)).values(ended_at=func.now()))
+
+
+def breaks_between(conn: Connection, business_id: UUID, a: datetime, b: datetime, now: datetime | None = None) -> dict:
+    """staff_id (str) → [(start, end)] of breaks overlapping a..b (an open one runs to now)."""
+    now = now or datetime.now(timezone.utc)
+    out: dict = {}
+    for r in conn.execute(select(BR).where(BR.c.business_id == business_id, BR.c.started_at < b,
+                                           (BR.c.ended_at.is_(None)) | (BR.c.ended_at > a))).mappings():
+        out.setdefault(str(r["staff_id"]), []).append((r["started_at"], r["ended_at"] or now))
+    return out
+
+
+def tell_owner_out(conn: Connection, biz: dict, actor: str, who: str, what: str) -> dict | None:
+    """«Se acabó…» — a stylist tells the owner something ran out. -> the note to send now."""
+    from . import owner as OW
+    what = " ".join((what or "").split())[:200]
+    if len(what) < 2:
+        raise Invalid("¿Qué se acabó? · What ran out?", "what")
+    es = not OW.lang_of(biz).startswith("en")
+    text = (f"📦 Se acabó: {what} — avisó {who}" if es else f"📦 Ran out: {what} — from {who}")
+    log(conn, biz["id"], "salon.ran_out", actor, None, {"what": what})
+    return OW.ask(conn, biz, "notice", text, {"text": text}, by="valeria", dedupe=f"counter:out:{actor}:{what.lower()}:{SA.today(biz)}",
+                  owner_says_go=True)

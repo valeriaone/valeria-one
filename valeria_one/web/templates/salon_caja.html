@@ -30,8 +30,19 @@
 {% if kid or kcard %}<div class="card kidc">{% if kid %}<div>🧒 <b dir="auto">{{ kid.name }}</b>{% if kid.sensitivity %} · <span class="small" dir="auto">💛 {{ kid.sensitivity }}</span>{% endif %}</div>{% endif %}
   {% if kcard %}<div class="kc"><span class="k">{{ T.kidcard }}</span> <span class="dots">{% for i in range(kcard.need) %}<i class="{{ 'on' if i < kcard.show }}"></i>{% endfor %}</span> <b>{{ kcard.stamps }}/{{ kcard.need }}</b>
     {% if kcard.free %}<span class="pill paid">{{ T.kidcard_free }}</span> <button type="button" class="btn sm acc" id="kfree">🎉 {{ T.kidcard_use }}</button>{% endif %}</div>{% endif %}</div>{% endif %}
+{#- counterday01: the photo of the finished cut, right after charging -#}
+{% if cutphoto %}<div class="card">{% if cutphoto.done %}✓ {{ T.cut_saved }}{% else %}
+  <form method="post" action="/salon/caja/foto/{{ cutphoto.co }}" enctype="multipart/form-data" id="cutf"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="photo" id="cutp" accept="image/*" capture="environment" hidden>
+    <button type="button" class="btn dark" onclick="document.getElementById('cutp').click()">{{ T.cut_photo }}</button> <span class="small muted">{{ T.cut_help }}</span></form>
+  <script>document.getElementById('cutp').addEventListener('change',function(){if(this.files.length)document.getElementById('cutf').submit()})</script>{% endif %}</div>{% endif %}
 <form method="post" action="/salon/caja" id="cf"><input type="hidden" name="csrf" value="{{ csrf }}">
   {% if draft.appt %}<input type="hidden" name="cita" value="{{ draft.appt.id }}">{% endif %}
+  {% if espera %}<input type="hidden" name="espera" value="{{ espera.id }}"><div class="card"><span class="k">{{ T.espera }}</span> <b dir="auto">🧒 {{ espera.child }}</b>{% if espera.phone %} · <span class="small muted">{{ espera.phone }}</span>{% endif %}</div>
+  {% elif walk_client and not draft.appt %}<div class="card"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+    <div><label for="cph">{{ T.cl_phone }}</label><input id="cph" name="cphone" inputmode="tel" style="max-width:220px"></div>
+    <div><label for="cnm">{{ T.cl_name }}</label><input id="cnm" name="cname" maxlength="120" style="max-width:220px"></div></div>
+    <p class="small muted" style="margin:6px 0 0">{{ T.cl_help }}</p></div>{% endif %}
   <input type="hidden" name="payload" id="payload"><input type="hidden" name="kidfree" id="kidfree" value="">
   <div class="card"><div id="lines"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn sm" id="add-s">+ {{ T.add_service }}</button>

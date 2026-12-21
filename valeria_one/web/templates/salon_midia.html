@@ -15,8 +15,26 @@
   {% if day.week %}<div class="stat"><span class="k">{{ T.md_pay }}</span><b>{{ fm(day.week.gross_minor) }}</b>
     <span class="small muted">{{ day.week.days }} {{ T.md_days|lower }} · {{ T.md_comm }} {{ fm(day.week.commission_minor) }} · {{ T.tips }} {{ fm(day.week.tips_minor) }}</span></div>{% endif %}
 </div>
+{#- counterday01: her appointments today (child, notes, «Cobrar»), break, «se acabó», her stars -#}
+<div class="card"><div class="k">{{ T.md_appts }} ({{ day.appts|length }})</div>
+  {% for v in day.appts %}<div class="rw" style="grid-template-columns:70px minmax(0,1fr) auto"><span>{{ v.hm }}</span>
+    <span><b dir="auto">{{ v.client or '—' }}</b> <span class="small muted">· {{ v.title }}</span>
+      {% if v.kid %}<span style="display:block" class="small">🧒 <b dir="auto">{{ v.kid.name }}</b>{% if v.kid.age is not none %} · {{ v.kid.age }}{% endif %}{% if v.kid.likes %} · <span dir="auto">{{ v.kid.likes }}</span>{% endif %}</span>
+        {% if v.kid.sensitivity %}<span style="display:block;color:var(--bad)" class="small">💛 <span dir="auto">{{ v.kid.sensitivity }}</span></span>{% endif %}
+        {% if v.kid.allergies %}<span style="display:block;color:var(--bad)" class="small">⚠️ <span dir="auto">{{ v.kid.allergies }}</span></span>{% endif %}{% endif %}</span>
+    <span>{% if v.state == 'paid' %}<span class="pill paid">{{ T.paid }}</span>{% elif v.state != 'no_show' %}<a class="btn sm dark" href="/salon/caja?cita={{ v.id }}">{{ T.charge }}</a>{% endif %}</span></div>
+  {% else %}<p class="muted">{{ T.md_appts_none }}</p>{% endfor %}</div>
+{% if day.open %}<form method="post" action="/salon/mi-dia/pausa" class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if day.brk %}<span class="pill warn">{{ T.brk_now }} {{ local(day.brk.started_at).strftime('%H:%M') }}</span><button class="btn dark">{{ T.brk_off }}</button>
+  {% else %}<button class="btn">{{ T.brk_on }}</button>{% endif %}<span class="small muted">{{ T.brk_help }}</span></form>{% endif %}
 <div class="card"><div class="k">{{ T.md_rings }} ({{ day.rings|length }})</div>
   {% for r in day.rings %}<div class="rw"><span>{{ local(r.at).strftime('%H:%M') }}</span><span>{{ r.name }}</span><b>{{ fm(r.minor) }}</b></div>
   {% else %}<p class="muted">{{ T.md_none }}</p>{% endfor %}</div>
+{% if day.stars is not none %}<div class="card"><div class="k">{{ T.md_stars }}</div>
+  {% if day.stars.n %}<p style="font:300 28px Jost,sans-serif;margin:6px 0">{{ day.stars.avg }} <span style="color:#F2B705">★</span> <span class="small muted">({{ day.stars.n }})</span></p>
+    {% for r in day.stars.rows %}<div style="padding:8px 0;border-top:1px solid var(--line)"><span style="color:#F2B705">{{ '★' * r.stars }}</span>{% if r.comment %} <span dir="auto">«{{ r.comment }}»</span>{% endif %}</div>{% endfor %}
+  {% else %}<p class="muted">{{ T.md_stars_none }}</p>{% endif %}</div>{% endif %}
+<form method="post" action="/salon/mi-dia/seacabo" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="k">📦 {{ T.out_t }}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input name="what" required maxlength="200" placeholder="{{ T.out_what }}" style="max-width:340px"><button class="btn">{{ T.out_send }}</button></div></form>
 {% endif %}
 {% endblock %}

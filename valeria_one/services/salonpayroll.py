@@ -345,6 +345,9 @@ def gap_flags(conn: Connection, biz: dict, d: date, now: datetime | None = None)
     for v in rings.values():
         v.sort()
     out = []
+    from . import salonmostrador as MO                         # counterday01: a «pausa» (lunch) is not time without sales
+    day_a = datetime.combine(d, datetime.min.time(), SA.tz(biz))
+    brk = MO.breaks_between(conn, biz["id"], day_a, day_a + timedelta(days=1), now=now)
     for e in SF.entries(conn, biz, d, d):
         if e["voided"]:
             continue
@@ -352,12 +355,25 @@ def gap_flags(conn: Connection, biz: dict, d: date, now: datetime | None = None)
         a, b = e["in_at"], e["out_at"] or min(now, datetime.combine(d + timedelta(days=1), datetime.min.time(), SA.tz(biz)))
         if b <= a:
             continue
-        marks = [a] + [t for t in rings.get(sid, []) if a <= t <= b] + [b]
-        for x, y in zip(marks, marks[1:]):
-            if y - x > limit:
-                others = sum(1 for o, ts in rings.items() if o != sid for t in ts if x <= t <= y)
-                out.append({"staff_id": e["staff_id"], "name": e["staff_name"], "start": x, "end": y,
-                            "minutes": int((y - x).total_seconds() // 60), "others": others, "open": e["out_at"] is None and y == b})
+        segs = [(a, b)]
+        for bs, be in sorted(brk.get(sid, [])):
+            nxt = []
+            for x, y in segs:
+                if be <= x or bs >= y:
+                    nxt.append((x, y))
+                    continue
+                if bs > x:
+                    nxt.append((x, bs))
+                if be < y:
+                    nxt.append((be, y))
+            segs = nxt
+        for sa_, sb_ in segs:
+            marks = [sa_] + [t for t in rings.get(sid, []) if sa_ <= t <= sb_] + [sb_]
+            for x, y in zip(marks, marks[1:]):
+                if y - x > limit:
+                    others = sum(1 for o, ts in rings.items() if o != sid for t in ts if x <= t <= y)
+                    out.append({"staff_id": e["staff_id"], "name": e["staff_name"], "start": x, "end": y,
+                                "minutes": int((y - x).total_seconds() // 60), "others": others, "open": e["out_at"] is None and y == b})
     return sorted(out, key=lambda g: (g["start"], g["name"]))
 
 
@@ -371,12 +387,16 @@ def productivity(conn: Connection, biz: dict, d: date, now: datetime | None = No
     mins = {r.name: r.minutes for r in conn.execute(select(db.booking_services.c.name, db.booking_services.c.minutes)
                                                      .where(db.booking_services.c.business_id == biz["id"]))}
     per: dict = {}
+    from . import salonmostrador as MO                         # counterday01: breaks come off the time on shift
+    day_a = datetime.combine(d, datetime.min.time(), SA.tz(biz))
+    brk = MO.breaks_between(conn, biz["id"], day_a, end_of_day, now=now)
     for e in SF.entries(conn, biz, d, d):
         if e["voided"]:
             continue
         b = e["out_at"] or min(now, end_of_day)
         p = per.setdefault(str(e["staff_id"]), {"staff_id": e["staff_id"], "name": e["staff_name"], "clocked": 0, "n": 0, "service_min": 0, "sales_minor": 0})
-        p["clocked"] += max(0, int((b - e["in_at"]).total_seconds() // 60))
+        off = sum(max(0, (min(be, b) - max(bs, e["in_at"])).total_seconds()) for bs, be in brk.get(str(e["staff_id"]), []))
+        p["clocked"] += max(0, int(((b - e["in_at"]).total_seconds() - off) // 60))
     for c in SA.checkouts(conn, biz["id"], d):
         for ln in c["lines"]:
             p = per.get(ln.get("staff_id") or "")
@@ -758,7 +778,9 @@ W = {
            "rt": "Calificaciones: {avg} ⭐ ({n})", "rt_low": " · ⚠️ {n} baja(s)",
            "unpaid": "⚠️ Cobros por celular sin pagar: {n} ({v})",
            "prod": "{flag}{name}: {h} h {m:02d} min en turno · {n} servicios · {v} · ocupada {busy} %",
-           "gap": "🚩 {name}: {h} h {m:02d} min sin cobrar ({a}–{b}) en turno", "gap_o": " · el resto del equipo cobró {n}"},
+           "gap": "🚩 {name}: {h} h {m:02d} min sin cobrar ({a}–{b}) en turno",
+           "wk": "Sin cita: {n} anotados · {done} cobrados · {left} se fueron", "wk_left": "  – {child} se fue: {why} (marcó: {by})",
+           "wk_stuck": "  🚩 {child}: lo tomó {who} y no se ha cobrado", "gap_o": " · el resto del equipo cobró {n}"},
     "en": {"head": "📊 {biz} · {day}", "sales": "Sales: {v} ({n} charges)", "per": "• {name}: {v} in services ({n})",
            "cash": "Drawer: {state}", "cash_ok": "matched ✅", "cash_diff": "difference {v} ⚠️", "cash_none": "not closed yet ⚠️",
            "card": "Terminal: {state}", "card_ok": "matches «Card» ✅", "card_gap": "difference {v} ⚠️",
@@ -769,7 +791,9 @@ W = {
            "rt": "Ratings: {avg} ⭐ ({n})", "rt_low": " · ⚠️ {n} low",
            "unpaid": "⚠️ Phone payments not paid: {n} ({v})",
            "prod": "{flag}{name}: {h} h {m:02d} min on shift · {n} services · {v} · busy {busy} %",
-           "gap": "🚩 {name}: {h} h {m:02d} min with no sale ({a}–{b}) while clocked in", "gap_o": " · the rest of the team rang {n}"},
+           "gap": "🚩 {name}: {h} h {m:02d} min with no sale ({a}–{b}) while clocked in",
+           "wk": "Walk-ins: {n} written down · {done} charged · {left} left", "wk_left": "  – {child} left: {why} (marked by: {by})",
+           "wk_stuck": "  🚩 {child}: taken by {who} and not charged", "gap_o": " · the rest of the team rang {n}"},
 }
 
 
@@ -800,6 +824,13 @@ def summary_text(conn: Connection, biz: dict, d: date, lang: str) -> str:
     for g in gap_flags(conn, biz, d, now=eod):
         out.append(L["gap"].format(name=g["name"], h=g["minutes"] // 60, m=g["minutes"] % 60, a=g["start"].astimezone(tz).strftime("%H:%M"),
                                    b=g["end"].astimezone(tz).strftime("%H:%M")) + (L["gap_o"].format(n=g["others"]) if g["others"] else ""))
+    from . import salonmostrador as MO                         # counterday01: walk-ins written at the counter
+    if MO.on(biz):
+        wf = MO.walkin_flags(conn, biz, d, now=eod)
+        if wf["n"]:
+            out.append(L["wk"].format(n=wf["n"], done=wf["done"], left=len(wf["left"])))
+            out += [L["wk_left"].format(child=w["child"], why=w["note"], by=w["by"] or "—") for w in wf["left"][:8]]
+            out += [L["wk_stuck"].format(child=w["child"], who=w["stylist"] or "—") for w in wf["stuck"][:8]]
     un = uncharged(conn, biz, d, now=datetime.combine(d + timedelta(days=1), datetime.min.time(), tz))
     if un:
         out.append(L["unch"].format(n=len(un)))

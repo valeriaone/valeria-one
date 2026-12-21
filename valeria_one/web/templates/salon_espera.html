@@ -1,0 +1,35 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.espera }}{% endblock %}
+{#- counterday01: every child who walks in is written down; taken by a stylist; charged from here (stamp + receipt) or «se fue» with why -#}
+{% block style %}
+.g2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.wr{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.wr .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill.warn{background:#F6DADA;color:var(--bad)}.pill.ok{background:#E5ECD9;color:var(--ok)}
+details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+@media (max-width:640px){.g2{grid-template-columns:1fr}.wr{grid-template-columns:56px minmax(0,1fr)}.wr .acts{grid-column:1/-1;justify-content:flex-start}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><h1>{{ T.espera }}</h1></div></div>
+<p class="small muted">{{ T.wk_help }}</p>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="add">
+  <div class="k">{{ T.wk_add }}</div>
+  <div class="g2"><div><label for="wc">{{ T.wk_child }}</label><input id="wc" name="child" required maxlength="120"></div>
+    <div><label for="wp">{{ T.wk_phone }}</label><input id="wp" name="phone" inputmode="tel"></div>
+    <button class="btn dark">+ {{ T.wk_add }}</button></div>
+  {% if order %}<p class="small" style="margin:10px 0 0"><span class="k">{{ T.next_walkin }}</span> <b>{{ order[0].name }}</b></p>{% endif %}
+</form>
+<div class="card">
+  {% for w in rows %}<div class="wr"><div class="h small">{{ local(w.created_at).strftime('%H:%M') }}</div>
+    <div><b dir="auto">🧒 {{ w.child }}</b> {% if w.status == 'waiting' %}<span class="pill">{{ T.wk_waiting }}</span>{% elif w.status == 'serving' %}<span class="pill {{ 'warn' if w.id in stuck else 'ok' }}">{{ T.wk_serving }}{% if w.stylist %} · {{ w.stylist }}{% endif %}</span>{% elif w.status == 'done' %}<span class="pill paid">{{ T.wk_done }}{% if w.stylist %} · {{ w.stylist }}{% endif %}</span>{% else %}<span class="pill warn">{{ T.wk_gone }}</span>{% endif %}
+      <div class="small muted">{% if w.phone %}{{ w.phone }}{% endif %}{% if w.id in stuck %} · 🚩 {{ T.wk_stuck }}{% endif %}{% if w.status == 'left' and w.note %} · {{ w.note }}{% endif %}</div></div>
+    <div class="acts">
+      {% if w.status == 'waiting' %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="take"><input type="hidden" name="id" value="{{ w.id }}">
+        {% if role == 'owner' %}<select name="staff" aria-label="{{ T.wk_take_for }}" style="width:auto;padding:7px 9px">{% for p in people %}<option value="{{ p.id }}" {{ 'selected' if order and order[0].staff_id == p.id }}>{{ p.name }}</option>{% endfor %}</select> <button class="btn sm dark">{{ T.wk_take_for }}</button>
+        {% else %}<button class="btn sm dark">{{ T.wk_take }}</button>{% endif %}</form>{% endif %}
+      {% if w.status in ('waiting','serving') %}<a class="btn sm {{ 'dark' if w.status == 'serving' }}" href="/salon/caja?espera={{ w.id }}">{{ T.wk_charge }}</a>
+        <details><summary>{{ T.wk_left }}</summary><form method="post" style="display:flex;gap:6px;margin-top:6px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="left"><input type="hidden" name="id" value="{{ w.id }}"><input name="why" required placeholder="{{ T.wk_left_why }}" style="max-width:200px;padding:6px 10px"><button class="btn sm">{{ T.save }}</button></form></details>{% endif %}
+    </div></div>
+  {% else %}<p class="muted">{{ T.wk_none }}</p>{% endfor %}
+</div>
+{% endblock %}

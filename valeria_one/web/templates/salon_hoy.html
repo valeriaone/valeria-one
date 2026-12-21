@@ -27,6 +27,10 @@
   {% for p in chk.prod %}<div class="vt"><div class="h small">{{ p.clocked // 60 }} h {{ '%02d' % (p.clocked % 60) }}</div>
     <div><b>{% if p.flag %}🚩 {% endif %}{{ p.name }}</b> <span class="small muted">· {{ p.n }} {{ T.prod_n }} · {{ fm(p.sales_minor) }}</span></div>
     <div class="{{ 'warn' if p.flag }}">{{ T.prod_busy }} {{ p.busy }} %</div></div>{% endfor %}</div>{% endif %}
+{% if chk.wk and chk.wk.n %}<div class="card"><div class="k">{{ T.espera }}: {{ chk.wk.n }} · {{ T.wk_done }} {{ chk.wk.done }} · {{ T.wk_gone }} {{ chk.wk.left|length }}{% if chk.wk.waiting %} · {{ T.wk_waiting }} {{ chk.wk.waiting }}{% endif %}</div>
+  {% for w in chk.wk.stuck %}<div class="warn small">🚩 🧒 {{ w.child }} · {{ w.stylist or '—' }} · {{ T.wk_stuck }}</div>{% endfor %}
+  {% for w in chk.wk.left %}<div class="small muted">{{ w.child }} · {{ T.wk_gone }}: {{ w.note }}{% if w.by %} ({{ T.marked_by }}: {{ w.by }}){% endif %}</div>{% endfor %}
+  <a class="btn sm" href="/salon/espera" style="margin-top:8px">{{ T.espera }} →</a></div>{% endif %}
 {% if chk.gaps %}<div class="card" id="banderas" style="border-color:#E3A3A3"><div class="k warn">🚩 {{ T.gaps }} ({{ chk.gaps|length }})</div>
   <p class="small muted" style="margin:4px 0 0">{{ T.gap_help.format(m=gapm) }}</p>
   {% for g in chk.gaps %}<div class="vt"><div class="h small">{{ g.a }}–{{ g.b }}</div><div><b>{{ g.name }}</b> · <span class="warn">{{ g.minutes // 60 }} h {{ '%02d' % (g.minutes % 60) }} min{% if g.open %} ({{ T.gap_now }}){% endif %}</span>

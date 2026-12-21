@@ -2415,6 +2415,33 @@ salon_clock_photos = Table(                                   # the photo at clo
 )
 Index("ix_salon_clock_photos_entry", salon_clock_photos.c.entry_id)
 
+# ---------------------------------------------------------------- counterday01 (v0.84.0): the walk-in list and breaks
+salon_walkins = Table(                                        # every child who walks in without an appointment, written down
+    "salon_walkins", metadata, _id(), _biz(),
+    Column("day", Date, nullable=False),
+    Column("child", String(120), nullable=False, server_default=""),
+    Column("phone", String(40), nullable=False, server_default=""),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL")),
+    Column("staff_id", UUID(as_uuid=True), ForeignKey("staff_members.id", ondelete="SET NULL")),   # who took them
+    Column("status", String(10), nullable=False, server_default="waiting"),   # waiting | serving | done | left
+    Column("checkout_id", UUID(as_uuid=True), ForeignKey("salon_checkouts.id", ondelete="SET NULL")),
+    Column("note", String(300), nullable=False, server_default=""),
+    Column("created_by", String(100), nullable=False),
+    _ts(),
+    Column("started_at", DateTime(timezone=True)),
+    Column("ended_at", DateTime(timezone=True)),
+    Column("ended_by", String(100), nullable=False, server_default=""),
+    CheckConstraint("status IN ('waiting','serving','done','left')", name="status"),
+)
+Index("ix_salon_walkins_day", salon_walkins.c.business_id, salon_walkins.c.day)
+salon_breaks = Table(                                         # «pausa»: lunch / a break while on shift (not a red flag)
+    "salon_breaks", metadata, _id(), _biz(),
+    Column("staff_id", UUID(as_uuid=True), ForeignKey("staff_members.id", ondelete="CASCADE"), nullable=False),
+    Column("started_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("ended_at", DateTime(timezone=True)),
+)
+Index("ix_salon_breaks_staff", salon_breaks.c.business_id, salon_breaks.c.staff_id, salon_breaks.c.started_at)
+
 # ---------------------------------------------------------------- kidsalon01 (v0.80.0): a kids' salon (KOOL KIDZ) — the children under the parent,
 # which child each visit was for, and the Club Kool card (a stamp per paid visit; N stamps = the next cut free)
 salon_kids = Table(                                           # a child of a client (the parent is the contact)

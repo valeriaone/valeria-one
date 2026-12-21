@@ -145,6 +145,8 @@ async def hoy(request: Request):
                    "walkin": PRL.walkin_order(conn, biz) if d == SA.today(biz) else [], "unpaid": PRL.unpaid_phone(conn, biz),
                    "gaps": PRL.gap_flags(conn, biz, d) if ctx.get("role") == "owner" else [],
                    "prod": PRL.productivity(conn, biz, d) if ctx.get("role") == "owner" else []}
+            from ..services import salonmostrador as MOh
+            chk["wk"] = MOh.walkin_flags(conn, biz, d) if (MOh.on(biz) and ctx.get("role") == "owner") else None
         for g in chk["gaps"]:
             g["a"], g["b"] = g["start"].astimezone(tz).strftime("%H:%M"), g["end"].astimezone(tz).strftime("%H:%M")
         for u in chk["uncharged"]:
@@ -315,6 +317,28 @@ async def caja(request: Request):
         from ..services import salonpay as SPx
         d0 = SA.today(biz)
         came = {"online": SPx.online(conn, biz, d0, d0), "mp": SPx.received(conn, biz, d0, d0)}
+    from ..services import salonmostrador as MOx
+    espera, cutphoto = None, None
+    if MOx.on(biz):                                            # counterday01: charging a walk-in from the list; the cut's photo after
+        with db.tx() as conn:
+            if request.query_params.get("espera"):
+                try:
+                    espera = conn.execute(select(db.salon_walkins).where(db.salon_walkins.c.business_id == biz["id"],
+                                                                         db.salon_walkins.c.id == UUID(request.query_params["espera"]))).mappings().first()
+                except ValueError:
+                    espera = None
+            co_ = request.query_params.get("co")
+            if co_:
+                try:
+                    c_ = conn.execute(select(db.salon_checkouts.c.id, db.salon_checkouts.c.contact_id, db.salon_checkouts.c.created_at).where(
+                        db.salon_checkouts.c.business_id == biz["id"], db.salon_checkouts.c.id == UUID(co_))).first()
+                except ValueError:
+                    c_ = None
+                if c_ and c_.contact_id:
+                    n_ = conn.execute(select(func.count()).select_from(db.salon_photos).where(
+                        db.salon_photos.c.business_id == biz["id"], db.salon_photos.c.contact_id == c_.contact_id,
+                        db.salon_photos.c.created_at >= c_.created_at)).scalar()
+                    cutphoto = {"co": str(c_.id), "done": bool(n_)}
     rc, walkin, phone_ok, pp, ppqr, ppwa = None, [], False, None, None, ""
     if PRL.on(biz):                                            # payroll01: the receipt of the sale just made; who's next for a walk-in;
         with db.tx() as conn:                                  # pay by phone (her own Mercado Pago) and the payment it waits for
@@ -338,7 +362,7 @@ async def caja(request: Request):
                    + money.fmt(pp["sale"]["total_minor"], biz["currency"], locale="es_MX" if _l(request, biz) == "es" else "en_US") + (". Páguelo aquí: " if _l(request, biz) == "es" else ". Pay here: ") + pp["url"])
             ppwa = f"https://wa.me/{digits}?text={quote(msg)}" if digits else ""
     return _page(request, ctx, "salon_caja.html", "salon_caja", draft=draft, people=people, shelf=shelf, svcs=svcs, client=client, came=came,
-                 rc=rc, walkin=walkin, phone_ok=phone_ok, pp=pp, ppqr=ppqr, ppwa=ppwa,
+                 rc=rc, walkin=walkin, phone_ok=phone_ok, pp=pp, ppqr=ppqr, ppwa=ppwa, espera=espera, cutphoto=cutphoto, walk_client=MOx.on(biz),
                  shelf_json=_js([{"id": str(i["id"]), "name": INV.label(i), "price": i["price_minor"], "stock": i.get("stock")} for i in shelf]),
                  svc_json=_js([{"name": s["name"], "price": s["price_minor"]} for s in svcs]),
                  sale=request.query_params.get("venta"), packs=packs, packs_json=_js(packs), kid=kid, kcard=kcard,
@@ -355,6 +379,17 @@ async def caja_post(request: Request):
     try:
         data = json.loads(f.get("payload") or "{}")
         contact = None
+        wk_id = None
+        from ..services import salonmostrador as MOx
+        if MOx.on(biz) and not f.get("cita"):                    # counterday01: a walk-in — from the list, or the parent's phone typed
+            with db.tx() as conn:
+                if f.get("espera"):
+                    w = conn.execute(select(db.salon_walkins).where(db.salon_walkins.c.business_id == biz["id"],
+                                                                    db.salon_walkins.c.id == UUID(f["espera"]))).mappings().first()
+                    if w:
+                        wk_id, contact = w["id"], w["contact_id"]
+                if not contact and (f.get("cphone") or "").strip():
+                    contact = SA.client_for(conn, biz, ctx["actor"], (f.get("cname") or "").strip() or "Cliente", f.get("cphone"))
         if KS.on(biz) and f.get("cita"):
             with db.tx() as conn:
                 contact = conn.execute(select(db.appointments.c.contact_id).where(db.appointments.c.business_id == biz["id"],
@@ -381,7 +416,10 @@ async def caja_post(request: Request):
                         appt_id=UUID(f["cita"]) if f.get("cita") else None, discount_minor=int(data.get("discount") or 0),
                         cash_given_minor=int(data["cash_given"]) if data.get("cash_given") else None,
                         user_id=(ctx.get("user") or {}).get("id"), gift_code=str(data.get("gift_code") or ""),
-                        gift_minor=int(data.get("gift_minor") or 0))
+                        gift_minor=int(data.get("gift_minor") or 0), contact_id=contact if not f.get("cita") else None)
+        if wk_id and res.get("checkout"):
+            with db.tx() as conn:
+                MOx.walkin_charged(conn, biz, wk_id, res["checkout"]["id"], ctx["actor"])
     except (Invalid, NotFound, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e))
         return _go("/salon/caja" + (f"?cita={f['cita']}" if f.get("cita") else ""))
@@ -1530,10 +1568,11 @@ async def turnos(request: Request):
         sh = PRL.shifts(conn, biz, start, d) if owner else None
         people = SF.members(conn, biz["id"]) if owner else []
         pics = MO.photos_for(conn, biz["id"], [e["id"] for e in sh["entries"]]) if (owner and sh and MO.on(biz)) else {}
+        brk = MO.open_break(conn, biz["id"], me["id"]) if (me and MO.on(biz)) else None
     for e in mine:
         e["minutes"] = SF.minutes(e)
     return _page(request, ctx, "salon_turnos.html", "salon_turnos", me=me, cur=cur, mine=mine, sh=sh, people=people, owner=owner,
-                 local=_local(biz), photo_on=MO.on(biz), pics=pics)
+                 local=_local(biz), photo_on=MO.on(biz), pics=pics, brk=brk)
 
 
 @router.post("/salon/turnos/{what}")
@@ -1557,6 +1596,8 @@ async def turnos_post(request: Request, what: str):
                 if not me:
                     raise Invalid(W[_l(request, biz)]["no_staff"], "staff")
                 e = SF.clock(conn, biz, ctx["actor"], me["id"])
+                if e.get("out_at") and MO.on(biz):                   # counterday01: going home ends a «pausa»
+                    MO.close_breaks(conn, biz["id"], me["id"])
                 if raw:
                     MO.save_photo(conn, biz, e["id"], "out" if e.get("out_at") else "in", raw)
             elif what == "fix":
@@ -2000,3 +2041,128 @@ async def turnos_foto(request: Request, pid: UUID):
     with db.tx() as conn:
         data, mime = MO.photo(conn, ctx["biz"]["id"], pid)
     return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff"})
+
+
+# ---------------------------------------------------------------- counterday01 (v0.84.0): the counter's day — walk-ins, breaks, the cut's photo, «se acabó»
+W["es"].update({"espera": "Sin cita", "wk_add": "Llegó sin cita", "wk_child": "Nombre del niño o niña", "wk_phone": "Teléfono del papá o mamá (opcional)",
+                "wk_take": "Lo atiendo yo", "wk_take_for": "Lo atiende", "wk_charge": "Cobrar", "wk_left": "Se fue", "wk_left_why": "¿Por qué se fue?",
+                "wk_waiting": "Esperando", "wk_serving": "Atendiendo", "wk_done": "Cobrado", "wk_gone": "Se fue", "wk_none": "Nadie sin cita hoy todavía.",
+                "wk_help": "Cada niño que llega sin cita se anota aquí. Se cobra desde aquí para que quede su sello y su recibo.",
+                "wk_stuck": "lo tomó y no se ha cobrado", "cl_phone": "Teléfono del papá o mamá", "cl_name": "Nombre (opcional)",
+                "cl_help": "Con el teléfono queda su sello Club Kool, su recibo y su calificación.",
+                "brk_on": "☕ Pausa", "brk_off": "Regresé", "brk_now": "En pausa desde", "brk_help": "La pausa no cuenta como tiempo sin cobrar.",
+                "cut_photo": "📷 Foto del corte terminado", "cut_saved": "Foto guardada en su ficha.", "cut_help": "Una foto del corte terminado queda en la ficha del niño.",
+                "md_appts": "Mis citas de hoy", "md_appts_none": "No tienes citas hoy.", "md_stars": "Mis estrellas (30 días)", "md_stars_none": "Todavía no hay calificaciones.",
+                "out_t": "¿Se acabó algo?", "out_what": "Qué se acabó (shampoo, ligas, capas…)", "out_send": "Avisar a la dueña", "out_sent": "Listo, la dueña ya sabe."})
+W["en"].update({"espera": "Walk-ins", "wk_add": "Walked in", "wk_child": "Child's name", "wk_phone": "Parent's phone (optional)",
+                "wk_take": "I'll take them", "wk_take_for": "Taken by", "wk_charge": "Charge", "wk_left": "Left", "wk_left_why": "Why did they leave?",
+                "wk_waiting": "Waiting", "wk_serving": "With a stylist", "wk_done": "Charged", "wk_gone": "Left", "wk_none": "No walk-ins yet today.",
+                "wk_help": "Every child who walks in is written down here. Charge from here so their stamp and receipt are kept.",
+                "wk_stuck": "taken and not charged yet", "cl_phone": "Parent's phone", "cl_name": "Name (optional)",
+                "cl_help": "With the phone, their Club Kool stamp, receipt and rating are kept.",
+                "brk_on": "☕ Break", "brk_off": "I'm back", "brk_now": "On break since", "brk_help": "A break doesn't count as time without sales.",
+                "cut_photo": "📷 Photo of the finished cut", "cut_saved": "Photo saved to their record.", "cut_help": "A photo of the finished cut goes on the child's record.",
+                "md_appts": "My appointments today", "md_appts_none": "No appointments for you today.", "md_stars": "My stars (30 days)", "md_stars_none": "No ratings yet.",
+                "out_t": "Did something run out?", "out_what": "What ran out (shampoo, hair ties, capes…)", "out_send": "Tell the owner", "out_sent": "Done, the owner knows."})
+
+
+@router.get("/salon/espera")
+@_guard
+async def espera(request: Request):
+    from ..services import staff as SF
+    ctx = _need(request)
+    biz = ctx["biz"]
+    if not MO.on(biz):
+        raise NotFound("page")
+    with db.tx() as conn:
+        rows = MO.walkins(conn, biz)
+        me = SF.for_user(conn, biz["id"], _uid(ctx)) if _uid(ctx) else None
+        people = SA.team(conn, biz["id"])
+        order = PRL.walkin_order(conn, biz) if PRL.on(biz) else []
+        wf = MO.walkin_flags(conn, biz)
+    return _page(request, ctx, "salon_espera.html", "salon_espera", rows=rows, me=me, people=people, order=order,
+                 stuck={w["id"] for w in wf["stuck"]}, local=_local(biz))
+
+
+@router.post("/salon/espera")
+@_guard
+async def espera_post(request: Request):
+    from ..services import staff as SF
+    ctx = _need(request)
+    biz = ctx["biz"]
+    if not MO.on(biz):
+        raise NotFound("page")
+    f = await _form(request)
+    try:
+        with db.tx() as conn:
+            do = f.get("do")
+            if do == "add":
+                MO.add_walkin(conn, biz, ctx["actor"], f.get("child", ""), f.get("phone", ""))
+            elif do == "take":
+                me = SF.for_user(conn, biz["id"], _uid(ctx)) if _uid(ctx) else None
+                sid = UUID(f["staff"]) if (ctx.get("role") == "owner" and f.get("staff")) else (me["id"] if me else None)
+                if not sid:
+                    raise Invalid(W[_l(request, biz)]["no_staff"], "staff")
+                MO.take_walkin(conn, biz, ctx["actor"], UUID(f["id"]), sid)
+            elif do == "left":
+                MO.left_walkin(conn, biz, ctx["actor"], UUID(f["id"]), f.get("why", ""))
+            else:
+                raise NotFound("page")
+    except (Invalid, NotFound, KeyError, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go("/salon/espera")
+
+
+@router.post("/salon/mi-dia/{what}")
+@_guard
+async def mi_dia_post(request: Request, what: str):
+    from ..services import owner as OW
+    from ..services import staff as SF
+    ctx = _need(request)
+    biz = ctx["biz"]
+    if not MO.on(biz):
+        raise NotFound("page")
+    f = await _form(request)
+    note = None
+    try:
+        with db.tx() as conn:
+            me = SF.for_user(conn, biz["id"], _uid(ctx)) if _uid(ctx) else None
+            if not me:
+                raise Invalid(W[_l(request, biz)]["no_staff"], "staff")
+            if what == "pausa":
+                MO.toggle_break(conn, biz, ctx["actor"], me["id"])
+            elif what == "seacabo":
+                note = MO.tell_owner_out(conn, biz, ctx["actor"], me["name"], f.get("what", ""))
+                _flash(request, "x", "ok", raw=W[_l(request, biz)]["out_sent"])
+            else:
+                raise NotFound("page")
+    except (Invalid, NotFound) as e:
+        _flash(request, "x", "warn", raw=str(e))
+    if note:
+        OW.run_now(biz, note["id"])
+    back = f.get("back") or "/salon/mi-dia"
+    return _go(back if back in ("/salon/mi-dia", "/salon/turnos") else "/salon/mi-dia")
+
+
+@router.post("/salon/caja/foto/{co}")
+@_guard
+async def caja_foto(request: Request, co: UUID):
+    ctx = _need(request)
+    biz = ctx["biz"]
+    if not MO.on(biz):
+        raise NotFound("page")
+    f = await _multi_form(request)
+    up = f.get("photo")
+    raw = await up.read() if hasattr(up, "read") else b""
+    try:
+        with db.tx() as conn:
+            c = conn.execute(select(db.salon_checkouts).where(db.salon_checkouts.c.business_id == biz["id"],
+                                                              db.salon_checkouts.c.id == co)).mappings().first()
+            if not c or not c["contact_id"]:
+                raise NotFound("checkout")
+            CL.add_photo(conn, biz, c["contact_id"], raw, getattr(up, "content_type", "") or "image/jpeg", label="despues",
+                         appointment_id=c["appointment_id"])
+        _flash(request, "x", "ok", raw=W[_l(request, biz)]["cut_saved"])
+    except (Invalid, NotFound) as e:
+        _flash(request, "x", "warn", raw=str(e))
+    return _go(f"/salon/caja?co={co}")

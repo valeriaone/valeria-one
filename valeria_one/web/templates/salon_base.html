@@ -58,6 +58,7 @@ input,select,textarea{width:100%;font:inherit;padding:11px 14px;border:1px solid
   {% if (biz.features or {}).get('salon_payroll') %}{% set NAV = NAV[:3] + [('salon_turnos','/salon/turnos','◔','turnos',0)] + NAV[3:8] + [('salon_nomina','/salon/nomina','☰','nomina',1),('salon_gastos','/salon/gastos','−','gastos',0),('salon_ganancias','/salon/ganancias','↗','ganancias',1)] + NAV[8:] %}{% endif %}
   {#- counter01: «Mi día» for a stylist; at the counter her menu is only what the owner lets her open -#}
   {% if counter_on and not (biz.features or {}).get('salon_payroll') %}{% set NAV = NAV[:3] + [('salon_turnos','/salon/turnos','◔','turnos',0)] + NAV[3:] %}{% endif %}
+  {% if counter_on %}{% set NAV = NAV[:3] + [('salon_espera','/salon/espera','⏳','espera',0)] + NAV[3:] %}{% endif %}
   {% if counter_on and role != 'owner' %}{% set NAV = [('salon_midia','/salon/mi-dia','☺','midia',0)] + NAV %}{% endif %}
   {% for pg, href, ic, key, own in NAV if (not own or role == 'owner') and (not nav_ok or pg in nav_ok) %}<a class="nv {{ 'on' if page == pg }}" href="{{ href }}"><span aria-hidden="true" style="width:16px;text-align:center">{{ ic }}</span> {{ T[key] }}</a>{% endfor %}
   <div class="foot">
