@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
@@ -1071,6 +1072,38 @@ REDES_AUTO = ("facebook", "instagram")
 REDES_HAND = ("whatsapp", "tiktok")
 W["es"].update({"redes": "Redes sociales"})
 W["en"].update({"redes": "Social media"})
+W["es"].update({'rd_intro': 'Publique una vez y sale en Facebook e Instagram. WhatsApp Estado y TikTok le llegan como recordatorio con el texto listo.', 'rd_accounts': 'Cuentas', 'rd_reperm': 'Falta el permiso para publicar: vuelva a pegar el código.', 'rd_ig_unlinked': 'No está ligado a la página de Facebook', 'rd_not': 'Sin conectar', 'rd_change': 'Cambiar o volver a conectar', 'rd_connect_t': 'Conectar Facebook e Instagram', 'rd_h1': 'En <b>business.facebook.com</b> abra el portafolio <b>KOOL KIDZ</b> (con la página de Facebook y el Instagram ya agregados).', 'rd_h2': 'Configuración del negocio → <b>Usuarios del sistema</b> → agregue uno (Administrador) → <b>Asignar activos</b>: la página de Facebook y el Instagram, control total.', 'rd_h3': '<b>Generar token</b> → caducidad <b>Nunca</b> → permisos:', 'rd_h4': 'Copie el código y péguelo aquí. Encontramos su página y su Instagram solos.', 'rd_token': 'Código de acceso de Meta', 'rd_connect': 'Conectar', 'rd_q_disc': '¿Desconectar Facebook e Instagram?', 'rd_disc': 'Desconectar', 'rd_review': 'Revise y publique', 'rd_rem': '(recordatorio)', 'rd_notrem': '(sin conectar: recordatorio)', 'rd_now': 'Publicar ahora', 'rd_or': 'O programar', 'rd_sched': 'Programar', 'rd_save': 'Guardar', 'rd_new': 'Nueva publicación', 'rd_media': '📷 Fotos (hasta 10) o un video', 'rd_media_h': 'fotos del celular (JPG/PNG) de hasta 25 MB · video MP4/MOV de hasta 100 MB', 'rd_text': 'Texto (o escriba la idea y Valeria lo redacta)', 'rd_ph': 'Ej.: Promo de diciembre: corte + trenza navideña. Aparte su cita en koolkidz.valai.mx/reservar', 'rd_consent': 'Los papás de los niños que salen en las fotos o el video <b>dieron permiso de publicarlas</b>. (Nunca ponga el nombre completo del niño.)', 'rd_write': '✨ Que Valeria lo escriba', 'rd_posts': 'Publicaciones', 'rd_st_sched': 'Programada · ', 'rd_st_draft': 'Borrador', 'rd_st_pub': 'Publicando…', 'rd_photos': ' fotos', 'rd_byyou': ': publíquelo usted', 'rd_you': ' (usted)', 'rd_copied': 'Copiado ✓', 'rd_copy': 'Copiar texto ', 'rd_openwa': 'Abrir WhatsApp', 'rd_posted': 'Ya lo publiqué en ', 'rd_retry': 'Reintentar', 'rd_edit': 'Editar', 'rd_q_cancel': '¿Cancelar esta publicación?', 'rd_cancel': 'Cancelar', 'rd_none': 'Todavía no hay publicaciones.', 'rd_wa': 'WhatsApp Estado'})   # redes02: every word of the screen, in both languages
+W["en"].update({'rd_intro': 'Post once and it goes out on Facebook and Instagram. WhatsApp Status and TikTok come to you as a reminder with the words ready.', 'rd_accounts': 'Accounts', 'rd_reperm': 'Posting permission is missing: paste the code again.', 'rd_ig_unlinked': 'Not linked to the Facebook page', 'rd_not': 'Not connected', 'rd_change': 'Change or reconnect', 'rd_connect_t': 'Connect Facebook and Instagram', 'rd_h1': 'On <b>business.facebook.com</b> open the <b>KOOL KIDZ</b> portfolio (with the Facebook page and the Instagram already added).', 'rd_h2': 'Business settings → <b>System users</b> → add one (Admin) → <b>Assign assets</b>: the Facebook page and the Instagram, full control.', 'rd_h3': '<b>Generate token</b> → expiration <b>Never</b> → permissions:', 'rd_h4': 'Copy the code and paste it here. We find your page and your Instagram ourselves.', 'rd_token': 'Meta access code', 'rd_connect': 'Connect', 'rd_q_disc': 'Disconnect Facebook and Instagram?', 'rd_disc': 'Disconnect', 'rd_review': 'Review and publish', 'rd_rem': '(reminder)', 'rd_notrem': '(not connected: reminder)', 'rd_now': 'Publish now', 'rd_or': 'Or schedule', 'rd_sched': 'Schedule', 'rd_save': 'Save', 'rd_new': 'New post', 'rd_media': '📷 Photos (up to 10) or one video', 'rd_media_h': 'phone photos (JPG/PNG) up to 25 MB · MP4/MOV video up to 100 MB', 'rd_text': 'Text (or write the idea and Valeria writes it)', 'rd_ph': 'E.g.: December promo: haircut + Christmas braid. Book at koolkidz.valai.mx/reservar', 'rd_consent': "The parents of the children in the photos or video <b>said yes to posting them</b>. (Never write the child's full name.)", 'rd_write': '✨ Let Valeria write it', 'rd_posts': 'Posts', 'rd_st_sched': 'Scheduled · ', 'rd_st_draft': 'Draft', 'rd_st_pub': 'Publishing…', 'rd_photos': ' photos', 'rd_byyou': ': post it yourself', 'rd_you': ' (you)', 'rd_copied': 'Copied ✓', 'rd_copy': 'Copy text ', 'rd_openwa': 'Open WhatsApp', 'rd_posted': 'I posted it on ', 'rd_retry': 'Try again', 'rd_edit': 'Edit', 'rd_q_cancel': 'Cancel this post?', 'rd_cancel': 'Cancel', 'rd_none': 'No posts yet.', 'rd_wa': 'WhatsApp Status'})
+
+
+_ES_MSG = {                                  # redes02: the posting engine speaks English; the owner may read Spanish
+    "pick at least one network": "Elija al menos una red",
+    "Instagram needs a picture: add one, or leave Instagram out": "Instagram necesita una foto: agréguela o quite Instagram",
+    "a published post can't be changed here": "Una publicación que ya salió no se cambia aquí",
+    "this post is already approved": "Esta publicación ya está aprobada",
+    "only a post that failed can be tried again": "Solo se reintenta una publicación que falló",
+    "only a scheduled post goes back to draft": "Solo una publicación programada vuelve a borrador",
+    "it is already out; remove it on the network itself": "Ya salió; bórrela en la red misma",
+    "up to one year ahead": "Hasta un año adelante", "pick a date and time": "Elija fecha y hora",
+}
+
+
+def _bi(lang: str, msg: str) -> str:
+    """«Spanish · English» → only the reader's language; the engine's English → Spanish where we know it."""
+    msg = str(msg or "")
+    if " · " in msg:
+        es, en = msg.split(" · ", 1)
+        return en if lang == "en" else es
+    if lang == "es":
+        if msg in _ES_MSG:
+            return _ES_MSG[msg]
+        m = re.match(r"write the text for (.+)$", msg)
+        if m:
+            return "Escriba el texto para " + m.group(1)
+        m = re.match(r"connect (\w+) first", msg)
+        if m:
+            return f"Conecte {m.group(1)} primero (Cuentas) o márquelo como recordatorio"
+    return msg
 
 
 def redes_on(biz: dict) -> bool:
@@ -1159,6 +1192,10 @@ async def _redes_media(request: Request, conn, biz: dict, actor: str, files) -> 
 async def redes_post(request: Request):
     ctx = _redes_need(request)
     biz, actor = ctx["biz"], ctx["actor"]
+    lang = _l(request, biz)
+
+    def say(kind: str, msg: str) -> None:                  # redes02: one language, the reader's
+        _flash(request, "x", kind, raw=_bi(lang, msg))
     form = await _multi_form(request)
     do, act = str(form.get("do") or ""), str(form.get("act") or "")
     back = "/salon/redes"
@@ -1168,15 +1205,16 @@ async def redes_post(request: Request):
             page = await run_in_threadpool(SOC.find_page, str(form.get("token") or ""))
             with db.tx() as conn:
                 got = SOC.connect(conn, biz, actor, page)
-            msg = f"Conectado: Facebook «{got['page']}»" + (f" e Instagram @{got['instagram']}" if got["instagram"] else
-                                                             " · no encontramos Instagram ligado a esa página")
-            if got["missing"]:
-                msg += " · faltan permisos: " + ", ".join(got["missing"])
-            _flash(request, "x", "ok" if not got["missing"] else "warn", raw=msg)
+            ig = got["instagram"]
+            msg = (f"Conectado: Facebook «{got['page']}»" + (f" e Instagram @{ig}" if ig else ", sin Instagram ligado a esa página")
+                   + (" — faltan permisos: " + ", ".join(got["missing"]) if got["missing"] else "")
+                   + f" · Connected: Facebook «{got['page']}»" + (f" and Instagram @{ig}" if ig else ", no Instagram linked to that page")
+                   + (" — missing permissions: " + ", ".join(got["missing"]) if got["missing"] else ""))
+            say("ok" if not got["missing"] else "warn", msg)
         elif do == "disconnect":
             with db.tx() as conn:
                 SOC.disconnect(conn, biz, actor)
-            _flash(request, "x", "ok", raw="Cuentas desconectadas · Accounts disconnected")
+            say("ok", "Cuentas desconectadas · Accounts disconnected")
         elif do in ("new", "edit"):
             nets = [n for n in (*REDES_AUTO, *REDES_HAND) if form.get(f"net_{n}") == "1"]
             if not nets:
@@ -1211,14 +1249,14 @@ async def redes_post(request: Request):
                     texts = await run_in_threadpool(lambda: PO.draft(biz, actor, kind="idea", idea=idea, nets=[n for n in nets if n in PO.NETWORKS]))
                 except AI.AIError:
                     texts = {}
-                    _flash(request, "x", "warn", raw="Valeria está ocupada; escriba el texto usted · Valeria is busy, write it yourself")
+                    say("warn", "Valeria está ocupada; escriba el texto usted · Valeria is busy, write it yourself")
                 with db.tx() as conn:
                     full = {n: texts.get(n) or texts.get("instagram") or texts.get("facebook") or "" for n in nets}
                     conn.execute(update(db.posts).where(db.posts.c.id == pid).values(texts={k: v for k, v in full.items() if v},
                                                                                      by_ai=bool(texts)))
                 return _go(f"/salon/redes?p={pid}#editar")
             if act == "save":
-                _flash(request, "x", "ok", raw="Guardado · Saved")
+                say("ok", "Guardado · Saved")
                 return _go(f"/salon/redes?p={pid}#editar")
             if act == "schedule":
                 when = _redes_when(biz, str(form.get("when") or ""))
@@ -1226,7 +1264,7 @@ async def redes_post(request: Request):
                     raise Invalid("Elija fecha y hora · Pick a date and time", "when")
                 with db.tx() as conn:
                     PO.approve(conn, biz, actor, pid, when)
-                _flash(request, "x", "ok", raw="Programada ✓ · Scheduled")
+                say("ok", "Programada ✓ · Scheduled")
             elif act == "now":
                 with db.tx() as conn:
                     q = PO.get(conn, biz["id"], pid)
@@ -1234,13 +1272,13 @@ async def redes_post(request: Request):
                 if video:                                   # a reel takes minutes at Instagram: the job publishes it
                     with db.tx() as conn:
                         PO.approve(conn, biz, actor, pid, None)
-                    _flash(request, "x", "ok", raw="Publicando el video… en 1–5 minutos queda en sus redes · Publishing the video…")
+                    say("ok", "Publicando el video… en 1–5 minutos queda en sus redes · Publishing the video… it shows on your networks in 1–5 minutes")
                 else:
                     from starlette.concurrency import run_in_threadpool
                     q = await run_in_threadpool(PO.publish_now, biz, actor, pid)
                     ok = q["status"] == "published"
-                    _flash(request, "x", "ok" if ok else "warn",
-                           raw="¡Publicado! ✓" if ok else "Algo no salió: revise abajo y toque «Reintentar» · Something failed, see below")
+                    say("ok" if ok else "warn",
+                           "¡Publicado! ✓ · Published! ✓" if ok else "Algo no salió: revise abajo y toque «Reintentar» · Something failed, see below")
             else:
                 return _go(f"/salon/redes?p={pid}#editar")
         elif do in ("retry", "cancel", "posted"):
@@ -1252,8 +1290,8 @@ async def redes_post(request: Request):
                     PO.cancel(conn, biz, actor, pid)
                 else:
                     PO.posted_by_hand(conn, biz, actor, pid, str(form.get("net") or ""))
-            _flash(request, "x", "ok", raw={"retry": "Reintentando… · Trying again…", "cancel": "Cancelada · Cancelled",
+            say("ok", {"retry": "Reintentando… · Trying again…", "cancel": "Cancelada · Cancelled",
                                             "posted": "Marcada como publicada ✓ · Marked as posted"}[do])
     except (Invalid, NotFound, ValueError) as e:
-        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+        say("warn", str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
     return _go(back)

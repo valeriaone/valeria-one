@@ -1,7 +1,7 @@
 {% extends "salon_base.html" %}
 {#- redes01 (v0.81.0): «Redes sociales» — the owner connects Facebook + Instagram once, then posts once and it goes to all. -#}
 {% block title %}{{ T.redes }}{% endblock %}
-{% set NN = {'facebook': 'Facebook', 'instagram': 'Instagram', 'whatsapp': 'WhatsApp Estado', 'tiktok': 'TikTok', 'google': 'Google'} %}
+{% set NN = {'facebook': 'Facebook', 'instagram': 'Instagram', 'whatsapp': T.rd_wa, 'tiktok': 'TikTok', 'google': 'Google'} %}
 {% block style %}
 .accs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .acc{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:#fff}
@@ -31,38 +31,38 @@ textarea{min-height:110px}
 {% endblock %}
 {% block main %}
 <div class="top"><div><div class="k">{{ biz.name }}</div><h1>{{ T.redes }}</h1></div></div>
-<p class="muted" style="margin-top:-8px">Publique una vez y sale en Facebook e Instagram. WhatsApp Estado y TikTok le llegan como recordatorio con el texto listo.</p>
+<p class="muted" style="margin-top:-8px">{{ T.rd_intro }}</p>
 
 {# ---------- the accounts ---------- #}
 <section class="card" id="cuentas">
-  <div class="k">Cuentas</div>
+  <div class="k">{{ T.rd_accounts }}</div>
   <div class="accs" style="margin-top:10px">
     {% set fb, ig = accs.get('facebook') or {}, accs.get('instagram') or {} %}
     <div class="acc"><span class="dot fb">f</span><div><b>Facebook</b>
-      {% if fb.connected %}<span class="ok">✓ {{ fb.name }}</span>{% if fb.reconnect %}<div class="small no">Falta el permiso para publicar: vuelva a pegar el código.</div>{% endif %}
-      {% else %}<span class="no">Sin conectar</span>{% endif %}</div></div>
+      {% if fb.connected %}<span class="ok">✓ {{ fb.name }}</span>{% if fb.reconnect %}<div class="small no">{{ T.rd_reperm }}</div>{% endif %}
+      {% else %}<span class="no">{{ T.rd_not }}</span>{% endif %}</div></div>
     <div class="acc"><span class="dot ig">◎</span><div><b>Instagram</b>
-      {% if ig.connected %}<span class="ok">✓ {{ ig.name }}</span>{% if ig.reconnect %}<div class="small no">Falta el permiso para publicar: vuelva a pegar el código.</div>{% endif %}
-      {% elif fb.connected %}<span class="no">No está ligado a la página de Facebook</span>
-      {% else %}<span class="no">Sin conectar</span>{% endif %}</div></div>
+      {% if ig.connected %}<span class="ok">✓ {{ ig.name }}</span>{% if ig.reconnect %}<div class="small no">{{ T.rd_reperm }}</div>{% endif %}
+      {% elif fb.connected %}<span class="no">{{ T.rd_ig_unlinked }}</span>
+      {% else %}<span class="no">{{ T.rd_not }}</span>{% endif %}</div></div>
   </div>
   <details style="margin-top:12px" {{ '' if fb.connected else 'open' }}>
-    <summary class="small" style="cursor:pointer;font-weight:600">{{ 'Cambiar o volver a conectar' if fb.connected else 'Conectar Facebook e Instagram' }}</summary>
+    <summary class="small" style="cursor:pointer;font-weight:600">{{ T.rd_change if fb.connected else T.rd_connect_t }}</summary>
     <div class="how" style="margin-top:8px">
       <ol>
-        <li>En <b>business.facebook.com</b> abra el portafolio <b>KOOL KIDZ</b> (con la página de Facebook y el Instagram ya agregados).</li>
-        <li>Configuración del negocio → <b>Usuarios del sistema</b> → agregue uno (Administrador) → <b>Asignar activos</b>: la página de Facebook y el Instagram, control total.</li>
-        <li><b>Generar token</b> → caducidad <b>Nunca</b> → permisos: <i>pages_show_list, pages_manage_posts, pages_read_engagement, instagram_basic, instagram_content_publish</i>.</li>
-        <li>Copie el código y péguelo aquí. Encontramos su página y su Instagram solos.</li>
+        <li>{{ T.rd_h1|safe }}</li>
+        <li>{{ T.rd_h2|safe }}</li>
+        <li>{{ T.rd_h3|safe }} <i>pages_show_list, pages_manage_posts, pages_read_engagement, instagram_basic, instagram_content_publish</i>.</li>
+        <li>{{ T.rd_h4 }}</li>
       </ol>
     </div>
     <form method="post" class="row" style="margin-top:10px">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="connect">
-      <div class="grow"><label for="token">Código de acceso de Meta</label><input id="token" name="token" type="password" autocomplete="off" required placeholder="EAA…"></div>
-      <button class="btn dark">Conectar</button>
+      <div class="grow"><label for="token">{{ T.rd_token }}</label><input id="token" name="token" type="password" autocomplete="off" required placeholder="EAA…"></div>
+      <button class="btn dark">{{ T.rd_connect }}</button>
     </form>
-    {% if fb.connected %}<form method="post" style="margin-top:8px" onsubmit="return confirm('¿Desconectar Facebook e Instagram?')">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="disconnect"><button class="btn sm">Desconectar</button></form>{% endif %}
+    {% if fb.connected %}<form method="post" style="margin-top:8px" onsubmit="return confirm('{{ T.rd_q_disc }}')">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="disconnect"><button class="btn sm">{{ T.rd_disc }}</button></form>{% endif %}
   </details>
 </section>
 
@@ -70,15 +70,15 @@ textarea{min-height:110px}
 {% if edit and edit.status in ('draft', 'failed') %}
 <form method="post" class="card" id="editar">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="edit"><input type="hidden" name="post" value="{{ edit.id }}">
-  <div class="k">Revise y publique</div>
+  <div class="k">{{ T.rd_review }}</div>
   {% if edit.med %}<div class="thumbs">{% for m in edit.med %}{% if m.type == 'video' %}<video src="{{ m.url }}" muted playsinline preload="metadata"></video>{% else %}<img src="{{ m.url }}" alt="">{% endif %}{% endfor %}</div>{% endif %}
-  <div class="nets" style="margin:12px 0">{% for n in auto + hand %}<label><input type="checkbox" name="net_{{ n }}" value="1" {{ 'checked' if n in edit.networks }}> {{ NN[n] }}{% if n in hand %} <span class="hint">(recordatorio)</span>{% endif %}</label>{% endfor %}</div>
+  <div class="nets" style="margin:12px 0">{% for n in auto + hand %}<label><input type="checkbox" name="net_{{ n }}" value="1" {{ 'checked' if n in edit.networks }}> {{ NN[n] }}{% if n in hand %} <span class="hint">{{ T.rd_rem }}</span>{% endif %}</label>{% endfor %}</div>
   {% for x in edit.nets %}<label for="t-{{ x.net }}">{{ NN[x.net] }}</label><textarea id="t-{{ x.net }}" name="text_{{ x.net }}" maxlength="2200">{{ x.text }}</textarea>{% endfor %}
   <div class="row" style="margin-top:12px">
-    <button class="btn dark" name="act" value="now">Publicar ahora</button>
-    <div><label for="when2">O programar</label><input id="when2" type="datetime-local" name="when" min="{{ today }}"></div>
-    <button class="btn" name="act" value="schedule">Programar</button>
-    <button class="btn sm" name="act" value="save">Guardar</button>
+    <button class="btn dark" name="act" value="now">{{ T.rd_now }}</button>
+    <div><label for="when2">{{ T.rd_or }}</label><input id="when2" type="datetime-local" name="when" min="{{ today }}"></div>
+    <button class="btn" name="act" value="schedule">{{ T.rd_sched }}</button>
+    <button class="btn sm" name="act" value="save">{{ T.rd_save }}</button>
   </div>
 </form>
 {% endif %}
@@ -86,55 +86,55 @@ textarea{min-height:110px}
 {# ---------- a new post ---------- #}
 <form method="post" enctype="multipart/form-data" class="card" id="nueva">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="new">
-  <div class="k">Nueva publicación</div>
-  <label class="drop" for="media" style="margin-top:10px">📷 Fotos (hasta 10) o un video
+  <div class="k">{{ T.rd_new }}</div>
+  <label class="drop" for="media" style="margin-top:10px">{{ T.rd_media }}
     <input id="media" type="file" name="media" multiple accept="image/jpeg,image/png,video/mp4,video/quicktime" onchange="prev(this)">
-    <span class="small muted">fotos del celular (JPG/PNG) de hasta 25 MB · video MP4/MOV de hasta 100 MB</span></label>
+    <span class="small muted">{{ T.rd_media_h }}</span></label>
   <div class="thumbs" id="thumbs"></div>
-  <label for="text" style="margin-top:12px">Texto (o escriba la idea y Valeria lo redacta)</label>
-  <textarea id="text" name="text" maxlength="2200" placeholder="Ej.: Promo de diciembre: corte + trenza navideña. Aparte su cita en koolkidz.valai.mx/reservar"></textarea>
+  <label for="text" style="margin-top:12px">{{ T.rd_text }}</label>
+  <textarea id="text" name="text" maxlength="2200" placeholder="{{ T.rd_ph }}"></textarea>
   <div class="nets" style="margin:12px 0">
-    {% for n in auto %}<label><input type="checkbox" name="net_{{ n }}" value="1" checked> {{ NN[n] }}{% if not (accs.get(n) or {}).get('connected') %} <span class="hint">(sin conectar: recordatorio)</span>{% endif %}</label>{% endfor %}
-    {% for n in hand %}<label><input type="checkbox" name="net_{{ n }}" value="1"> {{ NN[n] }} <span class="hint">(recordatorio)</span></label>{% endfor %}
+    {% for n in auto %}<label><input type="checkbox" name="net_{{ n }}" value="1" checked> {{ NN[n] }}{% if not (accs.get(n) or {}).get('connected') %} <span class="hint">{{ T.rd_notrem }}</span>{% endif %}</label>{% endfor %}
+    {% for n in hand %}<label><input type="checkbox" name="net_{{ n }}" value="1"> {{ NN[n] }} <span class="hint">{{ T.rd_rem }}</span></label>{% endfor %}
   </div>
-  {% if kids %}<label class="consent"><input type="checkbox" name="consent" value="1"> <span>Los papás de los niños que salen en las fotos o el video <b>dieron permiso de publicarlas</b>. (Nunca ponga el nombre completo del niño.)</span></label>{% endif %}
+  {% if kids %}<label class="consent"><input type="checkbox" name="consent" value="1"> <span>{{ T.rd_consent|safe }}</span></label>{% endif %}
   <div class="row" style="margin-top:12px">
-    <button class="btn" name="act" value="write">✨ Que Valeria lo escriba</button>
-    <button class="btn dark" name="act" value="now">Publicar ahora</button>
-    <div><label for="when">O programar</label><input id="when" type="datetime-local" name="when" min="{{ today }}"></div>
-    <button class="btn" name="act" value="schedule">Programar</button>
+    <button class="btn" name="act" value="write">{{ T.rd_write }}</button>
+    <button class="btn dark" name="act" value="now">{{ T.rd_now }}</button>
+    <div><label for="when">{{ T.rd_or }}</label><input id="when" type="datetime-local" name="when" min="{{ today }}"></div>
+    <button class="btn" name="act" value="schedule">{{ T.rd_sched }}</button>
   </div>
 </form>
 
 {# ---------- what was posted / scheduled ---------- #}
 <section class="card" id="publicaciones">
-  <div class="k">Publicaciones</div>
+  <div class="k">{{ T.rd_posts }}</div>
   {% for p in posts %}
   <div class="post">
     {% set m0 = p.med[0] if p.med else None %}
     {% if m0 and m0.type == 'video' %}<video class="pic" src="{{ m0.url }}" muted playsinline preload="metadata"></video>{% elif m0 %}<img class="pic" src="{{ m0.url }}" alt="" loading="lazy">{% else %}<div class="pic"></div>{% endif %}
     <div>
-      <div class="small muted">{% if p.status == 'scheduled' %}Programada · {{ p.publish_at.astimezone(tz).strftime('%d/%m %H:%M') }}{% elif p.status == 'draft' %}Borrador{% elif p.status == 'publishing' %}Publicando…{% elif p.published_at %}{{ p.published_at.astimezone(tz).strftime('%d/%m/%Y %H:%M') }}{% else %}{{ p.created_at.astimezone(tz).strftime('%d/%m/%Y') }}{% endif %}{% if p.med|length > 1 %} · {{ p.med|length }} fotos{% endif %}</div>
+      <div class="small muted">{% if p.status == 'scheduled' %}{{ T.rd_st_sched }}{{ p.publish_at.astimezone(tz).strftime('%d/%m %H:%M') }}{% elif p.status == 'draft' %}{{ T.rd_st_draft }}{% elif p.status == 'publishing' %}{{ T.rd_st_pub }}{% elif p.published_at %}{{ p.published_at.astimezone(tz).strftime('%d/%m/%Y %H:%M') }}{% else %}{{ p.created_at.astimezone(tz).strftime('%d/%m/%Y') }}{% endif %}{% if p.med|length > 1 %} · {{ p.med|length }}{{ T.rd_photos }}{% endif %}</div>
       <div class="txt">{{ (p.nets[0].text if p.nets else '') }}</div>
       <div class="chips">{% for x in p.nets %}
         {% if x.st == 'ok' %}<span class="chip ok">✓ {% if x.url %}<a href="{{ x.url }}" target="_blank" rel="noopener">{{ NN[x.net] }}</a>{% else %}{{ NN[x.net] }}{% endif %}</span>
         {% elif x.st == 'err' %}<span class="chip err" title="{{ x.err }}">✗ {{ NN[x.net] }}: {{ x.err|truncate(70) }}</span>
-        {% elif x.st == 'hand' %}<span class="chip hand">✋ {{ NN[x.net] }}: publíquelo usted</span>
-        {% elif x.st == 'done' %}<span class="chip ok">✓ {{ NN[x.net] }} (usted)</span>
+        {% elif x.st == 'hand' %}<span class="chip hand">✋ {{ NN[x.net] }}{{ T.rd_byyou }}</span>
+        {% elif x.st == 'done' %}<span class="chip ok">✓ {{ NN[x.net] }}{{ T.rd_you }}</span>
         {% else %}<span class="chip wait">⏳ {{ NN[x.net] }}</span>{% endif %}{% endfor %}</div>
       <div class="acts">
         {% for x in p.nets if x.st == 'hand' %}
-          <button type="button" class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.dataset.t);this.textContent='Copiado ✓'" data-t="{{ x.text }}">Copiar texto {{ NN[x.net] }}</button>
-          {% if x.net == 'whatsapp' %}<a class="btn sm" href="https://wa.me/?text={{ x.text|urlencode }}" target="_blank" rel="noopener">Abrir WhatsApp</a>{% endif %}
-          <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="posted"><input type="hidden" name="post" value="{{ p.id }}"><input type="hidden" name="net" value="{{ x.net }}"><button class="btn sm">Ya lo publiqué en {{ NN[x.net] }}</button></form>
+          <button type="button" class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.dataset.t);this.textContent='{{ T.rd_copied }}'" data-t="{{ x.text }}">{{ T.rd_copy }}{{ NN[x.net] }}</button>
+          {% if x.net == 'whatsapp' %}<a class="btn sm" href="https://wa.me/?text={{ x.text|urlencode }}" target="_blank" rel="noopener">{{ T.rd_openwa }}</a>{% endif %}
+          <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="posted"><input type="hidden" name="post" value="{{ p.id }}"><input type="hidden" name="net" value="{{ x.net }}"><button class="btn sm">{{ T.rd_posted }}{{ NN[x.net] }}</button></form>
         {% endfor %}
-        {% if p.status == 'failed' %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="retry"><input type="hidden" name="post" value="{{ p.id }}"><button class="btn sm dark">Reintentar</button></form>{% endif %}
-        {% if p.status in ('draft', 'failed') %}<a class="btn sm" href="/salon/redes?p={{ p.id }}#editar">Editar</a>{% endif %}
-        {% if p.status in ('draft', 'scheduled', 'failed') %}<form method="post" onsubmit="return confirm('¿Cancelar esta publicación?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="cancel"><input type="hidden" name="post" value="{{ p.id }}"><button class="btn sm">Cancelar</button></form>{% endif %}
+        {% if p.status == 'failed' %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="retry"><input type="hidden" name="post" value="{{ p.id }}"><button class="btn sm dark">{{ T.rd_retry }}</button></form>{% endif %}
+        {% if p.status in ('draft', 'failed') %}<a class="btn sm" href="/salon/redes?p={{ p.id }}#editar">{{ T.rd_edit }}</a>{% endif %}
+        {% if p.status in ('draft', 'scheduled', 'failed') %}<form method="post" onsubmit="return confirm('{{ T.rd_q_cancel }}')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="cancel"><input type="hidden" name="post" value="{{ p.id }}"><button class="btn sm">{{ T.rd_cancel }}</button></form>{% endif %}
       </div>
     </div>
   </div>
-  {% else %}<p class="muted">Todavía no hay publicaciones.</p>{% endfor %}
+  {% else %}<p class="muted">{{ T.rd_none }}</p>{% endfor %}
 </section>
 {% endblock %}
 {% block script %}<script>
