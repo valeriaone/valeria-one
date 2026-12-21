@@ -109,10 +109,34 @@ def _sign_in(request: Request, user_id, business_id) -> None:
     request.session.update(user_id=str(user_id), business_id=str(business_id), pw=U.stamp(u))
 
 
+_BACK_TO = ("/salon", "/cafe", "/app", "/studio")
+
+
+def _remember_page(request: Request) -> None:
+    """nextlogin01 (Tad 2026-12-21 «fix the sign in so it goes back to the page»): a signed-out visit to an office page
+    keeps that page (our own paths only, GET only) so the sign-in lands there instead of the home screen."""
+    path = request.url.path
+    if request.method == "GET" and path.startswith(_BACK_TO) and not path.startswith("//") and "\\" not in path:
+        q = request.url.query
+        request.session["after_login"] = (path + ("?" + q if q else ""))[:300]
+
+
+def _back_page(request: Request, saved: str | None, home: str) -> str:
+    """The remembered page when it belongs to the same area as this business's home (a salon → /salon…), else home."""
+    if not saved or not saved.startswith("/") or saved.startswith("//") or "\\" in saved:
+        return home
+    area = "/" + home.strip("/").split("/")[0] if home != "/" else home
+    ok = saved == area or saved.startswith(area + "/") or saved.startswith(area + "?")
+    if not ok and area == "/app":
+        ok = saved.startswith("/studio")
+    return saved if ok else home
+
+
 def _ctx(request: Request) -> dict:
     """The signed-in user's business, or a redirect to sign in."""
     bid = request.session.get("business_id")
     if not bid:
+        _remember_page(request)                              # nextlogin01: after signing in, back to this page
         raise _Redirect("/login")
     with db.tx() as conn:
         try:
@@ -494,6 +518,7 @@ async def login(request: Request):
     if not live:
         _flash(request, "business_paused", "warn")
         return _go("/login")
+    saved = request.session.get("after_login")              # nextlogin01: the page they were trying to open
     request.session.clear()
     sb = getattr(request.state, "studio_biz", None)              # signing in at a studio address: that business, its studio
     pick = next((b for b in live if str(b["id"]) == str(sb)), None) if sb else live[0]
@@ -503,13 +528,13 @@ async def login(request: Request):
     _sign_in(request, user["id"], pick["id"])
     from ..services import salon as SA                         # salon70: a salon at its own address opens its own admin
     if sb and SA.enabled(pick):
-        return _go("/salon")
+        return _go(_back_page(request, saved, "/salon"))
     from ..services import cafe as CF                          # cafe01: a café at its own address opens its own admin
     if sb and CF.enabled(pick):
-        return _go("/cafe")
+        return _go(_back_page(request, saved, "/cafe"))
     with db.tx() as conn:                                      # avfocus01: a design studio at its own address opens on its Studio
         full = B.get(conn, pick["id"])
-    return _go("/studio" if sb and blocks.on(full, "studio") else "/app")
+    return _go(_back_page(request, saved, "/studio" if sb and blocks.on(full, "studio") else "/app"))
 
 
 @router.get("/signup")
