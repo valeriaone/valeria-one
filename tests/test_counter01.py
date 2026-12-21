@@ -188,7 +188,7 @@ def test_owner_turns_the_device_on_with_her_username_and_password_right_on_the_c
         MO.set_pin(conn, biz, "t", ana["id"], "1234")
     dev = TestClient(app, raise_server_exceptions=False, base_url=f"https://{HOST}")     # her phone, not signed in
     page = dev.get("/mostrador").text
-    assert "Usuario de la dueña" in page and "Usar este equipo como mostrador" in page
+    assert "Tu usuario de dueña (valeria)" in page and "Paso 1" in page and "Usar este equipo como mostrador" in page
     t = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
     dev.post("/mostrador/equipo", data={"csrf": t, "username": "lupita@example.com", "password": "mal"})     # wrong password
     with db.tx() as conn:

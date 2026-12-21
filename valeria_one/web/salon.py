@@ -1818,7 +1818,7 @@ from ..services import salonmostrador as MO   # noqa: E402
 
 W["es"].update({"midia": "Mi día", "mostrador": "Mostrador", "ct_who": "¿Quién eres?", "ct_pin": "Escribe tu PIN", "ct_enter": "Entrar",
                 "ct_back": "← Nombres", "ct_done": "Listo", "ct_wrong": "PIN equivocado", "ct_locked": "Demasiados intentos: tu nombre queda bloqueado 15 minutos.",
-                "ct_not_device": "Este equipo todavía no es el mostrador. La dueña entra con su usuario y lo activa aquí.",
+                "ct_not_device": "Este equipo todavía no es el mostrador.",
                 "ct_make": "Usar este equipo como mostrador", "ct_signin": "Entrar como dueña", "ct_none": "Todavía nadie tiene PIN: la dueña lo pone en Equipo.",
                 "ct_need_photo": "Tome la foto para marcar su entrada o salida", "ct_take": "📷 Tomar foto y marcar",
                 "ct_photo_help": "Se toma una foto cada vez que marca. Solo la dueña la ve.", "ct_nophoto": "sin foto",
@@ -1830,11 +1830,12 @@ W["es"].update({"midia": "Mi día", "mostrador": "Mostrador", "ct_who": "¿Quié
                 "ct_never": "Nómina, ganancias, adelantos, anular cobros, ajustes, Mercado Pago y Clip: siempre solo la dueña.",
                 "p_hoy": "Hoy", "p_agenda": "Agenda", "p_clientas": "Clientes", "p_productos": "Productos", "p_gastos": "Gastos", "p_paquetes": "Paquetes",
                 "p_resenas": "Reseñas", "p_whatsapp": "WhatsApp", "p_docs": "Documentos", "p_corte": "Corte del día", "p_descuentos": "Descuentos",
-                "ct_made": "Listo: este equipo ya es el mostrador.", "ct_owner_user": "Usuario de la dueña", "ct_owner_pw": "Contraseña",
+                "ct_made": "Listo: este equipo ya es el mostrador.", "ct_owner_user": "Tu usuario de dueña (valeria)", "ct_owner_pw": "Tu contraseña de dueña",
+                "ct_step1": "Paso 1 · Solo la dueña, una vez: activa este equipo como mostrador. Después cada estilista toca su nombre y pone su PIN aquí.",
                 "ct_bad_owner": "Ese usuario y contraseña no son de la dueña · That username and password aren't the owner's"})
 W["en"].update({"midia": "My day", "mostrador": "Counter", "ct_who": "Who are you?", "ct_pin": "Type your PIN", "ct_enter": "Enter",
                 "ct_back": "← Names", "ct_done": "Done", "ct_wrong": "Wrong PIN", "ct_locked": "Too many tries: your name is locked for 15 minutes.",
-                "ct_not_device": "This device isn't the counter yet. The owner signs in and turns it on here.",
+                "ct_not_device": "This device isn't the counter yet.",
                 "ct_make": "Use this device as the counter", "ct_signin": "Sign in as owner", "ct_none": "Nobody has a PIN yet: the owner sets them in Team.",
                 "ct_need_photo": "Take the photo to clock in or out", "ct_take": "📷 Take photo and clock",
                 "ct_photo_help": "A photo is taken each time you clock. Only the owner sees it.", "ct_nophoto": "no photo",
@@ -1846,7 +1847,8 @@ W["en"].update({"midia": "My day", "mostrador": "Counter", "ct_who": "Who are yo
                 "ct_never": "Payroll, profit, advances, voiding sales, settings, Mercado Pago and Clip: always the owner's only.",
                 "p_hoy": "Today", "p_agenda": "Calendar", "p_clientas": "Clients", "p_productos": "Products", "p_gastos": "Expenses", "p_paquetes": "Packages",
                 "p_resenas": "Reviews", "p_whatsapp": "WhatsApp", "p_docs": "Documents", "p_corte": "Day close", "p_descuentos": "Discounts",
-                "ct_made": "Done: this device is now the counter.", "ct_owner_user": "Owner's username", "ct_owner_pw": "Password",
+                "ct_made": "Done: this device is now the counter.", "ct_owner_user": "Your owner username (valeria)", "ct_owner_pw": "Your owner password",
+                "ct_step1": "Step 1 · Owner only, once: turn this device into the counter. After that each stylist taps her name and types her PIN here.",
                 "ct_bad_owner": "That username and password aren't the owner's · Ese usuario y contraseña no son de la dueña"})
 
 
