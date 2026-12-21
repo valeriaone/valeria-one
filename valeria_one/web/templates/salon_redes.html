@@ -27,6 +27,10 @@
 .chip a{color:inherit}
 .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 textarea{min-height:110px}
+.links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px}
+.lk{display:flex;justify-content:space-between;gap:8px;padding:9px 12px;margin-bottom:6px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);text-decoration:none;font-size:14px}
+.lk:hover{border-color:var(--ink)}
+@media (max-width:760px){.links{grid-template-columns:1fr}}
 @media (max-width:760px){.accs{grid-template-columns:1fr}.post{grid-template-columns:64px minmax(0,1fr)}.post .pic{width:64px;height:64px}}
 {% endblock %}
 {% block main %}
@@ -64,6 +68,24 @@ textarea{min-height:110px}
     {% if fb.connected %}<form method="post" style="margin-top:8px" onsubmit="return confirm('{{ T.rd_q_disc }}')">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="disconnect"><button class="btn sm">{{ T.rd_disc }}</button></form>{% endif %}
   </details>
+</section>
+
+{# ---------- redes03: every Meta / Google page the owner needs, one tap each ---------- #}
+<section class="card" id="enlaces">
+  <div class="k">{{ T.rl_title }}</div>
+  <div class="links">
+    {% for grp, items in [
+      (T.rl_g1, [(T.rl_access, 'https://www.facebook.com/settings/?tab=profile_access'), (T.rl_igedit, 'https://www.instagram.com/accounts/edit/')]),
+      (T.rl_g2, [(T.rl_portfolio, 'https://business.facebook.com/overview'), (T.rl_pages, 'https://business.facebook.com/settings/pages'),
+                 (T.rl_ig, 'https://business.facebook.com/settings/instagram-account-v2s'), (T.rl_sys, 'https://business.facebook.com/settings/system-users')]),
+      (T.rl_g3, [(T.rl_inbox, 'https://business.facebook.com/latest/inbox/all'), (T.rl_auto, 'https://business.facebook.com/latest/inbox/automations'),
+                 (T.rl_planner, 'https://business.facebook.com/latest/content_calendar'), (T.rl_insights, 'https://business.facebook.com/latest/insights')]),
+      (T.rl_g4, [(T.rl_wa, 'https://business.facebook.com/wa/manage/home/'), (T.rl_google, 'https://business.google.com/locations')])] %}
+    <div class="lg"><div class="small muted" style="font-weight:600;margin:10px 0 6px">{{ grp }}</div>
+      {% for label, url in items %}<a class="lk" href="{{ url }}" target="_blank" rel="noopener">{{ label }} <span aria-hidden="true">↗</span></a>{% endfor %}</div>
+    {% endfor %}
+  </div>
+  <div class="small muted" style="margin-top:10px">{{ T.rl_book }} <b>koolkidz.valai.mx/reservar</b> · {{ T.rl_note }}</div>
 </section>
 
 {# ---------- a draft being edited (after «Que Valeria lo escriba» / «Guardar») ---------- #}

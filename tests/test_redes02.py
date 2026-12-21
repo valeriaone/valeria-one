@@ -44,3 +44,16 @@ def test_messages_after_a_button_speak_one_language(client, monkeypatch):
     client.post("/lang/es", data={"csrf": tok})
     t = _main(client.post("/salon/redes", data={"csrf": tok, "do": "new", "text": "", "net_instagram": "1", "act": "now"}).text)
     assert "Instagram necesita una foto" in t or "Escriba el texto para" in t, t[:600]
+
+
+def test_the_links_card_has_every_meta_page_in_both_languages(client):
+    biz = _on(client)
+    es = _main(client.get("/salon/redes").text)
+    for u in ("facebook.com/settings/?tab=profile_access", "business.facebook.com/settings/system-users",
+              "business.facebook.com/settings/pages", "business.facebook.com/wa/manage/home/", "business.google.com/locations"):
+        assert u in es, u
+    assert "Enlaces de Meta y Google" in es and 'target="_blank"' in es
+    tok = csrf(client, "/salon/redes")
+    client.post("/lang/en", data={"csrf": tok})
+    en = _main(client.get("/salon/redes").text)
+    assert "Meta and Google links" in en and "Enlaces de Meta" not in en and "Usuarios del sistema" not in en
