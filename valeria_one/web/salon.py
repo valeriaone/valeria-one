@@ -1830,7 +1830,8 @@ W["es"].update({"midia": "Mi día", "mostrador": "Mostrador", "ct_who": "¿Quié
                 "ct_never": "Nómina, ganancias, adelantos, anular cobros, ajustes, Mercado Pago y Clip: siempre solo la dueña.",
                 "p_hoy": "Hoy", "p_agenda": "Agenda", "p_clientas": "Clientes", "p_productos": "Productos", "p_gastos": "Gastos", "p_paquetes": "Paquetes",
                 "p_resenas": "Reseñas", "p_whatsapp": "WhatsApp", "p_docs": "Documentos", "p_corte": "Corte del día", "p_descuentos": "Descuentos",
-                "ct_made": "Listo: este equipo ya es el mostrador."})
+                "ct_made": "Listo: este equipo ya es el mostrador.", "ct_owner_user": "Usuario de la dueña", "ct_owner_pw": "Contraseña",
+                "ct_bad_owner": "Ese usuario y contraseña no son de la dueña · That username and password aren't the owner's"})
 W["en"].update({"midia": "My day", "mostrador": "Counter", "ct_who": "Who are you?", "ct_pin": "Type your PIN", "ct_enter": "Enter",
                 "ct_back": "← Names", "ct_done": "Done", "ct_wrong": "Wrong PIN", "ct_locked": "Too many tries: your name is locked for 15 minutes.",
                 "ct_not_device": "This device isn't the counter yet. The owner signs in and turns it on here.",
@@ -1845,7 +1846,8 @@ W["en"].update({"midia": "My day", "mostrador": "Counter", "ct_who": "Who are yo
                 "ct_never": "Payroll, profit, advances, voiding sales, settings, Mercado Pago and Clip: always the owner's only.",
                 "p_hoy": "Today", "p_agenda": "Calendar", "p_clientas": "Clients", "p_productos": "Products", "p_gastos": "Expenses", "p_paquetes": "Packages",
                 "p_resenas": "Reviews", "p_whatsapp": "WhatsApp", "p_docs": "Documents", "p_corte": "Day close", "p_descuentos": "Discounts",
-                "ct_made": "Done: this device is now the counter."})
+                "ct_made": "Done: this device is now the counter.", "ct_owner_user": "Owner's username", "ct_owner_pw": "Password",
+                "ct_bad_owner": "That username and password aren't the owner's · Ese usuario y contraseña no son de la dueña"})
 
 
 def _counter_biz(request: Request) -> dict | None:
@@ -1891,8 +1893,6 @@ async def mostrador(request: Request):
         dev = MO.device(conn, biz, request.cookies.get(MO.COOKIE))
         people = MO.counter_people(conn, biz["id"]) if dev else []
     owner = _is_owner(request, biz)
-    if not dev and not owner:                                  # counterlogin01: «Entrar como dueña» comes back here
-        request.session["after_login"] = "/mostrador"
     return _counter_page(request, biz, dev=dev, people=people, owner=owner, pick=request.query_params.get("p"))
 
 
@@ -1901,11 +1901,26 @@ async def mostrador(request: Request):
 async def mostrador_equipo(request: Request):
     """The owner (signed in) makes this device the counter: a long secret in a cookie."""
     biz = _counter_biz(request)
-    if not biz or not _is_owner(request, biz):
+    if not biz:
         raise NotFound("page")
     f = await _form(request)
+    actor = f"user:{request.session.get('user_id')}"
+    if not _is_owner(request, biz):                            # counterlogin01: the owner's username + password right on this page
+        from ..services import users as U
+        if not _limit(_pin_hits, request, 60, 600):
+            return HTMLResponse("Too many tries; wait a few minutes.", status_code=429)
+        who = (f.get("username") or "").strip()
+        if who and "@" not in who:
+            who = f"{who.lower()}@{(request.headers.get('host') or '').split(':')[0].lower()}"
+        with db.tx() as conn:
+            u = U.authenticate(conn, who, str(f.get("password") or "")) if who else None
+            m = U.membership(conn, u["id"], biz["id"]) if u else None
+        if not m or m["role"] != "owner":
+            _flash(request, "x", "warn", raw=W[_l(request, biz)]["ct_bad_owner"])
+            return _go("/mostrador")
+        actor = f"user:{u['id']}"
     with db.tx() as conn:
-        token = MO.new_device(conn, biz, f"user:{request.session.get('user_id')}", str(f.get("name") or "")[:80])
+        token = MO.new_device(conn, biz, actor, str(f.get("name") or "")[:80])
     request.session.clear()                                    # the owner steps out: the device is the counter now
     _flash(request, "x", "ok", raw=W[_l(request, biz)]["ct_made"])
     r = _go("/mostrador")

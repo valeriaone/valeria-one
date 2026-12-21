@@ -182,15 +182,29 @@ def test_english_counter_words(client):
     assert "Who are you?" in p and "¿Quién eres?" not in p
 
 
-def test_owner_signing_in_from_the_counter_page_comes_back_to_it(client):
-    biz, ana, luz, ipad = _counter_on(client, pins=False)
-    own = TestClient(app, raise_server_exceptions=False, base_url=f"https://{HOST}")
-    assert "Entrar como dueña" in own.get("/mostrador").text
-    lt = _tok(own, "/login")
-    r = own.post("/login", data={"csrf": lt, "email": "lupita@example.com", "password": "una-clave-larga"}, follow_redirects=False)
-    assert r.headers["location"] == "/mostrador"
-    assert "Usar este equipo como mostrador" in own.get("/mostrador").text
-    other = TestClient(app, raise_server_exceptions=False, base_url=f"https://{HOST}")       # a plain sign-in still lands on Hoy
-    lt = _tok(other, "/login")
-    r = other.post("/login", data={"csrf": lt, "email": "lupita@example.com", "password": "una-clave-larga"}, follow_redirects=False)
-    assert r.headers["location"] == "/salon"
+def test_owner_turns_the_device_on_with_her_username_and_password_right_on_the_counter_page(client):
+    biz, ana, luz, ipad = _counter_on(client)
+    with db.tx() as conn:
+        MO.set_pin(conn, biz, "t", ana["id"], "1234")
+    dev = TestClient(app, raise_server_exceptions=False, base_url=f"https://{HOST}")     # her phone, not signed in
+    page = dev.get("/mostrador").text
+    assert "Usuario de la dueña" in page and "Usar este equipo como mostrador" in page
+    t = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+    dev.post("/mostrador/equipo", data={"csrf": t, "username": "lupita@example.com", "password": "mal"})     # wrong password
+    with db.tx() as conn:
+        assert len(MO.devices(conn, biz["id"])) == 1
+    t = _tok(dev, "/mostrador")
+    r = dev.post("/mostrador/equipo", data={"csrf": t, "username": "lupita@example.com", "password": "una-clave-larga"}, follow_redirects=False)
+    assert r.status_code == 303 and MO.COOKIE in r.headers.get("set-cookie", "")
+    p2 = dev.get("/mostrador").text
+    assert "¿Quién eres?" in p2 and "Ana López" in p2
+    assert _enter(dev, ana, "1234").headers["location"] == "/salon/turnos"
+    # a stylist's own username + password never turns a device on
+    st = TestClient(app, raise_server_exceptions=False, base_url=f"https://{HOST}")
+    t = _tok(st, "/mostrador")
+    with db.tx() as conn:
+        email = conn.execute(select(db.users.c.email).where(db.users.c.id == conn.execute(select(db.staff_members.c.user_id).where(
+            db.staff_members.c.id == ana["id"])).scalar())).scalar()
+    st.post("/mostrador/equipo", data={"csrf": t, "username": email, "password": "x"})
+    with db.tx() as conn:
+        assert len(MO.devices(conn, biz["id"])) == 2
