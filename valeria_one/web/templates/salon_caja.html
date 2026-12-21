@@ -13,7 +13,12 @@
 {% block main %}
 <div class="top"><div><div class="k">{% if draft.appt %}{{ hm(draft.appt.starts_at) }} · {{ client or '—' }}{% else %}{{ T.new_sale }}{% endif %}</div><h1>{{ T.caja }}</h1></div>
   {% if role == 'owner' %}<a class="btn" href="/salon/caja/corte">{{ T.close }}</a>{% endif %}</div>
-{% if sale %}<div class="card"><b>{{ T.charged }}</b> <a class="btn sm" href="{{ sale }}" target="_blank" rel="noopener">{{ T.receipt }}</a></div>{% endif %}
+{% if sale %}<div class="card"><b>{{ T.charged }}</b> <a class="btn sm" href="{{ sale }}" target="_blank" rel="noopener">{{ T.receipt }}</a>
+  {#- payroll01: does the client get the receipt; a WhatsApp tap from this phone when no channel can send it -#}
+  {% if rc %}<div class="small" style="margin-top:8px">{% if rc.state == 'noclient' %}<span class="muted">{{ T.rc_noclient }}</span>{% elif rc.state == 'sent' %}✓ {{ T.rc_sent }}{% else %}<span class="muted">{{ T.rc_none }}</span>{% endif %}
+    {% if rc.wa %} <a class="btn sm acc" href="{{ rc.wa }}" target="_blank" rel="noopener">{{ T.rc_wa }}</a>{% endif %}</div>{% endif %}</div>{% endif %}
+{% if walkin %}<div class="card small"><span class="k">{{ T.next_walkin }}</span> <b style="font-size:18px">{{ walkin[0].name }}</b>
+  <span class="muted">{% for w in walkin %}{{ w.name }} · {{ w.walkins }} {{ T.walkin_n }}{% if w.busy %} ({{ T.busy }}){% endif %}{{ '' if loop.last else ' — ' }}{% endfor %}</span></div>{% endif %}
 {% if prize %}<div class="card prize">{{ T.prize }}</div>{% endif %}
 {% if kid or kcard %}<div class="card kidc">{% if kid %}<div>🧒 <b dir="auto">{{ kid.name }}</b>{% if kid.sensitivity %} · <span class="small" dir="auto">💛 {{ kid.sensitivity }}</span>{% endif %}</div>{% endif %}
   {% if kcard %}<div class="kc"><span class="k">{{ T.kidcard }}</span> <span class="dots">{% for i in range(kcard.need) %}<i class="{{ 'on' if i < kcard.show }}"></i>{% endfor %}</span> <b>{{ kcard.stamps }}/{{ kcard.need }}</b>

@@ -115,7 +115,16 @@ async def hoy(request: Request):
             k = kv.get(v["id"])
             v["kid"] = k and {**k, "age": KS.age(k.get("birthday"), d)}
             v["first_cut"] = "primer corte" in (v.get("title") or "").lower()
-    return _page(request, ctx, "salon_hoy.html", "salon_hoy", b=board, d=d, pend=pend, kids_on=KS.on(biz))
+    chk = None
+    if PRL.on(biz):                                            # payroll01: visits not charged, no-shows marked, who's next for a walk-in
+        with db.tx() as conn:
+            chk = {"uncharged": PRL.uncharged(conn, biz, d), "off": PRL.marked_off(conn, biz, d) if ctx.get("role") == "owner" else [],
+                   "walkin": PRL.walkin_order(conn, biz) if d == SA.today(biz) else []}
+        for u in chk["uncharged"]:
+            u["hm"] = u["at"].astimezone(tz).strftime("%H:%M")
+        for o in chk["off"]:
+            o["hm"] = o["starts_at"].astimezone(tz).strftime("%H:%M")
+    return _page(request, ctx, "salon_hoy.html", "salon_hoy", b=board, d=d, pend=pend, kids_on=KS.on(biz), chk=chk)
 
 
 @router.post("/salon/cita/{appt_id}")
@@ -278,7 +287,16 @@ async def caja(request: Request):
         from ..services import salonpay as SPx
         d0 = SA.today(biz)
         came = {"online": SPx.online(conn, biz, d0, d0), "mp": SPx.received(conn, biz, d0, d0)}
+    rc, walkin = None, []
+    if PRL.on(biz):                                            # payroll01: the receipt of the sale just made; who's next for a walk-in
+        with db.tx() as conn:
+            if not draft["appt"]:
+                walkin = PRL.walkin_order(conn, biz)
+            co = request.query_params.get("co")
+            if co:
+                rc = _receipt_view(conn, biz, co)
     return _page(request, ctx, "salon_caja.html", "salon_caja", draft=draft, people=people, shelf=shelf, svcs=svcs, client=client, came=came,
+                 rc=rc, walkin=walkin,
                  shelf_json=_js([{"id": str(i["id"]), "name": INV.label(i), "price": i["price_minor"], "stock": i.get("stock")} for i in shelf]),
                  svc_json=_js([{"name": s["name"], "price": s["price_minor"]} for s in svcs]),
                  sale=request.query_params.get("venta"), packs=packs, packs_json=_js(packs), kid=kid, kcard=kcard,
@@ -315,6 +333,9 @@ async def caja_post(request: Request):
     except (Invalid, NotFound, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e))
         return _go("/salon/caja" + (f"?cita={f['cita']}" if f.get("cita") else ""))
+    if PRL.on(biz) and res.get("checkout"):                    # payroll01: the client's receipt is queued (the job sends it)
+        with db.tx() as conn:
+            PRL.queue_receipt(conn, biz, res["checkout"])
     if KS.on(biz) and contact:
         with db.tx() as conn:
             chk = (res.get("checkout") or {}).get("id")
@@ -324,7 +345,8 @@ async def caja_post(request: Request):
                 KS.earn(conn, biz, contact, chk)
     from ..services import pos as POS
     _flash(request, "x", "ok", raw=W[_l(request, biz)]["charged"])
-    return _go(f"/salon/caja?venta={POS.url(res['sale'])}")
+    co = (res.get("checkout") or {}).get("id")
+    return _go(f"/salon/caja?venta={POS.url(res['sale'])}" + (f"&co={co}" if co and PRL.on(biz) else ""))
 
 
 @router.get("/salon/caja/corte")
@@ -335,7 +357,9 @@ async def corte(request: Request):
     d = _day(request.query_params.get("d"), biz)
     with db.tx() as conn:
         c = SA.day_close(conn, biz, d)
-    return _page(request, ctx, "salon_corte.html", "salon_caja", c=c, d=d)
+        term = PRL.card_check(conn, biz, d) if PRL.on(biz) else None      # payroll01: the terminal's total vs «Tarjeta»
+        rcs = PRL.receipts_day(conn, biz, d) if PRL.on(biz) else None
+    return _page(request, ctx, "salon_corte.html", "salon_caja", c=c, d=d, term=term, rcs=rcs)
 
 
 @router.post("/salon/caja/corte")
@@ -348,8 +372,9 @@ async def corte_post(request: Request):
     d = _day(f.get("d"), biz)
     try:
         with db.tx() as conn:
-            POS.close_day(conn, biz, ctx["actor"], d, float_minor=money.to_minor(f.get("float") or "0", biz["currency"]),
-                          counted_minor=money.to_minor(f.get("counted") or "0", biz["currency"]), note=f.get("note", ""))
+            close = PRL.close_day if PRL.on(biz) else POS.close_day     # payroll01: cash paid out of the drawer comes off
+            close(conn, biz, ctx["actor"], d, float_minor=money.to_minor(f.get("float") or "0", biz["currency"]),
+                  counted_minor=money.to_minor(f.get("counted") or "0", biz["currency"]), note=f.get("note", ""))
     except (Invalid, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e))
     return _go(f"/salon/caja/corte?d={d.isoformat()}")
@@ -550,7 +575,10 @@ async def equipo(request: Request):
         a, b = b, a
     with db.tx() as conn:
         rows = SA.earnings(conn, biz, a, b)
-    return _page(request, ctx, "salon_equipo.html", "salon_equipo", rows=rows, a=a, b=b)
+        daily = PRL.daily_of(conn, biz["id"]) if PRL.on(biz) else None   # payroll01: the fixed pay per day worked
+    for r in rows:
+        r["daily_minor"] = (daily or {}).get(UUID(str(r["id"])))
+    return _page(request, ctx, "salon_equipo.html", "salon_equipo", rows=rows, a=a, b=b, pay_on=daily is not None)
 
 
 @router.post("/salon/equipo")
@@ -566,6 +594,8 @@ async def equipo_post(request: Request):
                               service_bp=_pct(f.get("sv")), product_bp=_pct(f.get("pr")))
             elif f.get("do") == "pay":
                 SA.set_pay(conn, biz, UUID(f["id"]), _pct(f.get("sv")), _pct(f.get("pr")))
+                if PRL.on(biz) and "daily" in f:
+                    PRL.set_daily(conn, biz, ctx["actor"], UUID(f["id"]), _price(str(f.get("daily") or ""), biz["currency"]))
             elif f.get("do") == "remove":
                 SA.remove_person(conn, biz, ctx["actor"], UUID(f["id"]))
     except (Invalid, NotFound, KeyError, ValueError) as e:
@@ -1297,3 +1327,297 @@ async def redes_post(request: Request):
     except (Invalid, NotFound, ValueError) as e:
         say("warn", str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
     return _go(back)
+
+
+# ---------------------------------------------------------------- payroll01 (v0.82.0): Turnos, Nómina, Gastos, Ganancias + the checks
+from ..services import salonpayroll as PRL   # noqa: E402
+
+W["es"].update({"turnos": "Turnos", "nomina": "Nómina", "gastos": "Gastos", "ganancias": "Ganancias",
+                "clock_in": "Entrar al turno", "clock_out": "Salir del turno", "on_shift": "En turno desde", "off_shift": "Fuera de turno",
+                "no_staff": "Su usuario no está en el equipo: pídale a la dueña que le dé acceso.", "my_week": "Mis turnos esta semana",
+                "open_e": "abierto", "forgot": "Olvidó salir", "fix": "Corregir", "reason_req": "Motivo (obligatorio)", "in_at": "Entrada",
+                "out_at": "Salida", "void_e": "Anular registro", "add_hours": "Anotar un turno olvidado", "none": "Nada todavía.",
+                "p_hours": "Horas", "days_w": "días", "week_of": "Semana del", "prev_w": "Semana anterior", "next_w": "Semana siguiente",
+                "days_worked": "Días", "per_day": "Por día", "services_rung": "Servicios cobrados", "commission_sv": "Comisión (solo servicios)",
+                "advances": "Adelantos", "gross": "Total ganado", "p_net": "A pagar", "approve": "Aprobar", "approved": "Aprobada",
+                "reopen": "Reabrir", "paid_lbl": "Pagada", "mark_paid": "Marcar pagada", "paid_how": "¿Cómo se pagó?",
+                "from_drawer": "Salió de la caja (efectivo)", "days_change": "Días a pagar (si cambia, escriba el motivo)",
+                "clocked_d": "marcó entrada", "draft": "Por aprobar", "give_adv": "Dar adelanto", "p_amount": "Monto", "note_o": "Nota (opcional)",
+                "void_adv": "Anular", "nomina_help": "Días con entrada marcada × sueldo por día + su comisión sobre los servicios que se cobraron en Caja + propinas − adelantos. Lo que no se cobró en Caja no cuenta.",
+                "p_history": "Nóminas anteriores", "daily_pay": "Sueldo por día", "add_exp": "Anotar gasto", "p_category": "Categoría",
+                "what": "¿Qué fue?", "receipt_ph": "Foto del recibo (opcional)", "pay_how": "¿Cómo se pagó?", "drawer": "Lo saqué de la caja (efectivo)",
+                "c_stock": "Insumos (shampoo, tintes, ligas)", "c_supplies": "Material (capas, toallas, desechables)", "c_rent": "Renta",
+                "c_staff": "Sueldos y adelantos", "c_utilities": "Luz, agua, internet", "c_marketing": "Publicidad", "c_transport": "Transporte",
+                "c_fees": "Comisiones (terminal, banco)", "c_taxes": "Impuestos", "c_other": "Otros", "today_exp": "Gastos de hoy", "month_exp": "Gastos del mes",
+                "void_why": "Motivo para anular", "voided": "anulado", "sales_lbl": "Ventas (caja)", "online_lbl": "Anticipos en línea",
+                "other_in": "Otros ingresos", "expenses": "Gastos", "profit": "Ganancia", "p_bycat": "Gastos por categoría",
+                "owed_lbl": "Nóminas aprobadas sin pagar", "cash_diffs": "Diferencias de caja", "card_gaps": "Diferencias de terminal",
+                "this_week": "Esta semana", "this_month": "Este mes", "last_month": "Mes pasado", "last7": "Últimos 7 días",
+                "profit_help": "Ventas cobradas en Caja + anticipos en línea − todos los gastos (sueldos pagados, adelantos, renta, insumos…). Para su contador; no es un cálculo de impuestos.",
+                "terminal": "Terminal (Clip)", "terminal_total": "Total que dice la terminal hoy", "register_card": "Caja dice «Tarjeta»",
+                "gap": "Diferencia", "save_term": "Guardar", "term_ok": "Cuadra ✓", "term_help": "Abra su app de Clip, copie el total cobrado del día y anótelo aquí.",
+                "uncharged": "Citas sin cobrar", "u_done": "marcada terminada sin cobrar", "u_here": "llegó y no se ha cobrado",
+                "marked_off": "Marcadas «no vino» o canceladas hoy", "marked_by": "marcó", "next_walkin": "Siguiente sin cita",
+                "walkin_n": "sin cita hoy", "busy": "ocupada", "not_clocked": "nadie ha marcado entrada",
+                "rc_sent": "El recibo le llega al cliente por su canal.", "rc_none": "No hay canal para mandarle el recibo: mándelo por WhatsApp desde su teléfono.",
+                "rc_wa": "Mandar recibo por WhatsApp", "rc_noclient": "Venta sin cliente: no se manda recibo.",
+                "receipts_lbl": "Recibos de hoy", "rc_of": "de", "rc_reached": "llegaron"})
+W["en"].update({"turnos": "Shifts", "nomina": "Payroll", "gastos": "Expenses", "ganancias": "Profit",
+                "clock_in": "Clock in", "clock_out": "Clock out", "on_shift": "On shift since", "off_shift": "Off shift",
+                "no_staff": "Your sign-in isn't on the team: ask the owner to give you access.", "my_week": "My shifts this week",
+                "open_e": "open", "forgot": "Forgot to clock out", "fix": "Fix", "reason_req": "Reason (required)", "in_at": "In",
+                "out_at": "Out", "void_e": "Void entry", "add_hours": "Add a forgotten shift", "none": "Nothing yet.",
+                "p_hours": "Hours", "days_w": "days", "week_of": "Week of", "prev_w": "Previous week", "next_w": "Next week",
+                "days_worked": "Days", "per_day": "Per day", "services_rung": "Services charged", "commission_sv": "Commission (services only)",
+                "advances": "Advances", "gross": "Total earned", "p_net": "To pay", "approve": "Approve", "approved": "Approved",
+                "reopen": "Reopen", "paid_lbl": "Paid", "mark_paid": "Mark paid", "paid_how": "How was it paid?",
+                "from_drawer": "Came out of the drawer (cash)", "days_change": "Days to pay (if you change it, write the reason)",
+                "clocked_d": "clocked in", "draft": "To approve", "give_adv": "Give an advance", "p_amount": "Amount", "note_o": "Note (optional)",
+                "void_adv": "Void", "nomina_help": "Days clocked in × daily pay + her commission on the services charged at the Register + tips − advances. What wasn't charged at the Register doesn't count.",
+                "p_history": "Past payrolls", "daily_pay": "Daily pay", "add_exp": "Add expense", "p_category": "Category",
+                "what": "What was it?", "receipt_ph": "Receipt photo (optional)", "pay_how": "How was it paid?", "drawer": "Taken from the drawer (cash)",
+                "c_stock": "Supplies (shampoo, dye, hair ties)", "c_supplies": "Materials (capes, towels, disposables)", "c_rent": "Rent",
+                "c_staff": "Wages and advances", "c_utilities": "Power, water, internet", "c_marketing": "Advertising", "c_transport": "Transport",
+                "c_fees": "Fees (terminal, bank)", "c_taxes": "Taxes", "c_other": "Other", "today_exp": "Today's expenses", "month_exp": "This month's expenses",
+                "void_why": "Reason to void", "voided": "voided", "sales_lbl": "Sales (register)", "online_lbl": "Online deposits",
+                "other_in": "Other income", "expenses": "Expenses", "profit": "Profit", "p_bycat": "Expenses by category",
+                "owed_lbl": "Approved payrolls not yet paid", "cash_diffs": "Drawer differences", "card_gaps": "Terminal differences",
+                "this_week": "This week", "this_month": "This month", "last_month": "Last month", "last7": "Last 7 days",
+                "profit_help": "Sales charged at the Register + online deposits − every expense (wages paid, advances, rent, supplies…). For your accountant; not a tax calculation.",
+                "terminal": "Terminal (Clip)", "terminal_total": "Total the terminal shows today", "register_card": "Register says «Card»",
+                "gap": "Difference", "save_term": "Save", "term_ok": "Matches ✓", "term_help": "Open your Clip app, copy the day's charged total and write it here.",
+                "uncharged": "Visits not charged", "u_done": "marked done, not charged", "u_here": "arrived and not charged yet",
+                "marked_off": "Marked «no-show» or cancelled today", "marked_by": "marked by", "next_walkin": "Next walk-in",
+                "walkin_n": "walk-ins today", "busy": "busy", "not_clocked": "nobody has clocked in",
+                "rc_sent": "The receipt goes to the client on their channel.", "rc_none": "No channel to send the receipt: send it by WhatsApp from your phone.",
+                "rc_wa": "Send receipt by WhatsApp", "rc_noclient": "Sale with no client: no receipt is sent.",
+                "receipts_lbl": "Today's receipts", "rc_of": "of", "rc_reached": "delivered"})
+
+
+def _pr_need(request: Request, owner: bool = False) -> dict:
+    ctx = _need(request, owner=owner)
+    if not PRL.on(ctx["biz"]):
+        raise NotFound("page")
+    return ctx
+
+
+def _uid(ctx: dict):
+    return (ctx.get("user") or {}).get("id")
+
+
+def _local(biz: dict):
+    tz = SA.tz(biz)
+    return lambda t: t.astimezone(tz) if t else None
+
+
+@router.get("/salon/turnos")
+@_guard
+async def turnos(request: Request):
+    from ..services import staff as SF
+    ctx = _pr_need(request)
+    biz = ctx["biz"]
+    owner = ctx.get("role") == "owner"
+    d = SA.today(biz)
+    start = PRL.monday(d)
+    with db.tx() as conn:
+        me = SF.for_user(conn, biz["id"], _uid(ctx)) if _uid(ctx) else None
+        cur = SF.open_entry(conn, biz["id"], me["id"]) if me else None
+        mine = SF.entries(conn, biz, start, d, staff_id=me["id"]) if me else []
+        sh = PRL.shifts(conn, biz, start, d) if owner else None
+        people = SF.members(conn, biz["id"]) if owner else []
+    for e in mine:
+        e["minutes"] = SF.minutes(e)
+    return _page(request, ctx, "salon_turnos.html", "salon_turnos", me=me, cur=cur, mine=mine, sh=sh, people=people, owner=owner,
+                 local=_local(biz))
+
+
+@router.post("/salon/turnos/{what}")
+@_guard
+async def turnos_post(request: Request, what: str):
+    from ..services import staff as SF
+    ctx = _pr_need(request, owner=what != "clock")
+    f = await _form(request)
+    biz = ctx["biz"]
+    try:
+        with db.tx() as conn:
+            if what == "clock":
+                me = SF.for_user(conn, biz["id"], _uid(ctx)) if _uid(ctx) else None
+                if not me:
+                    raise Invalid(W[_l(request, biz)]["no_staff"], "staff")
+                SF.clock(conn, biz, ctx["actor"], me["id"])
+            elif what == "fix":
+                SF.fix_entry(conn, biz, ctx["actor"], UUID(str(f.get("id"))), in_at=f.get("in_at") or None, out_at=f.get("out_at") or None,
+                             void=f.get("void") == "1", note=str(f.get("note") or ""))
+            elif what == "add":
+                SF.add_entry(conn, biz, ctx["actor"], UUID(str(f.get("staff"))), f.get("in_at"), f.get("out_at"), str(f.get("note") or ""))
+            else:
+                raise NotFound("page")
+    except (Invalid, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go("/salon/turnos")
+
+
+@router.get("/salon/nomina")
+@_guard
+async def nomina(request: Request):
+    ctx = _pr_need(request, owner=True)
+    biz = ctx["biz"]
+    ws = PRL.monday(_day(request.query_params.get("semana"), biz))
+    with db.tx() as conn:
+        rows = PRL.sheet(conn, biz, ws)
+        hist = PRL.history(conn, biz)
+    this = PRL.monday(SA.today(biz))
+    return _page(request, ctx, "salon_nomina.html", "salon_nomina", rows=rows, ws=ws, we=ws + timedelta(days=6), hist=hist,
+                 prev=ws - timedelta(days=7), nxt=ws + timedelta(days=7) if ws < this else None, future=ws > this)
+
+
+@router.post("/salon/nomina")
+@_guard
+async def nomina_post(request: Request):
+    ctx = _pr_need(request, owner=True)
+    f = await _form(request)
+    biz = ctx["biz"]
+    ws = PRL.monday(_day(f.get("semana"), biz))
+    try:
+        with db.tx() as conn:
+            do = f.get("do")
+            if do == "approve":
+                days = f.get("days")
+                PRL.approve(conn, biz, ctx["actor"], UUID(f["staff"]), ws, int(days) if str(days or "").strip() else None, f.get("reason", ""))
+            elif do == "reopen":
+                PRL.reopen(conn, biz, ctx["actor"], UUID(f["id"]))
+            elif do == "paid":
+                PRL.mark_paid(conn, biz, ctx["actor"], UUID(f["id"]), f.get("how", "cash"), from_drawer=f.get("drawer") == "1")
+            elif do == "advance":
+                PRL.add_advance(conn, biz, ctx["actor"], UUID(f["staff"]), money.to_minor(str(f.get("amount") or "0").replace("$", "").replace(",", ""),
+                                                                                         biz["currency"]), f.get("note", ""), from_drawer=f.get("drawer") == "1")
+            elif do == "void_advance":
+                PRL.void_advance(conn, biz, ctx["actor"], UUID(f["id"]), f.get("why", ""))
+            else:
+                raise NotFound("page")
+    except (Invalid, NotFound, KeyError, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
+    return _go(f"/salon/nomina?semana={ws.isoformat()}")
+
+
+@router.get("/salon/gastos")
+@_guard
+async def gastos(request: Request):
+    from ..services import cafe as CF
+    ctx = _pr_need(request)
+    biz = ctx["biz"]
+    owner = ctx.get("role") == "owner"
+    d = SA.today(biz)
+    with db.tx() as conn:
+        rows = CF.expenses(conn, biz, d.replace(day=1) if owner else d, d)
+    live = [r for r in rows if not r["voided_at"] and r["currency"] == biz["currency"]]
+    return _page(request, ctx, "salon_gastos.html", "salon_gastos", rows=rows, owner=owner, cats=CF.EXP_CATS, d=d,
+                 today_minor=sum(r["amount_minor"] for r in live if r["on_date"] == d), month_minor=sum(r["amount_minor"] for r in live))
+
+
+@router.post("/salon/gastos")
+@_guard
+async def gastos_post(request: Request):
+    from ..services import cafe as CF
+    ctx = _pr_need(request)
+    f = await _multi_form(request)
+    up = f.get("receipt")
+    raw = await up.read() if hasattr(up, "read") else b""
+    try:
+        with db.tx() as conn:
+            CF.add_expense(conn, ctx["biz"], ctx["actor"], {k: f.get(k) for k in ("category", "amount", "description", "pay", "drawer")},
+                           receipt=raw or None, mime=getattr(up, "content_type", "") or "")
+        _flash(request, "x", "ok", raw=W[_l(request, ctx["biz"])]["saved"])
+    except Invalid as e:
+        _flash(request, "x", "warn", raw=str(e))
+    return _go("/salon/gastos")
+
+
+@router.post("/salon/gastos/{eid}/anular")
+@_guard
+async def gasto_anular(request: Request, eid: UUID):
+    from ..services import books as BK
+    ctx = _pr_need(request, owner=True)
+    f = await _form(request)
+    try:
+        with db.tx() as conn:
+            if conn.execute(select(PRL.AD.c.id).where(PRL.AD.c.book_entry_id == eid)).first() or \
+               conn.execute(select(PRL.PR.c.id).where(PRL.PR.c.book_entry_id == eid)).first():
+                raise Invalid("Ese gasto es de la Nómina: anúlelo allí · That one belongs to Payroll: void it there", "entry")
+            BK.void(conn, ctx["biz"], ctx["actor"], eid, str(f.get("why") or ""))
+    except (Invalid, NotFound) as e:
+        _flash(request, "x", "warn", raw=str(e))
+    return _go("/salon/gastos")
+
+
+@router.get("/salon/gasto/{eid}/foto")
+@_guard
+async def gasto_foto(request: Request, eid: UUID):
+    from ..services import books as BK
+    from ..services import files as FL
+    ctx = _pr_need(request)
+    with db.tx() as conn:
+        e = BK.entry(conn, ctx["biz"]["id"], eid)
+        if not e["file_id"]:
+            raise NotFound("photo")
+        data, mime = FL.content(conn, ctx["biz"]["id"], e["file_id"])
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/salon/ganancias")
+@_guard
+async def ganancias(request: Request):
+    ctx = _pr_need(request, owner=True)
+    biz = ctx["biz"]
+    t = SA.today(biz)
+    a, b = _day(request.query_params.get("desde") or t.replace(day=1).isoformat(), biz), _day(request.query_params.get("hasta"), biz)
+    if b < a:
+        a, b = b, a
+    if (b - a).days > 366:
+        a = b - timedelta(days=366)
+    with db.tx() as conn:
+        p = PRL.profit(conn, biz, a, b)
+    lm_end = t.replace(day=1) - timedelta(days=1)
+    T = W[_l(request, biz)]
+    quick = [(T["this_week"], PRL.monday(t), t), (T["this_month"], t.replace(day=1), t), (T["last_month"], lm_end.replace(day=1), lm_end)]
+    return _page(request, ctx, "salon_ganancias.html", "salon_ganancias", p=p, a=a, b=b, quick=quick)
+
+
+@router.post("/salon/caja/terminal")
+@_guard
+async def terminal_post(request: Request):
+    ctx = _pr_need(request, owner=True)
+    f = await _form(request)
+    biz = ctx["biz"]
+    d = _day(f.get("d"), biz)
+    try:
+        with db.tx() as conn:
+            PRL.set_card(conn, biz, ctx["actor"], d, money.to_minor(str(f.get("terminal") or "").replace("$", "").replace(",", "") or "x",
+                                                                   biz["currency"]), f.get("note", ""))
+    except (Invalid, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise el monto · Check the amount")
+    return _go(f"/salon/caja/corte?d={d.isoformat()}")
+
+
+def _receipt_view(conn, biz: dict, co: str) -> dict | None:
+    """payroll01: after a sale — is a receipt going to the client, and a WhatsApp tap with it when no channel can send it."""
+    from urllib.parse import quote
+    try:
+        cid = UUID(co)
+    except ValueError:
+        return None
+    r = conn.execute(select(PRL.RC).where(PRL.RC.c.business_id == biz["id"], PRL.RC.c.checkout_id == cid)).mappings().first()
+    chk = conn.execute(select(db.salon_checkouts).where(db.salon_checkouts.c.business_id == biz["id"], db.salon_checkouts.c.id == cid)).mappings().first()
+    if not r or not chk or not chk["sale_id"]:
+        return None
+    if not r["contact_id"]:
+        return {"state": "noclient"}
+    from ..services import owner as OW
+    phone = conn.execute(select(db.contacts.c.phone).where(db.contacts.c.id == r["contact_id"])).scalar() or ""
+    has_ch = bool(conn.execute(select(db.channel_accounts.c.id).where(db.channel_accounts.c.business_id == biz["id"],
+                                                                     db.channel_accounts.c.active.is_(True)).limit(1)).first())
+    sale = dict(conn.execute(select(db.pos_sales).where(db.pos_sales.c.id == chk["sale_id"])).mappings().one())
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    wa = f"https://wa.me/{digits}?text={quote(PRL.receipt_text(conn, biz, dict(chk), sale, OW.lang_of(biz)))}" if digits else ""
+    going = r["status"] == "sent" or (has_ch and r["status"] in ("pending", "sending"))
+    return {"state": "sent" if going else "none", "wa": "" if r["status"] == "sent" else wa}

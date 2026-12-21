@@ -1,0 +1,34 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.gastos }}{% endblock %}
+{#- payroll01: money out (Books) from the salon — anyone writes it with the receipt photo; only the owner voids, with a reason -#}
+{% block style %}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ex{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.ex.void{opacity:.45}.ex.void b{text-decoration:line-through}
+.chk{display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink)}.chk input{width:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}.stat b{display:block;font:300 28px Jost,sans-serif;margin-top:4px}
+details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+@media (max-width:640px){.g2{grid-template-columns:1fr}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k">{{ day(d) }}</div><h1>{{ T.gastos }}</h1></div></div>
+<div class="stats"><div class="stat"><span class="k">{{ T.today_exp }}</span><b>{{ fm(today_minor) }}</b></div>
+  {% if owner %}<div class="stat"><span class="k">{{ T.month_exp }}</span><b>{{ fm(month_minor) }}</b></div>{% endif %}</div>
+<form method="post" class="card" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="k">{{ T.add_exp }}</div>
+  <div class="g2">
+    <div><label for="g_c">{{ T.p_category }}</label><select id="g_c" name="category" required>{% for c in cats %}<option value="{{ c }}">{{ T['c_' ~ c] }}</option>{% endfor %}</select></div>
+    <div><label for="g_a">{{ T.p_amount }}</label><input id="g_a" name="amount" inputmode="decimal" required></div>
+    <div style="grid-column:1/-1"><label for="g_w">{{ T.what }}</label><input id="g_w" name="description" maxlength="240"></div>
+    <div><label for="g_p">{{ T.pay_how }}</label><select id="g_p" name="pay"><option value="efectivo">{{ T.cash }}</option><option value="tarjeta">{{ T.card }}</option><option value="transferencia">{{ T.other }}</option></select></div>
+    <div><label for="g_r">{{ T.receipt_ph }}</label><input id="g_r" name="receipt" type="file" accept="image/*" capture="environment"></div>
+    <label class="chk" style="grid-column:1/-1"><input type="checkbox" name="drawer" value="1"> {{ T.drawer }}</label></div>
+  <button class="btn dark" style="margin-top:12px">{{ T.add_exp }}</button></form>
+<div class="card">
+  {% for e in rows %}<div class="ex {{ 'void' if e.voided_at }}"><div><b>{{ fm(e.amount_minor) }}</b> · {{ T.get('c_' ~ e.category, e.category) }}{% if e.from_drawer %} · <span class="small">{{ T.drawer }}</span>{% endif %}
+      <div class="small muted">{{ day(e.on_date) }} · {{ e.description }}{% if e.voided_at %} · {{ T.voided }}: {{ e.void_reason }}{% endif %}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">{% if e.file_id %}<a class="btn sm" href="/salon/gasto/{{ e.id }}/foto" target="_blank" rel="noopener">{{ T.receipt }}</a>{% endif %}
+      {% if owner and not e.voided_at %}<details><summary>{{ T.void_e }}</summary><form method="post" action="/salon/gastos/{{ e.id }}/anular" style="display:flex;gap:6px;margin-top:6px"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="why" placeholder="{{ T.void_why }}" required style="max-width:180px;padding:6px 10px"><button class="btn sm">{{ T.void_adv }}</button></form></details>{% endif %}</div></div>
+  {% else %}<p class="muted">{{ T.none }}</p>{% endfor %}
+</div>
+{% endblock %}

@@ -4,7 +4,7 @@
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:10px 6px;border-top:1px solid var(--line);vertical-align:middle}
 th{font-weight:500;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);border-top:0}td.n,th.n{text-align:right}.wrap{overflow-x:auto}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle;margin-right:8px}
-.pf{display:flex;gap:6px;align-items:center}.pf input{width:70px;padding:7px 9px}
+.pf{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.pf input{width:70px;padding:7px 9px}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 {% endblock %}
 {% block main %}
@@ -21,6 +21,7 @@ th{font-weight:500;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;
     <td><form method="post" class="pf"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="pay"><input type="hidden" name="id" value="{{ p.id }}">
       <input name="sv" value="{{ '%g' % (p.service_bp / 100) }}" inputmode="decimal" aria-label="{{ T.pct_services }}">%
       <input name="pr" value="{{ '%g' % (p.product_bp / 100) }}" inputmode="decimal" aria-label="{{ T.pct_products }}">%
+      {% if pay_on %}<span class="small muted">{{ T.daily_pay }}</span> $<input name="daily" value="{{ '%g' % (p.daily_minor / 100) if p.daily_minor is not none else '' }}" inputmode="decimal" aria-label="{{ T.daily_pay }}" style="width:80px">{% endif %}
       <button class="btn sm">{{ T.save }}</button></form></td>
     <td class="n">{{ p.services_n }}</td><td class="n">{{ fm(p.services_minor) }}</td><td class="n">{{ fm(p.products_minor) }}</td>
     <td class="n">{{ fm(p.tips_minor) }}</td><td class="n">{{ fm(p.commission_minor) }}</td><td class="n"><b>{{ fm(p.owed_minor) }}</b></td>

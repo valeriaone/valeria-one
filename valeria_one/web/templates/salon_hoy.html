@@ -7,6 +7,7 @@
 .vt:first-child{border-top:0}.vt .h{font:300 21px Jost,sans-serif}.vt .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .warn{color:var(--bad);font-size:13px}
 .kidl{font-size:14px;margin:2px 0}
+.wk{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.wk .wkn{font:400 22px Jost,sans-serif}
 @media (max-width:640px){.vt{grid-template-columns:60px minmax(0,1fr)}.vt .acts{grid-column:1/-1;justify-content:flex-start}}
 {% endblock %}
 {% block main %}
@@ -18,6 +19,17 @@
   <div class="stat"><span class="k">{{ T.tips }}</span><b>{{ fm(b.tips_minor) }}</b></div>
   <div class="stat"><span class="k">{{ T.waiting }}</span><b>{{ b.waiting }}</b></div>
 </div>
+{#- payroll01: who takes the next walk-in; visits that happened but weren't charged; no-shows / cancels and who marked them -#}
+{% if chk %}
+{% if chk.walkin %}<div class="card wk"><span class="k">{{ T.next_walkin }}</span> <b class="wkn">{{ chk.walkin[0].name }}</b>
+  <span class="small muted">{% for w in chk.walkin %}{{ w.name }} · {{ w.walkins }} {{ T.walkin_n }}{% if w.busy %} ({{ T.busy }}){% endif %}{{ '' if loop.last else ' — ' }}{% endfor %}{% if not chk.walkin[0].clocked %} · {{ T.not_clocked }}{% endif %}</span></div>{% endif %}
+{% if chk.uncharged %}<div class="card" id="sin-cobrar"><div class="k warn">⚠️ {{ T.uncharged }} ({{ chk.uncharged|length }})</div>
+  {% for u in chk.uncharged %}<div class="vt"><div class="h">{{ u.hm }}</div><div><b dir="auto">{{ u.client }}</b><div class="small muted">{{ u.title }}{% if u.stylist %} · {{ u.stylist }}{% endif %}</div><div class="warn">{{ T['u_' ~ u.why] }}</div></div>
+    <div class="acts"><a class="btn sm dark" href="/salon/caja?cita={{ u.id }}">{{ T.charge }}</a></div></div>{% endfor %}</div>{% endif %}
+{% if chk.off %}<div class="card"><div class="k">{{ T.marked_off }} ({{ chk.off|length }})</div>
+  {% for o in chk.off %}<div class="vt"><div class="h">{{ o.hm }}</div><div><b dir="auto">{{ o.client or o.title }}</b> <span class="pill no_show">{{ T[o.status] if o.status == 'no_show' else T.cancel }}</span>
+    <div class="small muted">{{ o.title }}{% if o.by %} · {{ T.marked_by }}: {{ o.by }}{% endif %}</div></div><div></div></div>{% endfor %}</div>{% endif %}
+{% endif %}
 <div class="card">
 {% for v in b.visits %}
   <div class="vt">

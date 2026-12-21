@@ -2281,6 +2281,7 @@ salon_staff_pay = Table(                                      # commission per p
     _biz(),
     Column("service_bp", Integer, nullable=False, server_default=text("0")),
     Column("product_bp", Integer, nullable=False, server_default=text("0")),
+    Column("daily_minor", BigInteger),                           # payroll01: fixed pay per day worked (none = no daily pay)
     CheckConstraint("service_bp BETWEEN 0 AND 10000 AND product_bp BETWEEN 0 AND 10000", name="bp"),
 )
 salon_mp_payments = Table(                                    # salonpay01: money that came into HER Mercado Pago outside Valeria's links
@@ -2301,6 +2302,69 @@ salon_arrivals = Table(                                       # «llegó»: the 
     _biz(),
     Column("arrived_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
+
+# ---------------------------------------------------------------- payroll01 (v0.82.0): pay and the checks around the money
+salon_payroll = Table(                                        # one person's week, frozen when the owner approves it; paid later
+    "salon_payroll", metadata, _id(), _biz(),
+    Column("staff_id", UUID(as_uuid=True), ForeignKey("staff_members.id", ondelete="CASCADE"), nullable=False),
+    Column("week_start", Date, nullable=False),                  # the Monday
+    Column("days", Integer, nullable=False),                     # days paid
+    Column("days_clocked", Integer, nullable=False),             # days she clocked in (a change needs a reason)
+    Column("days_reason", String(300), nullable=False, server_default=""),
+    Column("daily_minor", BigInteger, nullable=False),
+    Column("services_minor", BigInteger, nullable=False),        # her services rung up that week (commission is on these only)
+    Column("service_bp", Integer, nullable=False),
+    Column("commission_minor", BigInteger, nullable=False),
+    Column("tips_minor", BigInteger, nullable=False),
+    Column("advances_minor", BigInteger, nullable=False),
+    Column("gross_minor", BigInteger, nullable=False),           # days × daily + commission + tips
+    Column("net_minor", BigInteger, nullable=False),             # gross − advances = what she is handed
+    Column("approved_by", String(100), nullable=False),
+    _ts("approved_at"),
+    Column("paid_at", DateTime(timezone=True)),
+    Column("paid_by", String(100), nullable=False, server_default=""),
+    Column("paid_how", String(20), nullable=False, server_default=""),
+    Column("book_entry_id", UUID(as_uuid=True), ForeignKey("book_entries.id", ondelete="SET NULL")),   # the wage in Books
+    UniqueConstraint("staff_id", "week_start", name="uq_salon_payroll_week"),
+)
+Index("ix_salon_payroll_week", salon_payroll.c.business_id, salon_payroll.c.week_start)
+salon_advances = Table(                                       # money given ahead of payday; taken off the next pay sheet
+    "salon_advances", metadata, _id(), _biz(),
+    Column("staff_id", UUID(as_uuid=True), ForeignKey("staff_members.id", ondelete="CASCADE"), nullable=False),
+    Column("day", Date, nullable=False),
+    Column("amount_minor", BigInteger, nullable=False),
+    Column("note", String(300), nullable=False, server_default=""),
+    Column("book_entry_id", UUID(as_uuid=True), ForeignKey("book_entries.id", ondelete="SET NULL")),
+    Column("payroll_id", UUID(as_uuid=True), ForeignKey("salon_payroll.id", ondelete="SET NULL")),   # the pay sheet it came off
+    Column("created_by", String(100), nullable=False),
+    _ts(),
+    Column("voided_at", DateTime(timezone=True)),
+    Column("void_reason", String(300), nullable=False, server_default=""),
+    CheckConstraint("amount_minor > 0", name="amount"),
+)
+Index("ix_salon_advances_staff", salon_advances.c.business_id, salon_advances.c.staff_id)
+salon_card_checks = Table(                                    # the card terminal's (Clip) total for a day vs the register's «Tarjeta»
+    "salon_card_checks", metadata,
+    Column("business_id", UUID(as_uuid=True), ForeignKey("businesses.id", ondelete="CASCADE"), primary_key=True),
+    Column("day", Date, primary_key=True),
+    Column("terminal_minor", BigInteger, nullable=False),
+    Column("register_minor", BigInteger, nullable=False),
+    Column("note", String(300), nullable=False, server_default=""),
+    Column("by", String(100), nullable=False),
+    _ts("updated_at"),
+)
+salon_receipts = Table(                                       # the client's receipt after a paid visit (sent by the job)
+    "salon_receipts", metadata,
+    Column("checkout_id", UUID(as_uuid=True), ForeignKey("salon_checkouts.id", ondelete="CASCADE"), primary_key=True),
+    _biz(),
+    Column("contact_id", UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL")),
+    Column("status", String(10), nullable=False, server_default="pending"),   # pending | sent | none
+    Column("channel", String(20), nullable=False, server_default=""),
+    Column("why", String(60), nullable=False, server_default=""),
+    _ts(),
+    Column("sent_at", DateTime(timezone=True)),
+)
+Index("ix_salon_receipts_status", salon_receipts.c.status, salon_receipts.c.created_at)
 
 # ---------------------------------------------------------------- kidsalon01 (v0.80.0): a kids' salon (KOOL KIDZ) — the children under the parent,
 # which child each visit was for, and the Club Kool card (a stamp per paid visit; N stamps = the next cut free)

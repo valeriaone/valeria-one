@@ -54,6 +54,8 @@ input,select,textarea{width:100%;font:inherit;padding:11px 14px;border:1px solid
                  ('salon_docs','/salon/documentos','▢','documentos',0)] %}
   {#- redes01: «Redes sociales» where the owner switched it on (features.salon_social) -#}
   {% if (biz.features or {}).get('salon_social') %}{% set NAV = NAV[:12] + [('salon_redes','/salon/redes','◍','redes',1)] + NAV[12:] %}{% endif %}
+  {#- payroll01: Turnos + Gastos for everyone; Nómina + Ganancias for the owner (features.salon_payroll) -#}
+  {% if (biz.features or {}).get('salon_payroll') %}{% set NAV = NAV[:3] + [('salon_turnos','/salon/turnos','◔','turnos',0)] + NAV[3:8] + [('salon_nomina','/salon/nomina','☰','nomina',1),('salon_gastos','/salon/gastos','−','gastos',0),('salon_ganancias','/salon/ganancias','↗','ganancias',1)] + NAV[8:] %}{% endif %}
   {% for pg, href, ic, key, own in NAV if not own or role == 'owner' %}<a class="nv {{ 'on' if page == pg }}" href="{{ href }}"><span aria-hidden="true" style="width:16px;text-align:center">{{ ic }}</span> {{ T[key] }}</a>{% endfor %}
   <div class="foot">
     <form method="post" action="/lang/{{ 'en' if lang == 'es' else 'es' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ T.lang }}</button></form>

@@ -14,6 +14,14 @@ td.n,th.n{text-align:right}.wrap{overflow-x:auto}
   {% if c.online.rows %}<tr><td>{{ T.online }}</td><td class="n">{{ c.online.rows|length }}</td><td class="n">{{ fm(c.online.minor) }}</td></tr>
   <tr><td><b>{{ T.total }} · {{ T.with_online }}</b></td><td></td><td class="n"><b>{{ fm(c.register.net_minor + c.online.minor) }}</b></td></tr>{% endif %}
 </table></div></div>
+{% if term %}<form method="post" action="/salon/caja/terminal" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="d" value="{{ d }}">
+  <div class="k">{{ T.terminal }}</div><p class="small muted">{{ T.term_help }}</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+    <div><label for="tt">{{ T.terminal_total }}</label><input id="tt" name="terminal" inputmode="decimal" required style="max-width:200px" value="{{ '%g' % (term.terminal_minor / 100) if term.terminal_minor is not none else '' }}"></div>
+    <div><label>{{ T.register_card }}</label><b style="display:block;padding:11px 0">{{ fm(term.register_minor) }}</b></div>
+    {% if term.gap_minor is not none %}<div><label>{{ T.gap }}</label><b style="display:block;padding:11px 0;color:{{ 'var(--ok)' if term.gap_minor == 0 else 'var(--bad)' }}">{{ T.term_ok if term.gap_minor == 0 else fm(term.gap_minor) }}</b></div>{% endif %}
+    <button class="btn sm dark">{{ T.save_term }}</button></div></form>
+{% if rcs and rcs.total %}<div class="card small"><span class="k">{{ T.receipts_lbl }}</span> {{ rcs.sent }} {{ T.rc_of }} {{ rcs.total }} {{ T.rc_reached }}</div>{% endif %}{% endif %}
 {% if c.mp.rows %}<div class="card"><div class="k">{{ T.mp_in }}</div><p class="small muted">{{ T.mp_match }}</p><div class="wrap"><table>
   {% for r in c.mp.rows %}<tr><td>{{ dt(r.paid_at, 'short') }}</td><td>{{ T.get('k_' ~ r.kind, r.kind) }}{% if r.last4 %} ••{{ r.last4 }}{% endif %}</td><td class="n">{{ fm(r.amount_minor) }}</td></tr>{% endfor %}
   <tr><td><b>{{ T.total }}</b></td><td class="n">{{ c.mp.rows|length }}</td><td class="n"><b>{{ fm(c.mp.minor) }}</b></td></tr>

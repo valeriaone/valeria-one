@@ -1,0 +1,68 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.nomina }}{% endblock %}
+{#- payroll01: the week per person — days clocked × daily pay + commission on services charged + tips − advances; approve, then pay -#}
+{% block style %}
+.pc{border-top:1px solid var(--line);padding:16px 0}.pc:first-of-type{border-top:0}
+.pc .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.pc .hd h2{margin:0;font-size:26px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}
+.nums div{background:var(--sand);border-radius:12px;padding:9px 12px}.nums b{display:block;font:400 18px Jost,sans-serif}
+.nums .net{background:var(--ink);color:var(--cream)}.nums .net .k{color:var(--blush)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.acts form{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.acts input,.acts select{width:auto;max-width:180px}
+.chk{display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink);margin:0}.chk input{width:auto}
+.pill.warn{background:#F6DADA;color:var(--bad)}.pill.ok{background:#E5ECD9;color:var(--ok)}
+details summary{cursor:pointer;font-size:13px;color:var(--muted);margin-top:6px}
+.adv{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:4px 0;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line)}th{font-weight:500;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);border-top:0}
+td.n,th.n{text-align:right}.wrap{overflow-x:auto}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k">{{ T.week_of }} {{ day(ws) }} – {{ day(we) }}</div><h1>{{ T.nomina }}</h1></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm" href="/salon/nomina?semana={{ prev }}">← {{ T.prev_w }}</a>{% if nxt %}<a class="btn sm" href="/salon/nomina?semana={{ nxt }}">{{ T.next_w }} →</a>{% endif %}</div></div>
+<p class="small muted">{{ T.nomina_help }}</p>
+<div class="card">
+{% for r in rows %}
+  <div class="pc">
+    <div class="hd"><h2>{{ r.name }}</h2>
+      <span>{% if r.status == 'paid' %}<span class="pill paid">{{ T.paid_lbl }} · {{ T[r.paid_how] }}</span>{% elif r.status == 'approved' %}<span class="pill ok">{{ T.approved }}</span>{% else %}<span class="pill">{{ T.draft }}</span>{% endif %}
+        {% if r.forgot %}<span class="pill warn">{{ T.forgot }}</span>{% endif %}</span></div>
+    <div class="nums">
+      <div><span class="k">{{ T.days_worked }}</span><b>{{ r.days }}{% if r.days != r.days_clocked %} <span class="small muted">({{ r.days_clocked }} {{ T.clocked_d }})</span>{% endif %}</b></div>
+      <div><span class="k">{{ T.per_day }}</span><b>{{ fm(r.daily_minor) }}</b></div>
+      <div><span class="k">{{ T.services_rung }}</span><b>{{ fm(r.services_minor) }}</b></div>
+      <div><span class="k">{{ T.commission_sv }} {{ '%g' % (r.service_bp / 100) }}%</span><b>{{ fm(r.commission_minor) }}</b></div>
+      <div><span class="k">{{ T.tips }}</span><b>{{ fm(r.tips_minor) }}</b></div>
+      <div><span class="k">{{ T.advances }}</span><b>− {{ fm(r.advances_minor) }}</b></div>
+      <div><span class="k">{{ T.gross }}</span><b>{{ fm(r.gross_minor) }}</b></div>
+      <div class="net"><span class="k">{{ T.p_net }}</span><b>{{ fm(r.net_minor) }}</b></div>
+    </div>
+    {% if r.days_reason %}<div class="small muted">✎ {{ r.days_reason }}</div>{% endif %}
+    {% for a in r.advances %}<div class="adv"><span>{{ T.advances }} · {{ day(a.day) }} · <b>{{ fm(a.amount_minor) }}</b>{% if a.note %} · <span class="muted">{{ a.note }}</span>{% endif %}</span>
+      <form method="post" style="display:flex;gap:6px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="void_advance"><input type="hidden" name="id" value="{{ a.id }}"><input type="hidden" name="semana" value="{{ ws }}">
+        <input name="why" placeholder="{{ T.void_why }}" required style="max-width:170px;padding:6px 10px"><button class="btn sm">{{ T.void_adv }}</button></form></div>{% endfor %}
+    <div class="acts">
+    {% if r.status == 'draft' and not future %}
+      <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="approve"><input type="hidden" name="staff" value="{{ r.staff_id }}"><input type="hidden" name="semana" value="{{ ws }}">
+        <details><summary>{{ T.days_change }}</summary><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input name="days" type="number" min="0" max="7" value="{{ r.days }}" aria-label="{{ T.days_worked }}" style="width:80px"><input name="reason" placeholder="{{ T.reason_req }}" style="max-width:240px"></div></details>
+        <button class="btn sm dark">{{ T.approve }}</button></form>
+    {% elif r.status == 'approved' %}
+      <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="paid"><input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="semana" value="{{ ws }}">
+        <select name="how" aria-label="{{ T.paid_how }}"><option value="cash">{{ T.cash }}</option><option value="other">{{ T.other }}</option><option value="card">{{ T.card }}</option></select>
+        <label class="chk"><input type="checkbox" name="drawer" value="1"> {{ T.from_drawer }}</label><button class="btn sm dark">{{ T.mark_paid }}</button></form>
+      <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="reopen"><input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="semana" value="{{ ws }}"><button class="btn sm">{{ T.reopen }}</button></form>
+    {% endif %}
+    {% if r.status != 'paid' and r.status != 'approved' %}<details><summary>{{ T.give_adv }}</summary>
+      <form method="post" style="margin-top:6px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="do" value="advance"><input type="hidden" name="staff" value="{{ r.staff_id }}"><input type="hidden" name="semana" value="{{ ws }}">
+        <input name="amount" inputmode="decimal" placeholder="{{ T.p_amount }}" required style="width:120px"><input name="note" placeholder="{{ T.note_o }}" maxlength="240">
+        <label class="chk"><input type="checkbox" name="drawer" value="1"> {{ T.from_drawer }}</label><button class="btn sm">{{ T.give_adv }}</button></form></details>{% endif %}
+    </div>
+  </div>
+{% else %}<p class="muted">{{ T.none }}</p>{% endfor %}
+</div>
+{% if hist %}<div class="card"><div class="k">{{ T.p_history }}</div><div class="wrap"><table>
+  <tr><th>{{ T.week_of }}</th><th>{{ T.person }}</th><th class="n">{{ T.days_worked }}</th><th class="n">{{ T.p_net }}</th><th></th></tr>
+  {% for h in hist %}<tr><td><a href="/salon/nomina?semana={{ h.week_start }}">{{ day(h.week_start) }}</a></td><td>{{ h.name }}</td><td class="n">{{ h.days }}</td><td class="n">{{ fm(h.net_minor) }}</td>
+    <td>{% if h.paid_at %}<span class="pill paid">{{ T.paid_lbl }}</span>{% else %}<span class="pill ok">{{ T.approved }}</span>{% endif %}</td></tr>{% endfor %}
+</table></div></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.ganancias }}{% endblock %}
+{#- payroll01: sales − every expense = profit, for any period; drawer and terminal differences shown -#}
+{% block style %}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.big div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}.big b{display:block;font:300 30px Jost,sans-serif;margin-top:4px}
+.big .pr{background:var(--ink);color:var(--cream)}.big .pr .k{color:var(--blush)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}
+.bad{color:var(--bad)}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k">{{ day(a) }} – {{ day(b) }}</div><h1>{{ T.ganancias }}</h1></div>
+  <form method="get" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+    <div><label for="de">{{ T.from }}</label><input id="de" type="date" name="desde" value="{{ a }}"></div>
+    <div><label for="ha">{{ T.to }}</label><input id="ha" type="date" name="hasta" value="{{ b }}"></div>
+    <button class="btn sm">{{ T.show }}</button></form></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">{% for lbl, x, y in quick %}<a class="btn sm" href="/salon/ganancias?desde={{ x }}&hasta={{ y }}">{{ lbl }}</a>{% endfor %}</div>
+<div class="big">
+  <div><span class="k">{{ T.sales_lbl }}</span><b>{{ fm(p.sales_minor) }}</b></div>
+  <div><span class="k">{{ T.expenses }}</span><b>− {{ fm(p.expenses_minor) }}</b></div>
+  <div class="pr"><span class="k">{{ T.profit }}</span><b>{{ fm(p.profit_minor) }}</b></div>
+</div>
+<div class="card">
+  <div class="row"><span>{{ T.sales_lbl }}</span><b>{{ fm(p.sales_minor) }}</b></div>
+  {% if p.online_minor %}<div class="row"><span>{{ T.online_lbl }}</span><b>{{ fm(p.online_minor) }}</b></div>{% endif %}
+  {% if p.other_in_minor %}<div class="row"><span>{{ T.other_in }}</span><b>{{ fm(p.other_in_minor) }}</b></div>{% endif %}
+  <div class="k" style="margin-top:12px">{{ T.p_bycat }}</div>
+  {% for c, v in p.by_cat %}<div class="row"><span>{{ T.get('c_' ~ c, c) }}</span><span>− {{ fm(v) }}</span></div>{% else %}<p class="muted">{{ T.none }}</p>{% endfor %}
+  <div class="row"><b>{{ T.profit }}</b><b>{{ fm(p.profit_minor) }}</b></div>
+</div>
+<div class="card">
+  <div class="row"><span>{{ T.owed_lbl }}</span><b>{{ fm(p.owed_minor) }}</b></div>
+  <div class="row"><span>{{ T.cash_diffs }}</span><b class="{{ 'bad' if p.cash_diff_minor }}">{{ fm(p.cash_diff_minor) }}</b></div>
+  <div class="row"><span>{{ T.card_gaps }}</span><b class="{{ 'bad' if p.card_gap_minor }}">{{ fm(p.card_gap_minor) }}</b></div>
+</div>
+<p class="small muted">{{ T.profit_help }}</p>
+{% endblock %}
