@@ -34,7 +34,7 @@ log = logging.getLogger("valeria_one.jobs")
 
 def _round() -> tuple[dict, dict]:
     from .services import (billing, bookpay, chatcal, contracts, facial, salonpay, followups, servicenotes, gbp, gcal, growth, instance, invoices, leads, owner,
-                           payments, posts, recipes, salonpayroll, salonplus, sequences, studio, tiktok, voice_agent, wa_templates, webhooks, workflows)
+                           payments, posts, recipes, salonmostrador, salonpayroll, salonplus, sequences, studio, tiktok, voice_agent, wa_templates, webhooks, workflows)
     steps = {"studio": studio.coordinator_round, "calendar": gcal.sync_all, "webhooks": webhooks.deliver_due, "grow": growth.daily,
              "posts": posts.publish_due, "google": gbp.sync_all, "tiktok": tiktok.refresh_due,
              "recipes": recipes.round_,                     # before Valeria: a "tell me" it queues goes out this round
@@ -53,6 +53,7 @@ def _round() -> tuple[dict, dict]:
              "touch_ups": servicenotes.round_,              # wa69: «ya le toca su retoque» on each service's rhythm (consent only)
              "salon_plus": salonplus.round_,                # salon4: patch test asked once, waiting list told, travel time freed
              "salon_payroll": salonpayroll.round_,          # payroll01: the client's receipt after a paid visit; the owner's nightly note
+             "salon_counter": salonmostrador.round_,        # counter01: clock-in photos older than 60 days erased
              "calls": voice_agent.sweep,                    # v0.18: phone-agent calls the caller hung up on, summed up
              "templates": wa_templates.sync_pending,         # wati01: PENDING templates read back from Meta (every 5 min)
              "billing": billing.notices, "countries": instance.country_alerts}

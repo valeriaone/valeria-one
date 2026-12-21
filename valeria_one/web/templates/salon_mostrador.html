@@ -1,0 +1,51 @@
+{% extends "salon_public.html" %}
+{% block title %}{{ T.mostrador }}{% endblock %}
+{#- counter01: the shared iPad — tap your name, type your PIN; nothing else here -#}
+{% block style %}
+.ct{max-width:760px;margin:0 auto;text-align:center}
+.names{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:18px}
+.names a{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 10px;border:2px solid var(--line);border-radius:22px;background:var(--card);text-decoration:none;font:500 22px Jost,sans-serif;min-height:150px;justify-content:center}
+.names a i{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font:600 28px Jost,sans-serif;font-style:normal;color:#fff}
+.pin{max-width:340px;margin:16px auto 0}
+.dots{display:flex;justify-content:center;gap:12px;margin:14px 0}.dots b{width:18px;height:18px;border-radius:50%;border:2px solid var(--ink)}.dots b.on{background:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.pad button{font:400 30px Jost,sans-serif;min-height:74px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pad button:active{background:var(--sand)}
+{% endblock %}
+{% block main %}
+<div class="ct">
+  <form method="post" action="/lang/{{ 'en' if lang == 'es' else 'es' }}" style="text-align:right"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn sm" aria-label="EN | ES">{{ 'EN' if lang == 'es' else 'ES' }}</button></form>
+  <div class="k">{{ biz.name }}</div>
+  {% if not dev %}
+    <h2 style="font-size:34px;margin:10px 0">{{ T.mostrador }}</h2>
+    <p>{{ T.ct_not_device }}</p>
+    {% if owner %}<form method="post" action="/mostrador/equipo"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="name" value="iPad">
+      <button class="btn dark" style="font-size:18px;padding:16px 28px">{{ T.ct_make }}</button></form>
+    {% else %}<a class="btn dark" href="/login">{{ T.ct_signin }}</a>{% endif %}
+  {% elif pick %}
+    {% for p in people if p.id|string == pick %}
+    <h2 style="font-size:34px;margin:10px 0">{{ p.name }}</h2><p class="muted">{{ T.ct_pin }}</p>
+    <form method="post" action="/mostrador/entrar" class="pin" id="pf"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="staff" value="{{ p.id }}">
+      <input type="hidden" name="pin" id="pin">
+      <div class="dots" id="dots">{% for i in range(6) %}<b></b>{% endfor %}</div>
+      <div class="pad">{% for n in [1,2,3,4,5,6,7,8,9] %}<button type="button" data-n="{{ n }}">{{ n }}</button>{% endfor %}
+        <button type="button" data-n="del" aria-label="Borrar">⌫</button><button type="button" data-n="0">0</button><button type="submit" style="background:var(--ink);color:var(--cream);font-size:18px">{{ T.ct_enter }}</button></div>
+    </form>
+    {% endfor %}
+    <p style="margin-top:18px"><a class="btn sm" href="/mostrador">{{ T.ct_back }}</a></p>
+  {% else %}
+    <h2 style="font-size:34px;margin:10px 0">{{ T.ct_who }}</h2>
+    <div class="names">{% for p in people %}<a href="/mostrador?p={{ p.id }}"><i style="background:{{ p.color or '#C9A78F' }}">{{ p.name[:1] }}</i>{{ p.name }}</a>{% else %}<p class="muted">{{ T.ct_none }}</p>{% endfor %}</div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block script %}
+<script>
+{const f=document.getElementById('pf');if(f){let v='';const pin=document.getElementById('pin'),dots=[...document.querySelectorAll('#dots b')];
+const draw=()=>{pin.value=v;dots.forEach((d,i)=>d.classList.toggle('on',i<v.length))};
+f.querySelectorAll('[data-n]').forEach(b=>b.addEventListener('click',()=>{const n=b.dataset.n;if(n==='del')v=v.slice(0,-1);else if(v.length<6)v+=n;draw()}));
+document.addEventListener('keydown',e=>{if(/^[0-9]$/.test(e.key)&&v.length<6){v+=e.key;draw()}else if(e.key==='Backspace'){v=v.slice(0,-1);draw()}else if(e.key==='Enter'&&v.length>=4)f.submit()});
+f.addEventListener('submit',e=>{if(v.length<4)e.preventDefault()});}}
+</script>
+{% endblock %}

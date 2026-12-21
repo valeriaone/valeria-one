@@ -1148,7 +1148,7 @@ async def site_preview_result(request: Request, slug: str, key: str):
 _HOST_OPEN = ("/static", "/login", "/logout", "/forgot", "/reset", "/lang", "/app/new-password", "/health", "/favicon.ico",
               "/studio/enter")
 _HOST_ALSO = ("/app", "/portal/", "/p/", "/q/", "/b/", "/s/", "/w/", "/join/", "/r/", "/receipt/", "/sign/", "/piel/", "/salon",
-              "/cafe", "/c/", "/calificar/")   # the office and the business's own pages (cafe02: a café's admin + its menu/orders/photos)
+              "/cafe", "/c/", "/calificar/", "/mostrador")   # the office and the business's own pages (cafe02: a café's admin + its menu/orders/photos)
 _hosts: dict = {"at": 0.0, "map": {}}
 
 

@@ -2382,6 +2382,39 @@ salon_ratings = Table(                                        # the client's 1�
 )
 Index("ix_salon_ratings_rated", salon_ratings.c.business_id, salon_ratings.c.rated_at)
 
+# ---------------------------------------------------------------- counter01 (v0.83.0): the counter («Mostrador») on a shared iPad
+salon_counter_staff = Table(                                  # her PIN at the counter + what the owner lets her see there
+    "salon_counter_staff", metadata,
+    Column("staff_id", UUID(as_uuid=True), ForeignKey("staff_members.id", ondelete="CASCADE"), primary_key=True),
+    _biz(),
+    Column("pin_hash", String(200)),
+    Column("failed", Integer, nullable=False, server_default=text("0")),
+    Column("locked_until", DateTime(timezone=True)),
+    Column("perms", JSONB, nullable=False, server_default=text("'[]'::jsonb")),     # extra screens: agenda, clientas, …
+    Column("discount_bp", Integer, nullable=False, server_default=text("0")),       # most she may discount at Caja
+    _ts("updated_at"),
+    CheckConstraint("discount_bp BETWEEN 0 AND 10000", name="discount"),
+)
+salon_counters = Table(                                       # a device the owner made the counter (its secret is a cookie)
+    "salon_counters", metadata, _id(), _biz(),
+    Column("token_hash", String(64), nullable=False, unique=True),
+    Column("name", String(80), nullable=False, server_default=""),
+    Column("created_by", String(100), nullable=False),
+    _ts(),
+    Column("last_seen", DateTime(timezone=True)),
+    Column("revoked_at", DateTime(timezone=True)),
+)
+salon_clock_photos = Table(                                   # the photo at clock-in / clock-out (owner only; 60 days)
+    "salon_clock_photos", metadata, _id(), _biz(),
+    Column("entry_id", UUID(as_uuid=True), ForeignKey("clock_entries.id", ondelete="CASCADE"), nullable=False),
+    Column("kind", String(3), nullable=False),
+    Column("mime", String(40), nullable=False),
+    Column("data", LargeBinary, nullable=False),
+    _ts(),
+    CheckConstraint("kind IN ('in','out')", name="kind"),
+)
+Index("ix_salon_clock_photos_entry", salon_clock_photos.c.entry_id)
+
 # ---------------------------------------------------------------- kidsalon01 (v0.80.0): a kids' salon (KOOL KIDZ) — the children under the parent,
 # which child each visit was for, and the Club Kool card (a stamp per paid visit; N stamps = the next cut free)
 salon_kids = Table(                                           # a child of a client (the parent is the contact)

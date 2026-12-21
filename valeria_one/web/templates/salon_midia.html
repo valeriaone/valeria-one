@@ -1,0 +1,22 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.midia }}{% endblock %}
+{#- counter01: her own day — hours, the services she rang (with the time), her week's pay so far -#}
+{% block style %}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}.stat b{display:block;font:300 28px Jost,sans-serif;margin-top:4px}
+.rw{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k">{{ me.name if me else '' }}</div><h1>{{ T.midia }}</h1></div><a class="btn dark" href="/salon/turnos">{{ T.turnos }}</a></div>
+{% if not me %}<div class="card"><p>{{ T.no_staff }}</p></div>{% else %}
+<div class="stats">
+  <div class="stat"><span class="k">{{ T.md_today }}</span><b>{{ day.today_min // 60 }} h {{ '%02d' % (day.today_min % 60) }}</b></div>
+  <div class="stat"><span class="k">{{ T.md_week }}</span><b>{{ day.week_min // 60 }} h {{ '%02d' % (day.week_min % 60) }}</b></div>
+  {% if day.week %}<div class="stat"><span class="k">{{ T.md_pay }}</span><b>{{ fm(day.week.gross_minor) }}</b>
+    <span class="small muted">{{ day.week.days }} {{ T.md_days|lower }} · {{ T.md_comm }} {{ fm(day.week.commission_minor) }} · {{ T.tips }} {{ fm(day.week.tips_minor) }}</span></div>{% endif %}
+</div>
+<div class="card"><div class="k">{{ T.md_rings }} ({{ day.rings|length }})</div>
+  {% for r in day.rings %}<div class="rw"><span>{{ local(r.at).strftime('%H:%M') }}</span><span>{{ r.name }}</span><b>{{ fm(r.minor) }}</b></div>
+  {% else %}<p class="muted">{{ T.md_none }}</p>{% endfor %}</div>
+{% endif %}
+{% endblock %}

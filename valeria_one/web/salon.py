@@ -69,6 +69,19 @@ def _need(request: Request, owner: bool = False) -> dict:
     ctx = _ctx(request)
     if not SA.enabled(ctx["biz"]):
         raise NotFound("page")
+    from ..services import salonmostrador as MO
+    if MO.on(ctx["biz"]) and ctx["role"] != "owner":           # counter01: a stylist opens only what the owner lets her
+        from . import _Redirect
+        path = request.url.path
+        with db.tx() as conn:
+            ok = MO.allowed(conn, ctx["biz"], (ctx.get("user") or {}).get("id"), path)
+        if not ok:
+            _flash(request, "x", "warn", raw="Esa pantalla no está en su acceso · That screen isn't in your access")
+            raise _Redirect("/salon/turnos" if path != "/salon/turnos" else "/mostrador")
+        if owner and not MO.need_for(path)[1]:                 # a screen of the owner's that no permission opens
+            _flash(request, "x", "warn", raw="Solo la dueña · Owner only")
+            raise _Redirect("/salon/turnos")
+        return ctx
     if owner and ctx["role"] != "owner":
         from . import _Redirect
         _flash(request, "x", "warn", raw="Solo la dueña · Owner only")
@@ -78,6 +91,16 @@ def _need(request: Request, owner: bool = False) -> dict:
 
 def _page(request: Request, ctx: dict, name: str, page: str, **kw):
     lang = _l(request, ctx["biz"])
+    from ..services import salonmostrador as MO
+    if MO.on(ctx["biz"]) and ctx.get("role") != "owner" and "nav_ok" not in kw:   # counter01: her menu = what she may open
+        with db.tx() as conn:
+            kw["nav_ok"] = MO.nav_ok(conn, ctx["biz"], (ctx.get("user") or {}).get("id"))
+    kw.setdefault("counter", bool(request.session.get("counter")) and MO.on(ctx["biz"]))
+    if kw["counter"]:
+        with db.tx() as conn:
+            st = MO.staff_of_user(conn, ctx["biz"]["id"], (ctx.get("user") or {}).get("id"))
+        kw["counter_name"] = st["name"] if st else ""
+    kw.setdefault("counter_on", MO.on(ctx["biz"]))
     return render(request, name, ctx, page=page, role=ctx.get("role"), T=W[lang], lang=lang, sc=(ctx["biz"].get("site") or {}).get("color") or "#384443",
                   fm=lambda m: money.fmt(int(m), ctx["biz"]["currency"], locale="es_MX" if lang == "es" else "en_US") if m is not None else "", **kw)
 
@@ -344,6 +367,16 @@ async def caja_post(request: Request):
                 raise Invalid("Aún no junta los sellos · Not enough stamps yet", "redeem")
             if int(data.get("discount") or 0) > cut:
                 raise Invalid("El corte gratis no puede ser más que el servicio · The free cut can't be more than the service", "redeem")
+        from ..services import salonmostrador as MO
+        disc = int(data.get("discount") or 0)
+        if MO.on(biz) and ctx.get("role") != "owner" and disc > 0 and not kidfree:   # counter01: her discount, up to her cap
+            with db.tx() as conn:
+                st = MO.staff_of_user(conn, biz["id"], _uid(ctx))
+                acc = MO.perms_of(conn, biz["id"], st["id"] if st else None)
+            known = sum(int(l.get("unit_minor") or 0) * int(l.get("qty") or 1) for l in (data.get("lines") or []))
+            cap = (known * acc["discount_bp"]) // 10_000 if "descuentos" in acc["perms"] else 0
+            if disc > cap:
+                raise Invalid(W[_l(request, biz)]["ct_disc_cap"], "discount")
         res = SA.charge(biz, ctx["actor"], lines=data.get("lines") or [], tips=data.get("tips") or [], method=f.get("method", "cash"),
                         appt_id=UUID(f["cita"]) if f.get("cita") else None, discount_minor=int(data.get("discount") or 0),
                         cash_given_minor=int(data["cash_given"]) if data.get("cash_given") else None,
@@ -597,14 +630,21 @@ async def equipo(request: Request):
         daily = PRL.daily_of(conn, biz["id"]) if PRL.on(biz) else None   # payroll01: the fixed pay per day worked
     for r in rows:
         r["daily_minor"] = (daily or {}).get(UUID(str(r["id"])))
-    return _page(request, ctx, "salon_equipo.html", "salon_equipo", rows=rows, a=a, b=b, pay_on=daily is not None)
+    from ..services import salonmostrador as MO_
+    ct, devs = None, []
+    if MO_.on(biz):                                            # counter01: each person's PIN + what she may open; the counter devices
+        with db.tx() as conn:
+            ct = {str(r["id"]): MO_.perms_of(conn, biz["id"], UUID(str(r["id"]))) for r in rows}
+            devs = MO_.devices(conn, biz["id"])
+    return _page(request, ctx, "salon_equipo.html", "salon_equipo", rows=rows, a=a, b=b, pay_on=daily is not None, ct=ct, devs=devs,
+                 perms=MO_.PERMS)
 
 
 @router.post("/salon/equipo")
 @_guard
 async def equipo_post(request: Request):
     ctx = _need(request, owner=True)
-    f = await _form(request)
+    f = await _multi_form(request)                             # counter01: several «perm» boxes
     biz = ctx["biz"]
     try:
         with db.tx() as conn:
@@ -617,6 +657,15 @@ async def equipo_post(request: Request):
                     PRL.set_daily(conn, biz, ctx["actor"], UUID(f["id"]), _price(str(f.get("daily") or ""), biz["currency"]))
             elif f.get("do") == "remove":
                 SA.remove_person(conn, biz, ctx["actor"], UUID(f["id"]))
+            elif f.get("do") in ("pin", "access"):                 # counter01
+                from ..services import salonmostrador as MO_
+                if not MO_.on(biz):
+                    raise NotFound("page")
+                if f.get("do") == "pin":
+                    MO_.set_pin(conn, biz, ctx["actor"], UUID(f["id"]), str(f.get("pin") or ""))
+                else:
+                    MO_.set_access(conn, biz, ctx["actor"], UUID(f["id"]), f.getlist("perm") if hasattr(f, "getlist") else [],
+                                   _pct(f.get("disc") or "0"))
     except (Invalid, NotFound, KeyError, ValueError) as e:
         _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else "Revise los datos · Check the details")
     return _go("/salon/equipo")
@@ -1455,11 +1504,21 @@ def _local(biz: dict):
     return lambda t: t.astimezone(tz) if t else None
 
 
+def _turnos_need(request: Request, owner: bool = False) -> dict:
+    """Turnos is on with the payroll (payroll01) or the counter (counter01)."""
+    from ..services import salonmostrador as MO
+    ctx = _need(request, owner=owner)
+    if not (PRL.on(ctx["biz"]) or MO.on(ctx["biz"])):
+        raise NotFound("page")
+    return ctx
+
+
 @router.get("/salon/turnos")
 @_guard
 async def turnos(request: Request):
+    from ..services import salonmostrador as MO
     from ..services import staff as SF
-    ctx = _pr_need(request)
+    ctx = _turnos_need(request)
     biz = ctx["biz"]
     owner = ctx.get("role") == "owner"
     d = SA.today(biz)
@@ -1470,26 +1529,36 @@ async def turnos(request: Request):
         mine = SF.entries(conn, biz, start, d, staff_id=me["id"]) if me else []
         sh = PRL.shifts(conn, biz, start, d) if owner else None
         people = SF.members(conn, biz["id"]) if owner else []
+        pics = MO.photos_for(conn, biz["id"], [e["id"] for e in sh["entries"]]) if (owner and sh and MO.on(biz)) else {}
     for e in mine:
         e["minutes"] = SF.minutes(e)
     return _page(request, ctx, "salon_turnos.html", "salon_turnos", me=me, cur=cur, mine=mine, sh=sh, people=people, owner=owner,
-                 local=_local(biz))
+                 local=_local(biz), photo_on=MO.on(biz), pics=pics)
 
 
 @router.post("/salon/turnos/{what}")
 @_guard
 async def turnos_post(request: Request, what: str):
+    from ..services import salonmostrador as MO
     from ..services import staff as SF
-    ctx = _pr_need(request, owner=what != "clock")
-    f = await _form(request)
+    ctx = _turnos_need(request, owner=what != "clock")
+    f = await _multi_form(request)
     biz = ctx["biz"]
     try:
+        raw = b""
+        if what == "clock" and MO.on(biz):                     # counter01: a photo every time she clocks in or out
+            up = f.get("photo")
+            raw = await up.read() if hasattr(up, "read") else b""
+            if not raw:
+                raise Invalid(W[_l(request, biz)]["ct_need_photo"], "photo")
         with db.tx() as conn:
             if what == "clock":
                 me = SF.for_user(conn, biz["id"], _uid(ctx)) if _uid(ctx) else None
                 if not me:
                     raise Invalid(W[_l(request, biz)]["no_staff"], "staff")
-                SF.clock(conn, biz, ctx["actor"], me["id"])
+                e = SF.clock(conn, biz, ctx["actor"], me["id"])
+                if raw:
+                    MO.save_photo(conn, biz, e["id"], "out" if e.get("out_at") else "in", raw)
             elif what == "fix":
                 SF.fix_entry(conn, biz, ctx["actor"], UUID(str(f.get("id"))), in_at=f.get("in_at") or None, out_at=f.get("out_at") or None,
                              void=f.get("void") == "1", note=str(f.get("note") or ""))
@@ -1742,3 +1811,172 @@ async def pago_cancelar(request: Request, co: UUID):
     except (Invalid, NotFound) as e:
         _flash(request, "x", "warn", raw=str(e))
     return _go("/salon")
+
+
+# ---------------------------------------------------------------- counter01 (v0.83.0): the counter («Mostrador») on a shared iPad
+from ..services import salonmostrador as MO   # noqa: E402
+
+W["es"].update({"midia": "Mi día", "mostrador": "Mostrador", "ct_who": "¿Quién eres?", "ct_pin": "Escribe tu PIN", "ct_enter": "Entrar",
+                "ct_back": "← Nombres", "ct_done": "Listo", "ct_wrong": "PIN equivocado", "ct_locked": "Demasiados intentos: tu nombre queda bloqueado 15 minutos.",
+                "ct_not_device": "Este equipo todavía no es el mostrador. La dueña entra con su usuario y lo activa aquí.",
+                "ct_make": "Usar este equipo como mostrador", "ct_signin": "Entrar como dueña", "ct_none": "Todavía nadie tiene PIN: la dueña lo pone en Equipo.",
+                "ct_need_photo": "Tome la foto para marcar su entrada o salida", "ct_take": "📷 Tomar foto y marcar",
+                "ct_photo_help": "Se toma una foto cada vez que marca. Solo la dueña la ve.", "ct_nophoto": "sin foto",
+                "ct_disc_cap": "Ese descuento es más de lo que tiene permitido · That discount is above your limit",
+                "md_today": "En turno hoy", "md_week": "En turno esta semana", "md_rings": "Mis servicios de hoy", "md_pay": "Mi semana hasta ahora",
+                "md_none": "Todavía no hay servicios cobrados hoy.", "md_comm": "Comisión", "md_days": "Días",
+                "ct_access": "Mostrador y accesos", "ct_pin_set": "Poner PIN (4–6 números)", "ct_has_pin": "tiene PIN", "ct_no_pin": "sin PIN",
+                "ct_perms": "Puede abrir además", "ct_disc": "Descuento máximo %", "ct_devices": "Equipos que son mostrador", "ct_revoke": "Quitar",
+                "ct_never": "Nómina, ganancias, adelantos, anular cobros, ajustes, Mercado Pago y Clip: siempre solo la dueña.",
+                "p_hoy": "Hoy", "p_agenda": "Agenda", "p_clientas": "Clientes", "p_productos": "Productos", "p_gastos": "Gastos", "p_paquetes": "Paquetes",
+                "p_resenas": "Reseñas", "p_whatsapp": "WhatsApp", "p_docs": "Documentos", "p_corte": "Corte del día", "p_descuentos": "Descuentos",
+                "ct_made": "Listo: este equipo ya es el mostrador."})
+W["en"].update({"midia": "My day", "mostrador": "Counter", "ct_who": "Who are you?", "ct_pin": "Type your PIN", "ct_enter": "Enter",
+                "ct_back": "← Names", "ct_done": "Done", "ct_wrong": "Wrong PIN", "ct_locked": "Too many tries: your name is locked for 15 minutes.",
+                "ct_not_device": "This device isn't the counter yet. The owner signs in and turns it on here.",
+                "ct_make": "Use this device as the counter", "ct_signin": "Sign in as owner", "ct_none": "Nobody has a PIN yet: the owner sets them in Team.",
+                "ct_need_photo": "Take the photo to clock in or out", "ct_take": "📷 Take photo and clock",
+                "ct_photo_help": "A photo is taken each time you clock. Only the owner sees it.", "ct_nophoto": "no photo",
+                "ct_disc_cap": "That discount is above your limit · Ese descuento es más de lo que tiene permitido",
+                "md_today": "On shift today", "md_week": "On shift this week", "md_rings": "My services today", "md_pay": "My week so far",
+                "md_none": "No services charged yet today.", "md_comm": "Commission", "md_days": "Days",
+                "ct_access": "Counter and access", "ct_pin_set": "Set PIN (4–6 digits)", "ct_has_pin": "has a PIN", "ct_no_pin": "no PIN",
+                "ct_perms": "Can also open", "ct_disc": "Max discount %", "ct_devices": "Devices that are the counter", "ct_revoke": "Remove",
+                "ct_never": "Payroll, profit, advances, voiding sales, settings, Mercado Pago and Clip: always the owner's only.",
+                "p_hoy": "Today", "p_agenda": "Calendar", "p_clientas": "Clients", "p_productos": "Products", "p_gastos": "Expenses", "p_paquetes": "Packages",
+                "p_resenas": "Reviews", "p_whatsapp": "WhatsApp", "p_docs": "Documents", "p_corte": "Day close", "p_descuentos": "Discounts",
+                "ct_made": "Done: this device is now the counter."})
+
+
+def _counter_biz(request: Request) -> dict | None:
+    """The business of this address (its own host), or the signed-in one."""
+    from ..services import businesses as B
+    bid = getattr(request.state, "studio_biz", None) or request.session.get("business_id")
+    if not bid:
+        return None
+    with db.tx() as conn:
+        try:
+            biz = B.get(conn, UUID(str(bid)))
+        except (NotFound, ValueError):
+            return None
+    return biz if MO.on(biz) else None
+
+
+def _counter_page(request: Request, biz: dict, **kw):
+    lang = _l(request, biz)
+    return render(request, "salon_mostrador.html", {"biz": biz, "user": None, "actor": "counter", "role": None, "businesses": []},
+                  page="salon_mostrador", T=W[lang], lang=lang, sc=(biz.get("site") or {}).get("color") or "#384443", **kw)
+
+
+def _is_owner(request: Request, biz: dict) -> bool:
+    from ..services import users as U
+    uid = request.session.get("user_id")
+    if not uid or request.session.get("business_id") != str(biz["id"]) or request.session.get("counter"):
+        return False
+    with db.tx() as conn:
+        m = U.membership(conn, UUID(uid), biz["id"])
+    return bool(m and m["role"] == "owner")
+
+
+_pin_hits: dict = {}
+
+
+@router.get("/mostrador")
+@_guard
+async def mostrador(request: Request):
+    biz = _counter_biz(request)
+    if not biz:
+        raise NotFound("page")
+    with db.tx() as conn:
+        dev = MO.device(conn, biz, request.cookies.get(MO.COOKIE))
+        people = MO.counter_people(conn, biz["id"]) if dev else []
+    return _counter_page(request, biz, dev=dev, people=people, owner=_is_owner(request, biz), pick=request.query_params.get("p"))
+
+
+@router.post("/mostrador/equipo")
+@_guard
+async def mostrador_equipo(request: Request):
+    """The owner (signed in) makes this device the counter: a long secret in a cookie."""
+    biz = _counter_biz(request)
+    if not biz or not _is_owner(request, biz):
+        raise NotFound("page")
+    f = await _form(request)
+    with db.tx() as conn:
+        token = MO.new_device(conn, biz, f"user:{request.session.get('user_id')}", str(f.get("name") or "")[:80])
+    request.session.clear()                                    # the owner steps out: the device is the counter now
+    _flash(request, "x", "ok", raw=W[_l(request, biz)]["ct_made"])
+    r = _go("/mostrador")
+    r.set_cookie(MO.COOKIE, token, max_age=2 * 365 * 86400, httponly=True, secure=True, samesite="lax", path="/")
+    return r
+
+
+@router.post("/mostrador/entrar")
+@_guard
+async def mostrador_entrar(request: Request):
+    from . import _sign_in
+    biz = _counter_biz(request)
+    if not biz:
+        raise NotFound("page")
+    if not _limit(_pin_hits, request, 60, 600):
+        return HTMLResponse("Too many tries; wait a few minutes.", status_code=429)
+    f = await _form(request)
+    T = W[_l(request, biz)]
+    with db.tx() as conn:
+        if not MO.device(conn, biz, request.cookies.get(MO.COOKIE)):
+            raise NotFound("page")
+        try:
+            sid = UUID(str(f.get("staff")))
+        except ValueError:
+            return _go("/mostrador")
+        state, who = MO.check_pin(conn, biz, sid, str(f.get("pin") or ""))
+    if state == "locked" and who and who.get("notice"):
+        from ..services import owner as OW
+        OW.run_now(biz, who["notice"])
+    if state != "ok":
+        _flash(request, "x", "warn", raw=T["ct_locked"] if state == "locked" else T["ct_wrong"])
+        return _go(f"/mostrador?p={sid}" if state == "wrong" else "/mostrador")
+    request.session.clear()
+    _sign_in(request, who["user_id"], biz["id"])
+    request.session["counter"] = 1
+    return _go("/salon/turnos")
+
+
+@router.get("/mostrador/salir")
+@_guard
+async def mostrador_salir(request: Request):
+    """Back to the names: her session ends; the device stays the counter."""
+    request.session.clear()
+    return _go("/mostrador")
+
+
+@router.post("/mostrador/quitar/{did}")
+@_guard
+async def mostrador_quitar(request: Request, did: UUID):
+    ctx = _need(request, owner=True)
+    await _form(request)
+    with db.tx() as conn:
+        MO.revoke(conn, ctx["biz"], ctx["actor"], did)
+    return _go("/salon/equipo#mostrador")
+
+
+@router.get("/salon/mi-dia")
+@_guard
+async def mi_dia(request: Request):
+    from ..services import staff as SF
+    ctx = _need(request)
+    biz = ctx["biz"]
+    if not MO.on(biz):
+        raise NotFound("page")
+    with db.tx() as conn:
+        me = SF.for_user(conn, biz["id"], _uid(ctx)) if _uid(ctx) else None
+        day = MO.my_day(conn, biz, me["id"]) if me else None
+    return _page(request, ctx, "salon_midia.html", "salon_midia", me=me, day=day, local=_local(biz))
+
+
+@router.get("/salon/turnos/foto/{pid}")
+@_guard
+async def turnos_foto(request: Request, pid: UUID):
+    ctx = _need(request, owner=True)
+    with db.tx() as conn:
+        data, mime = MO.photo(conn, ctx["biz"]["id"], pid)
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff"})

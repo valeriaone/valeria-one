@@ -44,5 +44,6 @@ input,select,textarea{width:100%;font:inherit;padding:11px 14px;border:1px solid
   {% for f in flashes %}<div class="flash {{ f.kind }}" role="status" style="max-width:720px;margin:0 auto 14px">{{ f.raw or _(f.key) }}</div>{% endfor %}
   {% block main %}{% endblock %}
 </main>
+{% block script %}{% endblock %}
 </body>
 </html>

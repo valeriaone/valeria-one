@@ -18,7 +18,13 @@ details{border-top:1px dashed var(--line);padding:6px 0}details summary{cursor:p
 {% if me %}
 <div class="card clock">
   <span class="pill {{ 'here' if cur else '' }}">{{ (T.on_shift ~ ' ' ~ local(cur.in_at).strftime('%H:%M')) if cur else T.off_shift }}</span>
-  <form method="post" action="/salon/turnos/clock"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn big {{ '' if cur else 'dark' }}">{{ T.clock_out if cur else T.clock_in }}</button></form>
+  {% if photo_on %}{#- counter01: the front camera takes her photo, then she's clocked -#}
+  <form method="post" action="/salon/turnos/clock" enctype="multipart/form-data" id="ckf"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="photo" id="ckp" accept="image/*" capture="user" hidden>
+    <button type="button" class="btn big {{ '' if cur else 'dark' }}" onclick="document.getElementById('ckp').click()">{{ T.clock_out if cur else T.clock_in }} · 📷</button></form>
+  <p class="small muted" style="margin:0">{{ T.ct_photo_help }}</p>
+  <script>document.getElementById('ckp').addEventListener('change',function(){if(this.files.length)document.getElementById('ckf').submit()})</script>
+  {% else %}<form method="post" action="/salon/turnos/clock"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn big {{ '' if cur else 'dark' }}">{{ T.clock_out if cur else T.clock_in }}</button></form>{% endif %}
 </div>
 <div class="card"><div class="k">{{ T.my_week }}</div>
   {% for e in mine %}<div class="tr {{ 'void' if e.voided }}"><span>{{ local(e.in_at).strftime('%d/%m') }}</span><span class="small">{{ local(e.in_at).strftime('%H:%M') }}–{{ local(e.out_at).strftime('%H:%M') if e.out_at else T.open_e }}</span><b>{{ '%d:%02d' % (e.minutes // 60, e.minutes % 60) }}</b></div>
@@ -31,6 +37,7 @@ details{border-top:1px dashed var(--line);padding:6px 0}details summary{cursor:p
 <div class="card"><div class="k">{{ T.turnos }}</div>
   {% for e in sh.entries %}<div class="tr {{ 'void' if e.voided }}"><span><b>{{ e.staff_name }}</b> · {{ local(e.in_at).strftime('%d/%m') }}{% if e.forgot %} <span class="pill warn">{{ T.forgot }}</span>{% endif %}</span>
     <span class="small">{{ local(e.in_at).strftime('%H:%M') }}–{{ local(e.out_at).strftime('%H:%M') if e.out_at else T.open_e }}</span><b>{{ '%d:%02d' % (e.minutes // 60, e.minutes % 60) }}</b></div>
+    {% if photo_on %}{% set ph = pics.get(e.id, {}) %}<div style="display:flex;gap:8px;align-items:center;padding:0 0 8px">{% for k in ('in','out') %}{% if ph.get(k) %}<a href="/salon/turnos/foto/{{ ph[k] }}" target="_blank" rel="noopener"><img src="/salon/turnos/foto/{{ ph[k] }}" alt="{{ T.in_at if k == 'in' else T.out_at }}" style="width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--line)"></a>{% elif k == 'in' or e.out_at %}<span class="pill warn">{{ T.in_at if k == 'in' else T.out_at }}: {{ T.ct_nophoto }}</span>{% endif %}{% endfor %}</div>{% endif %}
     {% if not e.voided %}<details><summary>{{ T.fix }}</summary><form method="post" action="/salon/turnos/fix" class="g2"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ e.id }}">
       <div><label>{{ T.in_at }}</label><input name="in_at" type="datetime-local" value="{{ local(e.in_at).strftime('%Y-%m-%dT%H:%M') }}"></div>
       <div><label>{{ T.out_at }}</label><input name="out_at" type="datetime-local" value="{{ local(e.out_at).strftime('%Y-%m-%dT%H:%M') if e.out_at else '' }}"></div>
