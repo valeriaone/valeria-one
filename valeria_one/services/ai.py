@@ -94,7 +94,8 @@ def _facts(conn: Connection, biz: dict) -> str:
     if biz.get("hours"):
         lines.append("Opening hours: " + "; ".join(f"{d} " + ", ".join(f"{a}-{b}" for a, b in v) for d, v in biz["hours"].items()))
     if biz.get("booking_enabled") and biz.get("slug"):
-        lines.append(f"Customers book here: {config.PUBLIC_URL()}/b/{biz['slug']}")
+        base = f"https://{biz['studio_host']}" if biz.get("studio_host") else config.PUBLIC_URL()   # kkprep01: their own address
+        lines.append(f"Customers book here: {base}/b/{biz['slug']}")
     return "\n".join(lines)
 
 

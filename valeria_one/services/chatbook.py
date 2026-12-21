@@ -96,6 +96,7 @@ P = {   # what the conversation says, per language (English fallback)
              "es": "Perdón, no le entendí. Responda con un número, o escriba lo que busca (por ejemplo «corte»). "
                    "Para salir, escriba «salir»."},
     "narrow": {"en": "I found these — which one?", "es": "Encontré estos, ¿cuál le gustaría?"},
+    "kid": {"en": "Who is the visit for? Write the child's name.", "es": "¿Para quién es la cita? Escriba el nombre del niño o niña."},
     "handover": {"en": "I'll pass your message to the team; they'll write to you shortly.",
                  "es": "Le paso su mensaje al equipo; le escriben en un momento."},
     "pick": {"en": "Choose", "es": "Elegir", "pt": "Escolher", "fr": "Choisir", "de": "Auswählen", "fil": "Pumili", "id": "Pilih",
@@ -361,6 +362,8 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
             r = CC.resolve(conn, biz, svc["minutes"], said, now, service=svc, **who(fl))
         if r and r[0] == "at":
             fl = {**fl, "day": r[1].astimezone(tz).date().isoformat(), "start": r[1].isoformat()}
+            if _ask_kid(biz, svcs, fl):                        # kkprep01
+                return reply(say("kid", lang), new_flow={**fl, "step": "kid", "options": [], "expires": expires()})
             if not contact.get("phone"):
                 return reply(say("phone", lang), new_flow={**fl, "step": "phone", "options": [], "expires": expires()})
             return _finish(biz, conv, contact, fl, lang, loc, tz, reply, now, http)
@@ -471,6 +474,17 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
             return reply(CC._t("bkg_party_again", lang).format(max=top), new_flow={**flow, "miss": 1, "expires": expires()})
         flow = {k: v for k, v in flow.items() if k not in ("miss", "loose", "seen")}
         return advance({**flow, "party": n}, svc["name"])
+    if step == "kid":                                          # kkprep01: «Se llama Sofía» → Sofía, then the phone or done
+        from . import salonkids as KS
+        kid = KS.kid_from_text(text)
+        if not kid:
+            if let_through():
+                return "pass"
+            return reply(say("kid", lang), new_flow={**flow, "miss": 1, "expires": expires()})
+        flow = {**{k: v for k, v in flow.items() if k not in ("miss", "loose", "seen")}, "kid": kid}
+        if not (contact.get("phone")):
+            return reply(say("phone", lang), new_flow={**flow, "step": "phone", "options": [], "expires": expires()})
+        return _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http)
     if step == "phone":
         from .. import phones
         try:
@@ -524,6 +538,8 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
         return reply(say("time", lang), o, {**flow, "step": "time", "day": pick["id"], "options": o, "expires": expires()})
     if step == "time":
         flow = {**flow, "start": pick["id"]}
+        if _ask_kid(biz, svcs, flow):                          # kkprep01: a kids' salon asks whose visit it is
+            return reply(say("kid", lang), new_flow={**flow, "step": "kid", "options": [], "expires": expires()})
         if not (contact.get("phone")):
             return reply(say("phone", lang), new_flow={**flow, "step": "phone", "options": [], "expires": expires()})
         return _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http)
@@ -572,6 +588,12 @@ def nudge(business_id: UUID, conversation_id: UUID, http=None, now: datetime | N
     return "handed" if new is None else "asked"
 
 
+def _ask_kid(biz: dict, svcs: list[dict], flow: dict) -> bool:
+    from . import salonkids as KS
+    svc = next((x for x in svcs if str(x["id"]) == flow.get("service")), None)
+    return not flow.get("kid") and bool(svc) and KS.wants_kid(biz, [svc["name"]])
+
+
 def _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http=None) -> str:
     staff = None if flow.get("staff") in (None, "any") else flow["staff"]
     party = int(flow.get("party") or 1)
@@ -581,6 +603,9 @@ def _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http=None) -> s
                           name=contact.get("name") or "—", phone=flow.get("phone") or contact.get("phone") or "", now=now,
                           conversation_id=conv["id"], staff_id=staff, party=party)
             log(conn, biz["id"], "booking.chat", "booking_chat", res["appointment"]["id"], {"conversation_id": str(conv["id"])})
+            if flow.get("kid"):                                # kkprep01: the child of this visit, under the parent
+                from . import salonkids as KS
+                KS.visit_kid_named(conn, biz, "booking_chat", res["appointment"], flow["kid"])
     except Invalid as e:
         if e.field == "starts_at":
             with db.tx() as conn:
@@ -600,6 +625,8 @@ def _finish(biz, conv, contact, flow, lang, loc, tz, reply, now, http=None) -> s
         what += " · " + CC._t("bkg_with", lang).format(name=BK.first_name(res["staff"]))
     if a["party"] > 1:
         what += " · " + CC._t("bkg_for", lang).format(n=a["party"])
+    if flow.get("kid"):
+        what += (" · para " if lang.startswith("es") else " · for ") + flow["kid"]
     from . import bookpay as BP
     money_lines = ""
     if a["deposit_minor"] or a["fee_minor"]:                   # bk01: the deposit's own pay link, and the policy in words

@@ -375,9 +375,23 @@ def handle(business_id: UUID, conversation_id: UUID, now: datetime | None = None
             if not p:
                 return _again(biz, conv, flow, text, lang, http)
             return _rec_result(biz, conv, svcs, flow, p["id"], http)
+        if step == "one_kid":                                  # kkprep01
+            from . import salonkids as KS
+            kid = KS.kid_from_text(text)
+            if not kid:
+                _send(biz, conv, _L("Escriba el nombre del niño o niña, por favor.", "Please write the child's name.", lang), http=http)
+                return "asked"
+            return _book_plan(biz, conv, contact, svcs, {**flow, "kid": kid}, lang, now, http)
         if step == "one_confirm":
             t = _plain(text)
             if t.startswith(("si", "sí", "yes", "ok", "va", "claro")) or t in ("apartar", "yes, book it"):
+                from . import salonkids as KS              # kkprep01: a kids' salon asks whose visit it is first
+                by = {str(x["id"]): x["name"] for x in svcs}
+                if not flow.get("kid") and KS.wants_kid(biz, [by.get(x) for x in flow["plan"]["services"]]):
+                    _set_flow(conversation_id, {**flow, "step": "one_kid", "expires": exp})
+                    _send(biz, conv, _L("¿Para quién es la cita? Escriba el nombre del niño o niña.",
+                                        "Who is the visit for? Write the child's name.", lang), http=http)
+                    return "asked"
                 return _book_plan(biz, conv, contact, svcs, flow, lang, now, http)
             _set_flow(conversation_id, None)
             return "off"                                       # «Cambiar» → the usual step-by-step booking takes it
@@ -506,6 +520,10 @@ def _book_plan(biz, conv, contact, svcs, flow, lang, now, http) -> str:
                     res["appointment"]["deposit_minor"] = None
                 made.append(res)
                 t = t + timedelta(minutes=by[sid]["minutes"])
+            if flow.get("kid"):                                # kkprep01: the child of each visit, under the parent
+                from . import salonkids as KS
+                for r in made:
+                    KS.visit_kid_named(conn, biz, "booking_chat", r["appointment"], flow["kid"])
     except Exception:                                          # noqa: BLE001 — taken meanwhile: nothing half-booked (one transaction)
         _set_flow(conv["id"], None)
         _send(biz, conv, "Ese horario se acaba de ocupar. Escriba «quiero una cita» y le enseño lo que hay libre.", http=http)
@@ -513,7 +531,7 @@ def _book_plan(biz, conv, contact, svcs, flow, lang, now, http) -> str:
     _set_flow(conv["id"], None)
     tz = ZoneInfo(biz["timezone"])
     from babel.dates import format_date, format_time
-    lines = [f"✅ Listo, quedó apartado:"]
+    lines = [f"✅ Listo, quedó apartado" + (f" para {flow['kid']}:" if flow.get("kid") else ":")]
     for r in made:
         a = r["appointment"]
         lines.append(f"• {split_name(r['service']['name'])[1]} · {format_date(a['starts_at'].astimezone(tz), 'EEE d MMM', locale='es')} "

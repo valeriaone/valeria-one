@@ -9,6 +9,7 @@ The first-haircut diploma is a printable page made from the visit (child, date, 
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 from uuid import UUID
 
@@ -109,6 +110,27 @@ def kid_named(conn: Connection, biz: dict, actor: str, contact_id: UUID, name: s
         if k["name"].casefold() == nm.casefold():
             return k
     return save_kid(conn, biz, actor, contact_id, name=nm)
+
+
+# ---------------------------------------------------------------- kkprep01: the child's name in the WhatsApp booking chat
+_GROWN = re.compile(r"\b(pap[aá]|adult[oa]s?|dad)\b", re.I)
+_LEAD = re.compile(r"^(?:(?:hola|buenas|ok|s[ií])[,.!\s]+)?(?:(?:es|ser[aá])\s+)?(?:para\s+)?(?:mi\s+(?:hij[oa]|niñ[oa]|nen[ae]|beb[eé]|peque(?:ñ[oa])?)\s*,?\s*)?"
+                   r"(?:(?:que\s+)?se\s+llama|el\s+nombre\s+es|su\s+nombre\s+es|nombre\s*:|my\s+(?:son|daughter|kid)(?:'s\s+name)?\s*(?:is)?|(?:it'?s\s+)?for)?\s*", re.I)
+
+
+def wants_kid(biz: dict | None, service_names) -> bool:
+    """Ask the child's name when this is a kids' salon and the visit isn't only for a grown-up (corte papá, adulto)."""
+    names = [n for n in (service_names or []) if n]
+    return on(biz) and bool(names) and not all(_GROWN.search(n) for n in names)
+
+
+def kid_from_text(text: str) -> str:
+    """«Se llama Sofía, tiene 5 años» → «Sofía». '' when there is no name in it."""
+    t = " ".join((text or "").split()).strip(" .!¡¿?")
+    t = _LEAD.sub("", t, count=1)
+    t = re.split(r"[,;.\n(]|\s+(?:y|tiene|de|and|is|has|age)\s+|\d", t, maxsplit=1)[0].strip(" .!¡¿?\"'")
+    words = [w for w in t.split() if w.isalpha() or "-" in w][:3]
+    return " ".join(w[:1].upper() + w[1:] for w in words)[:60]
 
 
 # ---------------------------------------------------------------- which child a visit is for
