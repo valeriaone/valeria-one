@@ -213,3 +213,32 @@ def test_store_answers_are_capped_per_hour():
     biz, gw, net = setup()
     out = [say(gw, net, f"precio del rubor {i}") for i in range(8)]
     assert out.count("store:answered") == SL.MAX_PER_HOUR
+
+
+class StoreMeta(StoreNet):
+    """StoreNet + the Page's Messenger send API (same shape Instagram DMs use: _MessengerLike)."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.fb = []
+
+    def __call__(self, req: httpx.Request):
+        if "graph.facebook.com" in str(req.url) and req.url.path.endswith("/me/messages"):
+            self.fb.append(json.loads(req.content))
+            return httpx.Response(200, json={"recipient_id": self.fb[-1]["recipient"]["id"], "message_id": f"m_out_{len(self.fb)}"})
+        return super().__call__(req)
+
+
+def test_messenger_customers_get_the_same_store_answers():
+    """Phase 3: Instagram DMs and Messenger land in the same inbox and get the same store answers."""
+    from test_mkt01 import APP_SECRET, fb_in
+    from valeria_one.services import inbox as X
+    biz, gw, net = setup()
+    with db.tx() as conn:
+        fb = X.connect(conn, biz, "t", channel="messenger", name="Valé Belleza",
+                       cfg={"page_id": "PAGE1", "page_token": "page-token", "app_secret": APP_SECRET, "verify_token": "vt"})
+    meta = StoreMeta()
+    st, out = fb_in(fb, "PSID-77", "¿cuánto cuesta el rubor?", net=meta)
+    assert out == ["store:answered"], out
+    sent = [m["message"].get("text", "") for m in meta.fb if m["recipient"]["id"] == "PSID-77"]
+    assert sent and "$185" in sent[-1] and RUBOR["url"] in sent[-1]
