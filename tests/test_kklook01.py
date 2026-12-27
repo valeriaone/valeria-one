@@ -29,7 +29,8 @@ def test_kool_kidz_wears_its_look_and_mark_on_sign_in_and_salon_admin(client):
     from valeria_one.api import app
     anon = TestClient(app, raise_server_exceptions=False, base_url="https://testserver")
     t = anon.get("/login", headers=h).text
-    assert 'class="kkmark lg"' in t and "data-house','kk'" in t and "<animate" in t and "KOOL KIDZ by Valé" in t
+    assert 'class="kkmark lg"' in t and "data-house','kk'" in t and "<animate" in t and "KOOL KIDZ Plus by Valé" in t   # kkplus01 12-27: renamed
+    assert re.search(r'Z</b><span class="kkpl"><span class="kks"></span><b[^>]*>P</b><b[^>]*>L</b><b[^>]*>U</b><b[^>]*>S</b>', t), "PLUS after KIDZ"
 
 
 def test_vale_belleza_and_other_salons_unchanged(client):
