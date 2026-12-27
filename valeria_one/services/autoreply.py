@@ -3,7 +3,8 @@
 A customer: a voice note is written down first (with the business's own AI); an answer to a reminder ("1" / "2")
 is handled next; then a booking under way in this chat (times offered, a question asked, "can we do 7 instead?" /
 "cancel" for a booking made here — sch01); then a Facebook Marketplace buyer (services/marketplace.py: the item's own
-answer, the owner told); then a request to book; otherwise the business's AI answers
+answer, the owner told); then a request to book; then the business's own online store when connected (stl01:
+products, prices, orders from the store's tools); otherwise the business's AI answers
 if it is on 'auto' — and when it hands the chat to a person, the owner is asked on their chat. Without AI (or when
 it fails), the owner's 24/7 rule answers, when switched on; when nothing answered and the business is closed, the
 away message (wati01, services/away.py). "Valeria, stop" pauses the AI, the rule answers and the away message
@@ -45,6 +46,10 @@ def respond(business_id: UUID, conversation_id: UUID, http=None) -> str:
     if r not in ("off", "not_booking"):
         _voice_back(business_id, conversation_id, http)
         return "booking:" + r
+    from . import storelink
+    r = storelink.respond(business_id, conversation_id, http)   # stl01: the business's own online store (products, orders)
+    if r not in ("off", "down", "limit"):
+        return "store:" + r
     with db.tx() as conn:
         stopped = OW.paused(conn, business_id)
     if stopped:
