@@ -175,8 +175,8 @@ def test_the_theme_switch_is_one_button_with_one_icon(client, mk):
         t = client.get(path, headers={"Accept-Language": "en-US"}).text
         btns = re.findall(r'<button type="button" class="vsw" data-mode aria-pressed="true" aria-label="[^"]+"[^>]*>(.*?)</button>', t, re.S)
         assert btns, path
-        want = '<span class="lt">CL</span><span class="dk">OS</span>' if 'lang="es"' in t else '<span class="lt">LT</span><span class="dk">DK</span>'
-        assert all(b == want for b in btns), path   # ltdk01: names the other look · ltdk05: CL / OS in Spanish, LT / DK in English
+        want = '<span class="lt">CL</span><span class="dk">OS</span>' if re.search(r'<html lang="es', t) else '<span class="lt">LT</span><span class="dk">DK</span>'
+        assert all(b == want for b in btns), (path, re.search(r"<html lang=\"[^\"]*\"", t).group(0), btns)   # ltdk01: names the other look · ltdk05: CL / OS in Spanish, LT / DK in English
     static = Path(__file__).resolve().parent.parent / "valeria_one" / "web" / "static"
     for name in ("mk.css", "vo.css"):
         css = (static / name).read_text()
