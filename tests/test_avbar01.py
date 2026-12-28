@@ -37,7 +37,7 @@ def test_her_office_shows_one_language_button_and_ltdk(client):
         assert page.status_code == 200, path
         assert _lang_bits(page.text) == (True, False, True), path
         assert 'value="en"' in page.text and 'value="es"' not in page.text and 'value="fr"' not in page.text and "bulb" not in page.text, path
-        assert '<span class="lt">LT</span><span class="dk">DK</span>' in page.text, path
+        assert ('<span class="lt">CL</span><span class="dk">OS</span>' if 'lang="es"' in page.text else '<span class="lt">LT</span><span class="dk">DK</span>') in page.text, path   # ltdk05
     login = _client().get("/login").text
     assert _lang_bits(login) == (True, False, True) and "bulb" not in login
 

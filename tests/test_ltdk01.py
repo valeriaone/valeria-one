@@ -22,7 +22,7 @@ def test_sign_in_opens_spanish_for_an_english_browser_with_one_button_ltdk_and_a
     page = client.get("/login", headers={"Accept-Language": "en-US,en;q=0.9"}).text
     assert 'lang="es"' in page
     assert _switch(page) == ["en"] and "|" not in page.split('class="hlang"')[1].split("</")[0]
-    assert '<span class="lt">LT</span><span class="dk">DK</span>' in page and 'class="half"' not in page
+    assert '<span class="lt">CL</span><span class="dk">OS</span>' in page and 'class="half"' not in page   # ltdk05: Spanish = CL/OS
     assert 'class="door"' in page and "M9 21H5" in page and 'href="/"' in page.split('class="door"')[0][-120:]
 
 
@@ -33,6 +33,7 @@ def test_after_picking_english_the_button_offers_spanish(client, monkeypatch):
     client.post("/lang", data={"csrf": tok, "code": "en"}, follow_redirects=False)
     page = client.get("/login").text
     assert 'lang="en"' in page and _switch(page) == ["es"]
+    assert '<span class="lt">LT</span><span class="dk">DK</span>' in page                                   # ltdk05: English = LT/DK
 
 
 def test_the_name_on_a_business_sign_in_goes_back_to_its_website(client):

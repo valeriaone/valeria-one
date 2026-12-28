@@ -74,7 +74,7 @@ input,select,textarea{width:100%;font:inherit;padding:11px 14px;border:1px solid
   <div class="foot">
     {#- ltdk03 (Tad 12-28 standard): ONE language button naming the other, LT/DK, the door to sign out -#}
     <form method="post" action="/lang/{{ 'en' if lang == 'es' else 'es' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ic" lang="{{ 'en' if lang == 'es' else 'es' }}">{{ T.lang }}</button></form>
-    <button type="button" class="ic vsw" data-mode aria-pressed="false" aria-label="{{ 'Light / dark' if lang == 'en' else 'Claro / oscuro' }}"><span class="lt">LT</span><span class="dk">DK</span></button>
+    <button type="button" class="ic vsw" data-mode aria-pressed="false" aria-label="{{ 'Light / dark' if lang == 'en' else 'Claro / oscuro' }}"><span class="lt">{{ 'CL' if lang == 'es' else 'LT' }}</span><span class="dk">{{ 'OS' if lang == 'es' else 'DK' }}</span></button>
     {% if counter %}<a href="/mostrador/salir" style="border:1px solid var(--line);border-radius:999px;padding:8px 14px;text-decoration:none">{{ T.ct_done }}</a>{#- counter01: back to the names, never the sign-in -#}
     {% else %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ic" title="{{ T.signout }}" aria-label="{{ T.signout }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></form>{% endif %}
   </div>
