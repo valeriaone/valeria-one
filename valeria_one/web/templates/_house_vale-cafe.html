@@ -1,0 +1,27 @@
+{#- valecafe08 (Tad 12-28 «doesnt match the whole website layout»): at Valé Café's own address its sign-in + office wear the website
+    (valecafe.valai.mx): cream paper, ink, Valé green; Italiana titles, Jost text, the script «Valé». Light by default (the website is
+    light), OS/DK = the dark Valé look. Included only at its own address. -#}
+<link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@400;500;600;700&family=Mrs+Saint+Delafield&display=swap" rel="stylesheet">
+<script>(function(r){r.setAttribute('data-house','vc');var t=null;try{t=localStorage.getItem('vo-theme')}catch(e){}
+r.setAttribute('data-theme',t==='dark'?'dark':'light')})(document.documentElement)</script>
+<meta name="theme-color" content="#FBF5EC">
+<style>
+html[data-house="vc"]{color-scheme:light;
+  --bg:#FBF5EC;--bg2:#F4ECE1;--panel:#FFFCF7;--panel2:#F8F1E7;--soft:#F1E7DA;--line:#E2D5C4;--line2:#CDBCA8;
+  --ink:#2B2622;--muted:#6E6259;--c1:#384443;--c2:#384443;--brand:#384443;--brand-ink:#FBF5EC;--btn-ink:#FBF5EC;--gold:#8a7a5c;
+  --glow:transparent;--glow2:transparent;--ok:#5f7a5a;--warn:#a07a2c;--bad:#9b2c2c;--in:#F1E7DA;--out:#384443;--out-ink:#FBF5EC;
+  --shadow:0 18px 40px -30px rgba(43,38,34,.35);--field:#FFFFFF;--hover:#F1E7DA;
+  --display:Italiana,Georgia,serif;--body:Jost,system-ui,-apple-system,"Segoe UI",sans-serif;--grad:linear-gradient(#384443,#384443)}
+html[data-house="vc"][data-theme="dark"]{color-scheme:dark;--bg:#1a1715;--bg2:#221e1b;--panel:#2a2521;--panel2:#25211e;--soft:#332d28;--line:#3d352f;--line2:#544a41;
+  --ink:#F1E9DF;--muted:#bcae9f;--c1:#C9CBA7;--c2:#C9CBA7;--brand:#C9CBA7;--brand-ink:#1a1715;--btn-ink:#1a1715;--ok:#9fb59a;--bad:#f08a8a;--in:#332d28;--out:#C9CBA7;--out-ink:#1a1715;
+  --field:#1f1b18;--hover:#332d28;--shadow:0 18px 40px -30px rgba(0,0,0,.7)}
+html[data-house="vc"]:not(#vo) body{background:var(--bg);color:var(--ink);font:400 15px/1.55 var(--body)}
+html[data-house="vc"]:not(#vo) body.vo::before{display:none}
+html[data-house="vc"]:not(#vo) body.vo,html[data-house="vc"]:not(#vo) body.branded{background:var(--bg)}
+html[data-house="vc"]:not(#vo) h1,html[data-house="vc"]:not(#vo) h2,html[data-house="vc"]:not(#vo) h3{font-family:var(--display);font-weight:400;text-transform:uppercase;letter-spacing:.06em;color:var(--ink)}
+html[data-house="vc"]:not(#vo) .btn,html[data-house="vc"]:not(#vo) button[type=submit]{border-radius:999px;font-weight:600;letter-spacing:.03em}
+html[data-house="vc"]:not(#vo) input,html[data-house="vc"]:not(#vo) select{background:var(--field);color:var(--ink);border-color:var(--line2)}
+html[data-house="vc"]:not(#vo) a{color:var(--c1)}
+html[data-house="vc"]:not(#vo) .vcmark{color:var(--c1)}
+html[data-house="vc"]:not(#vo) .hkick{display:block;margin-top:10px;color:var(--muted);font-size:12px;letter-spacing:.24em;text-transform:uppercase}
+</style>

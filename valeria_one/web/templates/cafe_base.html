@@ -19,7 +19,7 @@ a{color:inherit}
 .side a.nv{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;text-decoration:none;font-weight:600}
 .side a.nv:hover{background:rgba(255,255,255,.06)}.side a.nv.on{background:var(--mus);color:var(--ink)}
 .side .foot{margin-top:auto;display:flex;gap:8px;padding:0 6px}
-.foot button,.mlang button{font:600 13px Inter,sans-serif;background:none;border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;color:var(--w);min-height:40px}
+.foot button,.mlang button,.mctl button{font:600 13px Inter,sans-serif;background:none;border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;color:var(--w);min-height:40px}
 main{flex:1;min-width:0;padding:28px 34px 110px}
 .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px;margin-bottom:20px}
 .top h1{margin:0;font-size:clamp(30px,4vw,44px)}
@@ -43,38 +43,49 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--org)
 .muted{color:var(--mut)}.small{font-size:13px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.foot form,.mctl form{margin:0}.foot .ic,.mctl .ic{display:inline-grid;place-items:center;min-width:40px;height:40px;padding:0 10px;letter-spacing:.08em}
+.foot svg,.mctl svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+.vsw{display:none!important}.vsw .lt,.vsw[aria-pressed="true"] .dk{display:none}.vsw[aria-pressed="true"] .lt{display:inline}
+.mctl{display:none}
 .tabbar{display:none}
 .mbrand{display:none}
 .brand .dpmark{font-size:17px}
 :focus-visible{outline:3px solid var(--mus);outline-offset:2px}
 @media (max-width:860px){.side{display:none}main{padding:18px 14px 100px}
- .mbrand{display:flex;align-items:center;justify-content:center;padding:6px 0 14px;margin:-4px 0 10px;border-bottom:1px solid var(--line)}.mbrand .u{font-size:20px}
+ .mbrand{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0 14px;margin:-4px 0 10px;border-bottom:1px solid var(--line)}.mbrand .u{font-size:20px}
  .tabbar{display:flex;overflow-x:auto;scrollbar-width:none;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg2);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
  .tabbar a{flex:1 0 64px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:14px;text-decoration:none;font-size:12px;font-weight:700}
  .tabbar a.on{background:var(--mus);color:var(--ink)}.tabbar b{font-size:18px;line-height:1}
+ .mctl{display:flex;gap:6px;align-items:center}.mctl .ic{min-width:36px;height:36px;padding:0 8px;font-size:12px}
  .grid2{grid-template-columns:1fr}}
 {% block style %}{% endblock %}
 </style>
+{% if house %}{% include '_cafe_' ~ house ~ '.html' ignore missing %}{% endif %}{#- valecafe08: a café's admin in its own website's look, when it has one -#}
 </head>
 <body>
+{%- macro ctl() -%}
+    {#- valecafe08 (Tad 12-28 standard on every page): ONE language button naming the other, CL/OS (shown when the café's look has both), the door to sign out -#}
+    <form method="post" action="/lang/{{ 'en' if lang == 'es' else 'es' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ic" lang="{{ 'en' if lang == 'es' else 'es' }}">{{ T.lang }}</button></form>
+    <button type="button" class="ic vsw" data-mode aria-pressed="false" aria-label="{{ 'Light / dark' if lang == 'en' else 'Claro / oscuro' }}"><span class="lt">{{ 'CL' if lang == 'es' else 'LT' }}</span><span class="dk">{{ 'OS' if lang == 'es' else 'DK' }}</span></button>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ic" title="{{ T.signout }}" aria-label="{{ T.signout }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></form>
+{%- endmacro -%}
 {% set NAV = [('cafe_pedidos','/cafe','☕','pedidos',0),('cafe_caja','/cafe/caja','$','caja',0),('cafe_menu','/cafe/menu','☰','menu',1),('cafe_clientes','/cafe/clientes','♥','clientes',0),('cafe_gastos','/cafe/gastos','−','gastos',0),('cafe_turnos','/cafe/turnos','◷','turnos',0),('cafe_corte','/cafe/corte','▤','corte',0),('cafe_equipo','/cafe/equipo','✦','equipo',1)] %}
 <div class="shell">
 <aside class="side">
   {% if house %}<div class="brand">{% include '_house_' ~ house ~ '_mark.html' %}</div>{% else %}<div class="brand u">{{ biz.name }}</div>{% endif %}
   {% for pg, href, ic, key, own in NAV if not own or role == 'owner' %}<a class="nv {{ 'on' if page == pg }}" href="{{ href }}"><span aria-hidden="true" style="width:18px;text-align:center">{{ ic }}</span> {{ T[key] }}</a>{% endfor %}
-  <div class="foot">
-    <form method="post" action="/lang/{{ 'en' if lang == 'es' else 'es' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ T.lang }}</button></form>
-    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ T.signout }}</button></form>
-  </div>
+  <div class="foot">{{ ctl() }}</div>
 </aside>
 <main>
-  <div class="mbrand">{% if house %}{% include '_house_' ~ house ~ '_mark.html' %}{% else %}<span class="u">{{ biz.name }}</span>{% endif %}</div>
+  <div class="mbrand">{% if house %}{% include '_house_' ~ house ~ '_mark.html' %}{% else %}<span class="u">{{ biz.name }}</span>{% endif %}<div class="mctl">{{ ctl() }}</div></div>
   <div class="row mlang" style="justify-content:space-between;margin-bottom:10px">{% block mtop %}{% endblock %}</div>
   {% for f in flashes %}<div class="flash {{ f.kind }}" role="status">{{ f.raw or _(f.key) }}</div>{% endfor %}
   {% block main %}{% endblock %}
 </main>
 </div>
 <nav class="tabbar" aria-label="Menú">{% for pg, href, ic, key, own in NAV if not own or role == 'owner' %}<a class="{{ 'on' if page == pg }}" href="{{ href }}"><b aria-hidden="true">{{ ic }}</b>{{ T[key] }}</a>{% endfor %}</nav>
+<script>(function(){var R=document.documentElement,sync=function(){[].forEach.call(document.querySelectorAll('.vsw[data-mode]'),function(b){b.setAttribute('aria-pressed',R.getAttribute('data-theme')==='dark'?'true':'false')})};
+sync();document.addEventListener('click',function(e){if(!e.target.closest('.vsw[data-mode]'))return;var n=R.getAttribute('data-theme')==='dark'?'light':'dark';R.setAttribute('data-theme',n);try{localStorage.setItem('vo-theme',n)}catch(_){}sync()})})();</script>
 {% block script %}{% endblock %}
 </body>
 </html>

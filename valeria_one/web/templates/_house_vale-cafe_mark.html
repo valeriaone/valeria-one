@@ -1,0 +1,10 @@
+{#- valecafe08: Valé Café's mark — the script «Valé» (Mrs Saint Delafield) over «CAFÉ» in Italiana caps, like valecafe.valai.mx.
+    Self-contained (its own fonts + style) so the sign-in page and the café admin can both include it. -#}
+<span class="vcmark{{ ' lg' if big }}" aria-label="Valé Café"><span class="vcv">Valé</span><span class="vcc">Café</span></span>
+<style>
+.vcmark{display:inline-flex;flex-direction:column;align-items:center;line-height:1;color:var(--vc-green,#384443);text-decoration:none;white-space:nowrap}
+.vcmark .vcv{font:400 44px/0.9 "Mrs Saint Delafield",cursive}
+.vcmark .vcc{font:400 13px/1 Italiana,Georgia,serif;letter-spacing:.42em;margin:2px -.42em 0 0;text-transform:uppercase;color:var(--vc-ink,#2B2622)}
+.vcmark.lg .vcv{font-size:72px}.vcmark.lg .vcc{font-size:18px}
+html[data-theme="dark"] .vcmark{--vc-green:#C9CBA7;--vc-ink:#F1E9DF}
+</style>

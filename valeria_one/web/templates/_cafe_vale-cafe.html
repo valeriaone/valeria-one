@@ -1,0 +1,47 @@
+{#- valecafe08 (Tad 12-28 «/cafe looks like shit, doesnt match the whole website layout»): Valé Café's admin in its website's look —
+    cream paper, ink, Valé green, Italiana titles, Jost text, quiet cards; light by default, CL/OS → the dark Valé look. -#}
+<link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@400;500;600;700&family=Mrs+Saint+Delafield&display=swap" rel="stylesheet">
+<script>(function(r){var t=null;try{t=localStorage.getItem('vo-theme')}catch(e){}r.setAttribute('data-theme',t==='dark'?'dark':'light')})(document.documentElement)</script>
+<style>
+:root{--bg:#FBF5EC;--bg2:#F4ECE1;--card:#FFFCF7;--ink:#2B2622;--w:#2B2622;--mut:#6E6259;--m2:#6E6259;--line:#E2D5C4;--org:#384443;--mus:#384443;--pink:#384443;--ok:#5f7a5a;--bad:#9b2c2c;--on:#FBF5EC;--field:#FFFFFF}
+html[data-theme="dark"]{--bg:#1a1715;--bg2:#221e1b;--card:#2a2521;--ink:#F1E9DF;--w:#F1E9DF;--mut:#bcae9f;--m2:#bcae9f;--line:#3d352f;--org:#C9CBA7;--mus:#C9CBA7;--pink:#C9CBA7;--ok:#9fb59a;--bad:#f08a8a;--on:#1a1715;--field:#1f1b18}
+body{background:var(--bg);color:var(--w);font:400 15px/1.55 Jost,system-ui,sans-serif}
+.u{font-family:Italiana,Georgia,serif;font-weight:400;text-transform:uppercase;letter-spacing:.06em;line-height:1.05}
+.side{background:var(--bg2);border-right:1px solid var(--line)}
+.side a.nv{font-weight:500;border-radius:999px}
+.side a.nv:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.side a.nv.on{background:var(--ink);color:var(--bg)}
+.brand{display:flex;justify-content:center;margin:0 8px 26px}
+.mbrand .vcmark .vcv{font-size:34px}.mbrand .vcmark .vcc{font-size:11px}
+.foot button,.mlang button,.mctl button{font:500 12px Jost,sans-serif;border:1px solid var(--line);color:var(--ink)}
+.vsw{display:inline-grid!important}
+.top h1{font-size:clamp(32px,4vw,46px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 1px 0 rgba(43,38,34,.03)}
+.card.lt{background:var(--card);color:var(--ink);border-color:var(--line)}
+.btn{font:600 14px Jost,sans-serif;letter-spacing:.03em}
+.btn.mus,.btn.org{background:var(--mus);border-color:var(--mus);color:var(--on)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:var(--on)}
+.btn.ghost{border-color:var(--line)}
+.pill{background:color-mix(in srgb,var(--ink) 8%,transparent);font-weight:600}
+.pill.nuevo{background:var(--mus);color:var(--on)}.pill.preparando{background:#d9c9a3;color:#2B2622}.pill.listo,.pill.paid{background:var(--ok);color:var(--on)}
+.pill.unpaid{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.k{font-weight:600;letter-spacing:.16em}
+label{font-weight:600;letter-spacing:.12em}
+input,select,textarea{border:1.5px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink)}
+.card.lt input,.card.lt select,.card.lt textarea{background:var(--field);color:var(--ink);border-color:var(--line)}
+input[type=checkbox]{accent-color:var(--mus)}
+.flash{background:var(--ok);color:var(--on)}
+:focus-visible{outline-color:var(--mus)}
+.tabbar{background:var(--bg2);border-top:1px solid var(--line)}
+.tabbar a.on{background:var(--ink);color:var(--bg)}
+.mbrand{border-bottom-color:var(--line)}
+.it .th,.pl img,.pl .ph,.tile .im,.ph{background-color:var(--bg2)}
+/* page parts that carried De Pinta's fonts / pressed colours */
+.big,.mt b{font:600 24px/1.2 Jost,sans-serif;letter-spacing:.01em}
+.tabs button,.pays button,.tg button,dialog .ch button{font:500 14px Jost,sans-serif;color:var(--ink)}
+.tabs button,.tg button{border-color:var(--line)}
+.tabs button[aria-pressed=true],.pays button[aria-pressed=true],.tg button[aria-pressed=true],dialog .ch button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+dialog .ch button{background:var(--field);border-color:var(--line)}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px}
+.tabbar a{font:500 12px Jost,sans-serif}.tabbar b{font-weight:400}
+</style>
