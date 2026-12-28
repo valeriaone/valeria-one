@@ -33,3 +33,14 @@ def test_after_picking_english_the_button_offers_spanish(client, monkeypatch):
     client.post("/lang", data={"csrf": tok, "code": "en"}, follow_redirects=False)
     page = client.get("/login").text
     assert 'lang="en"' in page and _switch(page) == ["es"]
+
+
+def test_the_name_on_a_business_sign_in_goes_back_to_its_website(client):
+    """ltdk01b (Tad 12-28 «if i click on Valé Belleza should take me back to website … all logins»): on the business's own
+    address the name/mark links to «/» (its website) and so does the door."""
+    from test_avfocus01 import _client, _studio
+    _studio(client)
+    own = _client().get("/login").text
+    m = re.search(r'<a href="/" class="brand-home"[^>]*>(.*?)</a>', own, re.S)
+    assert m and "hkick" in m.group(1), own[:300]                                  # her mark + «Oficina» are the link
+    assert re.search(r'<a href="/" class="door"', own)
