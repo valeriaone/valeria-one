@@ -25,7 +25,7 @@ def _events(biz_id, kind=None):
 
 def test_start_page_in_english_and_spanish(client):
     _house()
-    r = client.get("/start", headers={"Accept-Language": "en-US"})
+    r = client.get("/start?hl=en", headers={"Accept-Language": "en-US"})          # ltdk01: English is picked, never the browser
     assert r.status_code == 200 and "I take care of your customers" in r.text and "/signup" in r.text
     assert "The offer: everything free" in r.text and "/w/valeria-one/assistant.js" in r.text
     assert '<img src="/assistant-face.jpg"' in r.text                              # vface01: her face, not «V»

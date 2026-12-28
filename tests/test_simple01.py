@@ -1,5 +1,6 @@
 """simple01 (v0.40.0): money first on the home page, «free · no card · what's next» at the yes moment, a simpler office."""
 import re
+from conftest import chose  # ltdk01
 
 from valeria_one.services.leads import channel_name
 from valeria_one.web import world
@@ -21,7 +22,7 @@ def test_the_home_page_leads_with_money_in_spanish_and_english(client, monkeypat
 
 
 def test_sign_up_says_free_no_card_and_what_happens_next(client):
-    page = client.get("/signup", headers={"Accept-Language": "es-MX"}).text
+    page = chose(client, "es").get("/signup", headers={"Accept-Language": "es-MX"}).text   # ltdk01: a reader who picked Spanish
     assert "su-next" in page and "Sin contraseñas." in page
 
 
