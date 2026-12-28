@@ -1,8 +1,8 @@
 {#- cafe04: at De Pinta con Valé's own address its sign-in wears the website (depinta.valai.mx): aubergine, sofa orange, mustard,
     hot pink; Unbounded titles, Inter text, Great Vibes for «Valé». Always dark (the website is dark). Included only at its own address. -#}
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800;900&family=Inter:wght@400;500;600;700&family=Great+Vibes&display=swap" rel="stylesheet">
-<script>(function(r){r.setAttribute('data-house','dp');r.setAttribute('data-def','dark');r.setAttribute('data-theme','dark');
-try{localStorage.removeItem('vo-theme')}catch(e){}})(document.documentElement)</script>
+<script>(function(r){r.setAttribute('data-house','dp');r.setAttribute('data-def','dark');var t=null;try{t=localStorage.getItem('vo-theme')}catch(e){}
+r.setAttribute('data-theme',t==='light'?'light':'dark')})(document.documentElement)</script>{#- ltdk03: dark by default (the website is dark), LT = the light De Pinta -#}
 <meta name="theme-color" content="#1d1020">
 <style>
 html[data-house="dp"]{color-scheme:dark;
@@ -19,4 +19,12 @@ html[data-house="dp"]:not(#vo) .btn,html[data-house="dp"]:not(#vo) button[type=s
 html[data-house="dp"]:not(#vo) input,html[data-house="dp"]:not(#vo) select{background:var(--field);color:var(--ink);border-color:var(--line2)}
 html[data-house="dp"]:not(#vo) a{color:#ffc23d}
 html[data-house="dp"]:not(#vo) .hkick{display:block;margin-top:10px;color:var(--muted);font-size:13px;letter-spacing:.04em}
+
+/* ltdk03 (Tad 12-28 «LT» on every page): the light De Pinta — cream, aubergine ink, the same mustard + orange */
+html[data-house="dp"][data-theme="light"]:not(#vo){color-scheme:light;--bg:#fff6ea;--bg2:#f3e6d6;--panel:#ffffff;--panel2:#fbf1e4;--soft:#f3e6d6;--line:rgba(29,16,32,.14);--line2:rgba(29,16,32,.28);
+  --ink:#1d1020;--muted:#6d5b6b;--field:#ffffff;--hover:#f3e6d6;--in:#f3e6d6;--shadow:0 18px 40px -30px rgba(29,16,32,.35)}
+html[data-house="dp"][data-theme="light"]:not(#vo) body.vo,html[data-house="dp"][data-theme="light"]:not(#vo) body.branded{background:radial-gradient(60vmax 60vmax at 90% -10%,rgba(255,107,26,.18),transparent 60%),radial-gradient(50vmax 50vmax at -10% 110%,rgba(138,63,181,.14),transparent 60%),var(--bg)}
+html[data-house="dp"][data-theme="light"]:not(#vo) a{color:#b5470f}
+html[data-house="dp"][data-theme="light"]:not(#vo) .dpmark{color:#1d1020}
+html[data-house="dp"][data-theme="light"]:not(#vo) .side a.nv{color:#1d1020}html[data-house="dp"][data-theme="light"]:not(#vo) .side a.nv.on{color:#fff6ea}
 </style>

@@ -1,8 +1,8 @@
 {#- kklook01: at KOOL KIDZ's own address (koolkidz.valai.mx) its sign-in and salon admin wear the website: their orange #E29E3B,
     pink / green / yellow / purple / blue, Baloo 2 titles, Nunito text, Great Vibes «Valé». Light. Included only at its own address. -#}
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&family=Great+Vibes&display=swap" rel="stylesheet">
-<script>(function(r){r.setAttribute('data-house','kk');r.setAttribute('data-def','light');r.setAttribute('data-theme','light');
-try{localStorage.removeItem('vo-theme')}catch(e){}})(document.documentElement)</script>
+<script>(function(r){r.setAttribute('data-house','kk');r.setAttribute('data-def','light');var t=null;try{t=localStorage.getItem('vo-theme')}catch(e){}
+r.setAttribute('data-theme',t==='dark'?'dark':'light')})(document.documentElement)</script>{#- ltdk03: light by default, DK = the dark KOOL KIDZ look -#}
 <meta name="theme-color" content="#E29E3B">
 <style>
 html[data-house="kk"]{color-scheme:light;
@@ -32,6 +32,17 @@ html[data-house="kk"]:not(#vo) .card{border:2px solid #2B2140;border-radius:22px
 html[data-house="kk"]:not(#vo) .btn.dark{background:#2B2140;color:#fff;border-color:#2B2140}
 html[data-house="kk"]:not(#vo) .btn.acc{background:#E2479A;border-color:#2B2140;color:#fff}
 html[data-house="kk"]:not(#vo) .k,html[data-house="kk"]:not(#vo) label{letter-spacing:1px}
+
+/* ltdk03 (Tad 12-28 «DK» on every page): the dark KOOL KIDZ office — same colours, night background, light ink */
+html[data-house="kk"][data-theme="dark"]:not(#vo){color-scheme:dark;--bg:#17112a;--bg2:#1e1632;--panel:#231a3a;--panel2:#1e1632;--soft:#2b2146;--line:rgba(243,234,246,.16);--line2:rgba(243,234,246,.3);
+  --ink:#F3EAF6;--muted:#c7b8d6;--field:#17112a;--hover:#2b2146;--in:#2b2146;--shadow:0 6px 0 #0b0716;
+  --cream:#17112a;--sand:#231a3a;--card:#231a3a;--blush:#4a2a3e;--sage:#1f3a28}
+html[data-house="kk"][data-theme="dark"]:not(#vo) body{background:var(--bg);color:var(--ink)}
+html[data-house="kk"][data-theme="dark"]:not(#vo) a{color:#F59BCB}html[data-house="kk"][data-theme="dark"]:not(#vo) .hkick{color:#F3EAF6}
+html[data-house="kk"][data-theme="dark"]:not(#vo) .card{border-color:#F3EAF6;box-shadow:0 4px 0 #0b0716}
+html[data-house="kk"][data-theme="dark"]:not(#vo) .side .foot button{background:#231a3a;color:#F3EAF6;border-color:#2B2140}
+html[data-house="kk"][data-theme="dark"]:not(#vo) .btn.dark{background:#F3EAF6;color:#17112a;border-color:#2B2140}
+html[data-house="kk"][data-theme="dark"]:not(#vo) input,html[data-house="kk"][data-theme="dark"]:not(#vo) select,html[data-house="kk"][data-theme="dark"]:not(#vo) textarea{background:var(--field);color:var(--ink)}
 </style>
 
 {#- kkoffanim01 (Tad «usm go add more animations to the office»): motion for KOOL KIDZ's own sign-in + salon admin only -#}
