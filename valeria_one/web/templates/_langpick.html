@@ -1,5 +1,6 @@
-{#- enes01 (Tad 2026-12-12 «en es … to our websites all»): English | Spanish only, everywhere — the 11-language list is gone
-    from sight (pages in other languages still open by address / browser). Posts to /lang like the old picker. -#}
+{#- ltdk01 (Tad 2026-12-28 «default language ES, language selection shows opposite»): ONE button that names the OTHER
+    language (in Spanish → EN, in English → ES). Spanish is the default. Posts to /lang like before. -#}
+{%- set _to = 'es' if lang == 'en' else 'en' -%}
 <form method="post" action="/lang" class="hlang" aria-label="Language"><input type="hidden" name="csrf" value="{{ csrf }}">
-  <button name="code" value="en" class="{{ 'on' if lang == 'en' }}" aria-pressed="{{ 'true' if lang == 'en' else 'false' }}">EN</button><span aria-hidden="true">|</span><button name="code" value="es" class="{{ 'on' if lang == 'es' }}" aria-pressed="{{ 'true' if lang == 'es' else 'false' }}">ES</button>
+  <button name="code" value="{{ _to }}" lang="{{ _to }}" title="{{ 'Español' if _to == 'es' else 'English' }}">{{ _to|upper }}</button>
 </form>

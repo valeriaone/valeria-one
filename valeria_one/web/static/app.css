@@ -497,6 +497,9 @@ details.card summary{cursor:pointer;list-style:none} details.card summary img{wi
 .mb-r{display:inline-flex;align-items:center;gap:10px}
 @media (max-width:900px){.hlang-top{display:none}}
 .vsw{display:inline-grid;place-items:center;width:34px;height:34px;padding:0;border-radius:8px;border:0;background:transparent;color:var(--muted);cursor:pointer}
-.vsw svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.vsw .half{fill:currentColor;stroke:none}
+.vsw{width:auto;min-width:34px;padding:0 6px;font-size:12px;font-weight:600;line-height:1;font-family:inherit;letter-spacing:.12em}  /* ltdk01: LT / DK text, names the other look */
+.vsw .lt,.vsw[aria-pressed="true"] .dk{display:none} .vsw[aria-pressed="true"] .lt{display:inline}
+.door{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:8px;color:var(--muted);vertical-align:middle}  /* ltdk01: way out on the sign-in page */
+.door svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.door:hover{color:var(--ink);background:var(--hover,rgba(0,0,0,.06))}
 .vsw:hover{color:var(--ink);background:var(--hover,rgba(0,0,0,.06))} .vsw:focus-visible{outline:2px solid var(--c1);outline-offset:2px}

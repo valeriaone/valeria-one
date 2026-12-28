@@ -1,4 +1,4 @@
-{#- The day/night switch (website, public pages, the app): ONE button, ONE icon that never changes — a half-filled circle,
-    the same thin line as the sign-out door (thm01, Tad 2026-10-30: "something like the sign out button, simple").
-    app.js flips <html data-theme> ([data-mode], key vo-theme) and keeps aria-pressed (= dark). -#}
-<button type="button" class="vsw" data-mode aria-pressed="true" aria-label="{{ t_('theme', PL) if PL is defined and PL not in ('en', 'es') else ('Modo claro u oscuro' if es else 'Light or dark mode') if es is defined else _('theme') }}" title="{{ t_('theme', PL) if PL is defined and PL not in ('en', 'es') else ('Claro / oscuro' if es else 'Light / dark') if es is defined else _('theme') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path class="half" d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>
+{#- The day/night switch (website, public pages, the app): ONE button that names the OTHER look — DK while light, LT while
+    dark (ltdk01, Tad 2026-12-28; was the half-filled circle). app.js flips <html data-theme> ([data-mode], key vo-theme) and
+    keeps aria-pressed (= dark); CSS shows LT when pressed, DK when not. -#}
+<button type="button" class="vsw" data-mode aria-pressed="true" aria-label="{{ t_('theme', PL) if PL is defined and PL not in ('en', 'es') else ('Modo claro u oscuro' if es else 'Light or dark mode') if es is defined else _('theme') }}" title="{{ t_('theme', PL) if PL is defined and PL not in ('en', 'es') else ('Claro / oscuro' if es else 'Light / dark') if es is defined else _('theme') }}"><span class="lt">LT</span><span class="dk">DK</span></button>

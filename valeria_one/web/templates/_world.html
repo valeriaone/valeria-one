@@ -1,4 +1,4 @@
 {#- enes01: EN | ES in the public top bar (was the 🌐 11-language menu, glob02). Same addresses: ?hl=<code>, remembered by the
     server. Needs NL (current language); wl_targets (this page in en/es) or wl_here (same address). -#}
 {%- set wp = world_picker(NL, wl_targets if wl_targets is defined else none, wl_here if wl_here is defined else none) -%}
-<nav class="hlang" aria-label="Language">{% for p in wp if p.code in ('en', 'es') %}{% if not loop.first %}<span aria-hidden="true">|</span>{% endif %}<a href="{{ p.href }}" hreflang="{{ p.lang }}" lang="{{ p.lang }}" class="{{ 'on' if p.current }}"{% if p.current %} aria-current="true"{% endif %}>{{ p.code|upper }}</a>{% endfor %}</nav>
+<nav class="hlang" aria-label="Language">{% for p in wp if p.code in ('en', 'es') and not p.current %}<a href="{{ p.href }}" hreflang="{{ p.lang }}" lang="{{ p.lang }}" class="{{ 'on' if p.current }}"{% if p.current %} aria-current="true"{% endif %}>{{ p.code|upper }}</a>{% endfor %}</nav>

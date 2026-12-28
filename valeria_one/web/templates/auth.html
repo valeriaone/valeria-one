@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import i %}
 {% block title %}{{ _('sign_in') if mode == 'login' else (_('sign_up') if mode == 'signup' else (_('forgot_title') if mode in ('forgot', 'reset') else 'Valeria One')) }}{% endblock %}
 {% block skin %}{% if not brand %}{% include "_mk_style.html" %}{% endif %}{% endblock %}
 {% block body %}
@@ -124,6 +125,8 @@
 
   <div class="foot-note">
     {% if brand %}{% include "_langpick.html" %}{% include "_vsw.html" %}{% endif %}
+    {#- ltdk01 (Tad 12-28 «door icon to exit»): the sign-in page's way out = the same thin door as sign-out, back to the front page -#}
+    <a href="/" class="door" title="{{ 'Salir' if lang == 'es' else 'Exit' }}" aria-label="{{ 'Salir' if lang == 'es' else 'Exit' }}">{{ i('out') }}</a>
     {% if brand %}{% if not own_host %}<p>Valeria One</p>{% endif %}{% else %}<p>{{ _('created_by') }} · <a href="mailto:tad.pascua@valai.mx">tad.pascua@valai.mx</a> · <a href="https://github.com/valeriaone/valeria-one">GitHub</a> · <a href="/docs">API</a> · AGPL-3.0</p>{% endif %}
   </div>
 </div></div>
