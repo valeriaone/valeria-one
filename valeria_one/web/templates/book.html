@@ -3,14 +3,21 @@
 {% set salon_look = (biz.features or {}).get('salon_admin') %}
 {% set es = lang.startswith('es') %}
 {% block title %}{{ biz.name }} · {{ ('Reserve su cita' if es else 'Book your visit') if salon_look else _('book_title') }}{% endblock %}
-{% block head %}{% if salon_look %}{% include "_salon_book_skin.html" %}{% endif %}{% endblock %}
+{% block head %}{% if salon_look %}{% include "_salon_book_skin.html" %}{% endif %}
+{#- audit3: a WhatsApp / Facebook share preview for the booking link (the salon's own website picture) -#}
+<meta name="description" content="{{ biz.name }} · {{ 'Reserve su cita en línea: elija servicio, día y hora.' if es else 'Book online: pick a service, day and time.' }}">
+<meta property="og:type" content="website"><meta property="og:title" content="{{ biz.name }} · {{ 'Reserve su cita' if es else 'Book your visit' }}">
+<meta property="og:description" content="{{ 'Reserve su cita en línea: elija servicio, día y hora.' if es else 'Book online: pick a service, day and time.' }}">
+{% if salon_look and biz.studio_host %}<meta property="og:image" content="https://{{ biz.studio_host }}/og.jpg"><meta name="twitter:card" content="summary_large_image">{% endif %}
+{% endblock %}
 {% block body %}
 {% if salon_look %}{% set home = ('https://' ~ biz.studio_host ~ '/') if biz.studio_host else '' %}
 <header class="sb-top">
   <div class="sb-nav">
     <a class="back" href="{{ home or ('/b/' ~ slug) }}">{{ '← Volver a la página' if es else '← Back to the website' }}</a>
     <a class="sb-mono" href="{{ home or ('/b/' ~ slug) }}" aria-label="{{ biz.name }}">{{ (biz.name.split()|map('first')|join)[:2]|upper }}</a>
-    <div class="r"><span class="sb-lsw"><a href="?hl=es"{% if es %} aria-current="true"{% endif %}>ES</a> | <a href="?hl=en"{% if not es %} aria-current="true"{% endif %}>EN</a></span></div>
+    {#- audit3 (Tad 12-28 standard on every page): ONE language link naming the other + CL/OS (the salon's dark look) -#}
+    <div class="r"><span class="sb-lsw"><a href="?hl={{ 'en' if es else 'es' }}" lang="{{ 'en' if es else 'es' }}" title="{{ 'English' if es else 'Español' }}">{{ 'EN' if es else 'ES' }}</a></span>{% include "_vsw.html" %}</div>
   </div>
   <div class="sb-head">
     <div class="sb-k">{{ 'Reserve su cita' if es else 'Book your visit' }}</div>

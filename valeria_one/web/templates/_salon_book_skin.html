@@ -1,14 +1,16 @@
 {#- bookvale01 (Tad 2026-12-11 «doesnt look like the website colors and template make it same»): a salon with its own admin
     (features.salon_admin) gets its booking pages in the look of its website — cream / sand / mocha, Italiana + Jost, the round
-    monogram, outlined pill buttons, category tabs. Always light (her website has no dark). Nothing of ours on the page. -#}
+    monogram, outlined pill buttons, category tabs. Light by default; CL/OS → the dark salon look (audit3, Tad 12-28 standard). Nothing of ours on the page. -#}
 <link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
 {#- footfix01: the site's colour is site.color (site.brand is not a colour — Valé's is "1"); only a #hex is used -#}
 {% set sc = (biz.site or {}).get('color') %}{% if not (sc is string and sc.startswith('#')) %}{% set sc = '#384443' %}{% endif %}
 <style>
-:root,:root[data-theme="dark"],:root[data-theme="light"]{color-scheme:light;--cream:#FBF5EF;--sand:#F4ECE3;--mocha:#2E2521;--soft:#8A7E74;
+:root,:root[data-theme="light"]{color-scheme:light;--cream:#FBF5EF;--sand:#F4ECE3;--mocha:#2E2521;--soft:#8A7E74;
  --brand:#2B2622;--brand-ink:#FBF5EF;--bg:#FBF5EF;--panel:#FFFCF8;--line:#E7DDD2;--ink:#2B2622;--muted:#6E6259;--in:#F4ECE3;--green:{{ sc }}}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--brand:#2B2622;--brand-ink:#FBF5EF;--bg:#FBF5EF;--panel:#FFFCF8;
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--brand:#2B2622;--brand-ink:#FBF5EF;--bg:#FBF5EF;--panel:#FFFCF8;
  --soft:#8A7E74;--line:#E7DDD2;--ink:#2B2622;--muted:#6E6259;--in:#F4ECE3}}
+:root[data-theme="dark"]{color-scheme:dark;--cream:#1a1715;--sand:#24201c;--soft:#988b7f;--brand:#F1E9DF;--brand-ink:#1a1715;--bg:#1a1715;--panel:#221e1b;
+ --line:#3d352f;--ink:#F1E9DF;--muted:#bcae9f;--in:#2a2521}
 body.sb{background:var(--cream);color:var(--ink);font:400 16px/1.6 Jost,system-ui,sans-serif}
 body.sb h1,body.sb h2,body.sb h3{font-family:Italiana,serif;font-weight:400;letter-spacing:1.5px;color:var(--ink)}
 body.sb a{color:inherit}
@@ -69,4 +71,12 @@ body.sb .foot-note{display:none}
 .sb-foot a{color:inherit}.sb-foot p{margin:8px 0 0;font-size:14px;line-height:1.8}
 @media (max-width:640px){.sb-nav{padding:16px 18px}.sb-nav .back{display:none}.sb-head{padding:26px 18px 30px}
  body.sb .auth{padding:26px 12px 50px}body.sb .card{padding:22px 18px;border-radius:20px}body.sb .card h2{font-size:26px}}
+/* audit3: dark look — header + footer keep their cream text; fields and borders follow the look */
+.sb-top,body.sb .sb-top h1.sb-name,.sb-foot .disp{color:#FBF5EF}
+.sb-nav .vsw{color:#FBF5EF;background:transparent;border:0;font:500 13px Jost,sans-serif;letter-spacing:1.5px;opacity:.85;min-height:40px;cursor:pointer}
+:root[data-theme="dark"] body.sb input,:root[data-theme="dark"] body.sb select,:root[data-theme="dark"] body.sb textarea{background:var(--panel);color:var(--ink)}
+:root[data-theme="dark"] .sb-tab,:root[data-theme="dark"] body.sb .tabs a,:root[data-theme="dark"] body.sb label.pill{border-color:#544a41;color:var(--ink)}
+:root[data-theme="dark"] .sb-tab[aria-selected=true],:root[data-theme="dark"] body.sb .tabs a.on,:root[data-theme="dark"] body.sb label.pill:has(input:checked){color:var(--cream);border-color:var(--ink)}
+:root[data-theme="dark"] body.sb .demos a,:root[data-theme="dark"] body.sb .demos a:hover{border-color:var(--line)}
+:root[data-theme="dark"] body.sb .flash{background:#2e3326;color:var(--ink)}:root[data-theme="dark"] body.sb .flash.warn{background:#3a2a22}
 </style>
