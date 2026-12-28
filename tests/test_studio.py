@@ -751,7 +751,7 @@ def test_pages_open_in_the_business_language(client):
         b = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == biz["id"])).mappings().one())
         SI.save(conn, b, "test", enabled=True, assistant="1")
     en = {"Accept-Language": "en-US,en;q=0.9"}
-    assert "Escríbenos" not in client.get("/s/av-es", headers=en).text                   # follows the browser by default
+    assert "Escríbenos" in client.get("/s/av-es", headers=en).text                       # ltdk01: the business's language, never the browser
     with db.tx() as conn:
         b = dict(conn.execute(select(db.businesses).where(db.businesses.c.id == biz["id"])).mappings().one())
         SI.save(conn, b, "test", lang_fixed="1")

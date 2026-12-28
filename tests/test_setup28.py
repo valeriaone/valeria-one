@@ -8,6 +8,7 @@ app password only in the encrypted channel account), Meta / Google / TikTok / ca
 and servers without Meta's one-tap said plainly. «I don't have it», «Later», resume, change; «Ready: N of M»; Today nudges.
 Never a password; a dry run writes, connects and tests nothing. Nothing leaves the machine (SMTP faked, network refused)."""
 import json
+from conftest import chose  # ltdk01
 import re
 from pathlib import Path
 from urllib.parse import quote
@@ -173,6 +174,7 @@ def test_valeria_answering_needs_the_official_account_said_plainly_when_one_tap_
     assert it["status"] == "todo" and it["step"]["href"] == "/app/channels?c=whatsapp#manual"
     assert "ob_w_wa_tap_off" in [l["k"] for l in it["lines"]]                        # Meta's one-tap isn't on: never faked
     owner_session(client, biz)
+    chose(client, "en")                                                         # ltdk01: a reader who picked English
     page = client.get("/app/onboard?q=whatsapp", headers={"Accept-Language": "en"}).text
     assert "data-meta=" not in page and "pasting its settings in Channels" in page
     for k, v in {"VO_META_APP_ID": "app1", "VO_META_APP_SECRET": "s", "VO_META_VERIFY_TOKEN": "v", "VO_META_WA_CONFIG_ID": "cfg"}.items():
@@ -205,6 +207,7 @@ def test_the_click_to_chat_number_follows_the_answer_when_the_owner_had_set_one(
 def test_gmail_is_read_from_the_address_and_connected_after_a_sign_in_test(client, smtp):
     biz = biz_()
     owner_session(client, biz)
+    chose(client, "en")                                                         # ltdk01: a reader who picked English
     tok = csrf(client, "/app/onboard?q=email")
     r = client.post("/app/onboard", data={"csrf": tok, "q": "email", "act": "answer", "email": "Casa.Luz@Gmail.com"},
                     follow_redirects=False)
@@ -399,6 +402,7 @@ def test_other_chat_apps_and_the_trade_apps(client):
 def test_no_later_resume_summary_and_the_today_nudge(client):
     biz = biz_("MX", "salon")
     owner_session(client, biz)
+    chose(client, "en")                                                         # ltdk01: a reader who picked English
     assert 'id="onboard"' in client.get("/app").text and 'href="/app/onboard"' in client.get("/app").text
     tok = csrf(client, "/app/onboard")
     r = client.post("/app/onboard", data={"csrf": tok, "q": "whatsapp", "act": "later"}, follow_redirects=False)
@@ -454,6 +458,7 @@ def test_a_dry_run_writes_connects_and_tests_nothing(client, monkeypatch, smtp):
     with db.tx() as conn:
         assert conn.execute(select(func.count()).select_from(db.onboarding)).scalar() == 0
     owner_session(client, biz)
+    chose(client, "en")                                                         # ltdk01: a reader who picked English
     tok = csrf(client, "/app/onboard")
     r = client.post("/app/onboard", data={"csrf": tok, "q": "facebook", "act": "answer", "value": "casaluz"}, follow_redirects=False)
     assert r.headers["location"] == "/app/onboard?q=facebook"

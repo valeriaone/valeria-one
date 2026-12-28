@@ -101,10 +101,11 @@ def remember(request) -> str | None:
 
 
 def wanted(request) -> str:
-    """The language this person wants: their choice (session), else Spanish (ltdk01)."""
+    """The language this person wants: their choice (session), else the server default (ltdk01; Spanish)."""
     if request.session.get("lang"):
         return ui_lang(request.session["lang"])
-    return "es"   # ltdk01 (Tad 2026-12-28): no choice yet = Spanish; the one-button switch offers EN
+    from .. import config
+    return ui_lang(config.DEFAULT_LANG())   # ltdk01 (Tad 2026-12-28): no choice yet = the server default (Spanish), never the browser
 
 
 # ---------------------------------------------------------------- the 🌐 picker and the alternates

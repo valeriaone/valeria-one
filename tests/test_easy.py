@@ -1,6 +1,7 @@
 """easy01: sign up with the accounts a business already has (Facebook / Google), the one Connect screen, the invite
 link, the "— Valeria One" line under the AI's first answer, TikTok on the website."""
 import base64
+from conftest import chose  # ltdk01
 import json
 import re
 
@@ -120,7 +121,7 @@ def test_buttons_only_when_the_server_has_the_apps(client, monkeypatch):
     for path in ("/signup", "/login"):
         h = client.get(path).text
         assert 'href="/auth/facebook"' in h and 'href="/auth/google"' in h and "Continue with Facebook" in h
-    assert "Continuar con Facebook" in client.get("/signup", headers={"Accept-Language": "es-MX"}).text
+    assert "Continuar con Facebook" in chose(client, "es-MX").get("/signup", headers={"Accept-Language": "es-MX"}).text
     monkeypatch.setenv("VO_SANDBOX", "1")                                                    # the sandbox: never real accounts
     assert SO.available() == [] and client.get("/auth/google", follow_redirects=False).status_code == 404
 

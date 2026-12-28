@@ -38,7 +38,7 @@ def _lang(request: Request) -> str:
     hl = (request.query_params.get("hl") or "").lower()
     if hl in ("en", "es"):
         return hl
-    return "es" if (request.headers.get("accept-language") or "").lower().startswith("es") else "en"
+    return "es"   # ltdk01 (Tad 12-28): Spanish unless they pick English (?hl=en) — never the browser
 
 
 @router.get("/start")

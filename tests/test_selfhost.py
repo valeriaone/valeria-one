@@ -1,6 +1,7 @@
 """Running your own server: first-time setup, who may sign up, the Server page (backups, updates, the
 businesses it hosts), background-job health, and the blocks and words each business chooses."""
 import io
+from conftest import chose  # ltdk01
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -353,7 +354,7 @@ def test_start_steps_follow_the_business(client):
 @pytest.mark.parametrize("lang", ["ar", "ja", "hi", "es"])
 def test_new_screens_in_other_languages(admin, client, lang):
     for path in ("/app/start", "/app/server", "/app"):
-        r = client.get(path, headers={"Accept-Language": lang})
+        r = chose(client, lang).get(path, headers={"Accept-Language": lang})
         assert r.status_code == 200 and f'lang="{lang}"' in r.text, (path, lang)
 
 
@@ -362,6 +363,7 @@ def test_shared_demos_keep_their_blocks(client, monkeypatch):
     from valeria_one.sandbox import seed
     demo = seed.seed()[0]
     client.get(f"/demo/{demo['business_id']}")
+    chose(client, "en")                                                          # ltdk01: a reader who picked English
     assert client.get("/app/start").status_code == 200                          # visitors can look
     tok = csrf(client, "/app/start")
     client.post("/app/start/blocks", data={"csrf": tok, "block": []})

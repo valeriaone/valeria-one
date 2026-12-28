@@ -91,7 +91,8 @@ def tok(client, path="/app"):
 
 def visitor():
     """Someone on their own phone (reading English)."""
-    return TestClient(app, raise_server_exceptions=False, base_url="https://testserver", headers={"Accept-Language": "en"})
+    from conftest import chose   # ltdk01: reading English = picked English (the browser no longer picks)
+    return chose(TestClient(app, raise_server_exceptions=False, base_url="https://testserver", headers={"Accept-Language": "en"}), "en")
 
 
 def signed_in(client, country="MX", industry="shop", name=None):

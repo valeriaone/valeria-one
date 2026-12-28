@@ -1,4 +1,5 @@
 import json
+from conftest import chose  # ltdk01
 import re
 
 import httpx
@@ -184,7 +185,7 @@ def test_contact_from_the_listing_lands_as_a_directory_lead(client):
         assert conn.execute(select(db.events.c.id).where(db.events.c.type == "lead.directory")).first()
     from valeria_one.web.i18n import t
     from markupsafe import escape
-    assert str(escape(t("site_sent", "en"))) in client.get(f"/directory/{biz['slug']}?sent=1", headers={"Accept-Language": "en"}).text
+    assert str(escape(t("site_sent", "en"))) in chose(client, "en").get(f"/directory/{biz['slug']}?sent=1", headers={"Accept-Language": "en"}).text
     client.post(f"/directory/{biz['slug']}", data={"csrf": tok, "name": "Bot", "reach": "b@example.com", "message": "x",
                                                    "website": "http://spam"})       # honeypot: dropped quietly
     with db.tx() as conn:

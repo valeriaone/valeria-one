@@ -1,4 +1,5 @@
 import re
+from conftest import chose  # ltdk01
 from datetime import date, timedelta
 
 import pytest
@@ -342,12 +343,12 @@ def test_screen_follows_the_reader_not_the_business(client, monkeypatch):
     from valeria_one.sandbox import seed
     demo = {d["country"]: d for d in seed.seed()}
     client.get(f"/demo/{demo['MX']['business_id']}")
-    en = client.get("/app", headers={"Accept-Language": "en-US,en;q=0.9"}).text
-    assert "Waiting for a reply" in en and 'dir="ltr"' in en and "Mexico" in en           # a Meta engineer reading Salón Lupita
-    ja = client.get("/app", headers={"Accept-Language": "ja-JP,ja;q=0.9"}).text
+    es = client.get("/app", headers={"Accept-Language": "en-US,en;q=0.9"}).text            # ltdk01: no choice yet = the business's
+    assert "Esperan respuesta" in es                                                      # language, whatever the browser says
+    en = chose(client, "en").get("/app").text
+    assert "Waiting for a reply" in en and 'dir="ltr"' in en and "Mexico" in en           # a Meta engineer picks English
+    ja = chose(client, "ja").get("/app").text
     assert "メキシコ" in ja and 'lang="ja"' in ja
-    es = client.get("/app").text                                                          # no browser hint: the business's language
-    assert "Esperan respuesta" in es
     tok = re.search(r'name="csrf" value="([^"]+)"', es).group(1)
     client.post("/lang", data={"csrf": tok, "code": "ar"})
     ar = client.get("/app", headers={"Accept-Language": "en"}).text                       # an explicit choice beats the browser

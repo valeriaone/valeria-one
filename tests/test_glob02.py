@@ -1,6 +1,7 @@
 """glob02 (v0.17.0): the website speaks all 11 languages — the 🌐 picker, a home page per language, landing by
 the visitor's choice or browser (never for crawlers), hreflang + sitemap, /countries, worldwide wording."""
 import json
+from conftest import chose  # ltdk01
 import re
 
 import pytest
@@ -39,7 +40,7 @@ def test_the_scheme_is_the_apps_language_codes():
 def test_every_language_page_renders_with_its_lang_dir_hreflang_and_canonical(client, free_mk):
     _ready(client)
     for code, path in world.HOMES.items():
-        r = client.get(path, headers={"Accept-Language": "en", "User-Agent": CHROME}, follow_redirects=False)
+        r = chose(client, "en").get(path, headers={"Accept-Language": "en", "User-Agent": CHROME}, follow_redirects=False)
         assert r.status_code == 200, (path, r.status_code)
         t = r.text
         hl = world.html_lang(code)
@@ -64,46 +65,47 @@ def test_scripts_get_their_own_faces_only_where_needed(client, free_mk):
 
 
 def test_the_picker_is_on_every_public_page_and_the_old_link_is_gone(client, free_mk):
+    """ltdk01 (12-28, was enes01's EN | ES): one link naming the other language on every public page."""
     _ready(client)
     for p in marketing.pages() + ["/login", "/signup", "/pricing", "/directory", "/helpers"]:
         r = client.get(p, headers={"Accept-Language": "es" if p.startswith("/mx") else "en"}, follow_redirects=False)
         assert r.status_code == 200, p
         t = r.text
-        menu = t.split('<nav class="hlang" aria-label="Language">', 1)[1].split("</nav>", 1)[0]   # enes01: EN | ES only
-        assert re.findall(r'hreflang="([^"]+)"', menu) == [world.html_lang("en"), world.html_lang("es")], p
-        assert re.search(r'<a href="[^"]*\?hl=en"', menu) and re.search(r'<a href="[^"]*\?hl=es"', menu), p
-        assert menu.count('aria-current="true"') <= 1 and 'data-wp' not in t and "?hl=fr" not in menu, p
+        menu = t.split('<nav class="hlang" aria-label="Language">', 1)[1].split("</nav>", 1)[0]   # ltdk01: ONE link, the other language
+        here = re.search(r'<html lang="([a-zA-Z]+)', t).group(1).lower()
+        offer = ["es"] if here == "en" else ["en"] if here == "es" else ["en", "es"]   # a page in a third language offers both
+        assert re.findall(r'hreflang="([^"]+)"', menu) == [world.html_lang(c) for c in offer], p
+        assert all(re.search(rf'<a href="[^"]*\?hl={c}"', menu) and ">" + c.upper() + "</a>" in menu for c in offer), p
+        assert 'aria-current="true"' not in menu and 'data-wp' not in t and "?hl=fr" not in menu, p
         assert "México · Español" not in t and "USA · English" not in t and 'class="lg"' not in t, p
 
 
-def test_picking_a_language_is_remembered_and_beats_the_browser(client, free_mk):
+def test_picking_a_language_is_remembered_and_beats_the_default(client, free_mk, monkeypatch):
+    monkeypatch.setenv("VO_DEFAULT_LANG", "es")             # the shipped default
+    """ltdk01 (Tad 2026-12-28): no choice yet = Spanish (/mx) whatever the browser says; a choice is remembered."""
     _ready(client)
     fr = {"Accept-Language": "fr-FR,fr;q=0.9", "User-Agent": CHROME}
-    assert client.get("/", headers=fr, follow_redirects=False).headers["location"] == "/fr"
-    r = client.get("/de?hl=de", headers=fr, follow_redirects=False)              # the 🌐 picker: remembered, then the clean address
+    assert client.get("/", headers=fr, follow_redirects=False).headers["location"] == "/mx"
+    r = client.get("/de?hl=de", headers=fr, follow_redirects=False)              # the picker: remembered, then the clean address
     assert r.status_code == 303 and r.headers["location"] == "/de"
     assert client.get("/", headers=fr, follow_redirects=False).headers["location"] == "/de"
     assert client.get("/fr", headers=fr, follow_redirects=False).status_code == 200      # an address asked for is always shown
-    r = client.get("/?hl=en", headers=fr, follow_redirects=False)                  # back to English: "/" stays English for them
+    r = client.get("/?hl=en", headers=fr, follow_redirects=False)                  # English chosen: "/" stays English for them
     assert r.headers["location"] == "/"
     home = client.get("/", headers=fr, follow_redirects=False)
-    assert home.status_code == 200 and 'lang="en"' in home.text and "Accept-Language" in home.headers.get("vary", "")
-    assert client.get("/?hl=nope", headers=fr, follow_redirects=False).status_code == 200   # junk is ignored
+    assert home.status_code == 200 and 'lang="en"' in home.text
+    assert client.get("/?hl=nope", headers=fr, follow_redirects=False).status_code == 200   # junk is ignored (English kept)
 
 
-def test_the_browser_picks_the_home_page_for_each_language(client, free_mk):
+def test_no_choice_opens_spanish_whatever_the_browser(client, free_mk, monkeypatch):
+    monkeypatch.setenv("VO_DEFAULT_LANG", "es")             # the shipped default
+    """ltdk01: the browser never picks the language any more — every first visit opens the Spanish home."""
     _ready(client)
-    browsers = {"es": "es-MX,es;q=0.9", "fil": "fil-PH", "hi": "hi-IN,hi;q=0.9,en;q=0.5", "ar": "ar-AE,ar;q=0.9", "id": "id-ID",
-                "pt": "pt-BR,pt;q=0.9", "fr": "fr-CA", "de": "de-DE,de;q=0.9,en;q=0.8", "ja": "ja-JP", "zh": "zh-CN,zh;q=0.9"}
-    for code, al in browsers.items():
+    for al in ("es-MX,es;q=0.9", "fil-PH", "hi-IN,hi;q=0.9,en;q=0.5", "ar-AE,ar;q=0.9", "pt-BR,pt;q=0.9", "fr-CA",
+               "de-DE,de;q=0.9,en;q=0.8", "ja-JP", "zh-CN,zh;q=0.9", "en-US", "ko-KR", ""):
         client.cookies.clear()
         r = client.get("/", headers={"Accept-Language": al, "User-Agent": CHROME}, follow_redirects=False)
-        assert r.status_code == 303 and r.headers["location"] == world.HOMES[code], (code, r.headers.get("location"))
-    client.cookies.clear()
-    assert client.get("/", headers={"Accept-Language": "tl-PH", "User-Agent": CHROME}, follow_redirects=False).headers["location"] == "/fil"
-    for al in ("en-US", "ko-KR", "", "sw-KE,en;q=0.5"):                         # English, or a language we don't have: English
-        r = client.get("/", headers={"Accept-Language": al, "User-Agent": CHROME}, follow_redirects=False)
-        assert r.status_code == 200, al
+        assert r.status_code == 303 and r.headers["location"] == "/mx", (al, r.headers.get("location"))
 
 
 def test_the_apps_own_language_choice_carries_to_the_website(client, free_mk):

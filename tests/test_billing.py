@@ -2,6 +2,7 @@
 transfers the admin confirms, cards through Stripe, referrals, notices — plus password resets, the
 'Made with Valeria One' link, and WhatsApp through the business's own Twilio."""
 import json
+from conftest import chose  # ltdk01
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -82,10 +83,10 @@ def test_trial_then_free_then_back(client, on):
     expire(b["id"])
     b = biz(b["id"])
     assert BL.effective(b) == "free" and not blocks.on(b, "calendar") and not blocks.on(b, "ai")
-    today = client.get("/app", headers=EN).text
+    today = chose(client, "en").get("/app", headers=EN).text
     assert "You are on the free plan" in today and 'href="/app/calendar"' not in today
     assert client.get("/app/inbox").status_code == 200 and client.get("/app/contacts").status_code == 200   # the core keeps working
-    start = client.get("/app/start", headers=EN).text
+    start = chose(client, "en").get("/app/start", headers=EN).text
     assert "Needs a plan" in start and 'value="calendar" checked disabled' in start
     with db.tx() as conn:
         conn.execute(db.businesses.update().where(db.businesses.c.id == b["id"])
@@ -159,11 +160,11 @@ def test_transfer_flow(client, on):
         pend = BL.pending(conn)
     assert len(pend) == 1 and pend[0]["reference"] == f"{b['billing_ref']}-1" and pend[0]["amount_minor"] == 28884
     assert any(m["to"] == "admin@example.com" and b["billing_ref"] in m["body"] for m in mailer.OUTBOX)
-    assert "We are checking your transfer" in client.get("/app/billing", headers=EN).text
+    assert "We are checking your transfer" in chose(client, "en").get("/app/billing", headers=EN).text
     # the admin sees it arrived
     client.cookies.clear()
     client.cookies.update(admin_cookies)
-    assert "Transfers to confirm" in client.get("/app/server", headers=EN).text
+    assert "Transfers to confirm" in chose(client, "en").get("/app/server", headers=EN).text
     tok = csrf(client, "/app/server")
     client.post(f"/app/server-billing/{pend[0]['id']}/approve", data={"csrf": tok})
     client.post(f"/app/server-billing/{pend[0]['id']}/approve", data={"csrf": tok})                 # twice: once
@@ -321,13 +322,13 @@ def test_badge(client, monkeypatch):
     with db.tx() as conn:
         BK.save_settings(conn, biz(b["id"]), "t", enabled=True, slug="badge-shop", hours={"mon": [["09:00", "18:00"]]},
                          notice_minutes=0, days_ahead=30)
-    page = client.get("/b/badge-shop", headers=EN).text
+    page = chose(client, "en").get("/b/badge-shop", headers=EN).text
     assert "Made with Valeria One" in page and "github.com/valeriaone" in page
     monkeypatch.setenv("VO_BILLING", "on")                                     # switched on later: still working, its trial starts
     assert f"/signup?ref={b['billing_ref']}" in client.get("/b/badge-shop").text
     assert BL.notices()["trials_started"] == 1 and biz(b["id"])["trial_ends_at"] > datetime.now(timezone.utc) + timedelta(days=29)
     monkeypatch.setenv("VO_BADGE", "off")
-    assert "Made with Valeria One" not in client.get("/b/badge-shop", headers=EN).text
+    assert "Made with Valeria One" not in chose(client, "en").get("/b/badge-shop", headers=EN).text
 
 
 # ---------------------------------------------------------------- WhatsApp through the business's own Twilio

@@ -13,6 +13,7 @@ if os.environ.get("VO_TEST_DATABASE_URL"):
     os.environ["VO_DATABASE_URL"] = os.environ["VO_TEST_DATABASE_URL"]
 os.environ["VO_PUBLIC_URL"] = "https://one.test"
 os.environ.setdefault("VO_SANDBOX", "0")
+os.environ.setdefault("VO_DEFAULT_LANG", "en")   # ltdk01: older tests read English screens; test_ltdk01 checks the shipped default (es)
 os.environ["VO_REGISTER_WEBHOOKS"] = "0"        # tests never call providers' real APIs (test_channels mocks them)
 
 import pytest  # noqa: E402
@@ -77,3 +78,18 @@ def mx(client):
 def us(client):
     biz, key = make_business("US", "contractor")
     return biz, {"Authorization": f"Bearer {key}"}
+
+
+def chose(client, code):
+    """ltdk01 (Tad 12-28): the browser no longer picks the language — a reader does. Picks `code` the way a person does
+    (the language button: POST /lang, kept in the session) and hands the client back: chose(client, "en").get(...)."""
+    import re as _re
+    code = code.split("-")[0].split("_")[0].lower()
+    r = client.get("/login", follow_redirects=False)
+    page = r.text if r.status_code == 200 else client.get("/app").text          # signed in: the office has the same form
+    tok = _re.search(r'name="csrf" value="([^"]+)"', page)
+    if tok:
+        client.post("/lang", data={"csrf": tok.group(1), "code": code}, follow_redirects=False)
+    else:
+        client.get(f"/login?hl={code}")
+    return client

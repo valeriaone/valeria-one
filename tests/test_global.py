@@ -3,6 +3,7 @@ currency, any bank, cash, STOP in many languages, the owner's data export, each 
 the launch window (free months, then paused until it pays), the first-business-from-a-new-country alert,
 and Viber on the business's own bot."""
 import hashlib
+from conftest import chose  # ltdk01
 import hmac
 import json
 import re
@@ -146,10 +147,10 @@ def test_each_business_has_a_privacy_notice(client, mx):
     biz, h = mx
     with db.tx() as conn:
         conn.execute(db.businesses.update().where(db.businesses.c.id == biz["id"]).values(slug="salon-luz", site={"email": "hola@luz.mx"}))
-    r = client.get("/privacy/salon-luz", headers={"Accept-Language": "es"})
+    r = chose(client, "es").get("/privacy/salon-luz", headers={"Accept-Language": "es"})
     assert r.status_code == 200 and "Aviso de privacidad" in r.text and "hola@luz.mx" in r.text
     assert packs.country("MX").privacy_law.name in r.text and r.headers["x-robots-tag"] == "noindex"
-    assert "Privacy notice" in client.get("/privacy/salon-luz", headers={"Accept-Language": "en"}).text
+    assert "Privacy notice" in chose(client, "en").get("/privacy/salon-luz", headers={"Accept-Language": "en"}).text
     assert client.get("/privacy/nobody-here").status_code == 404
 
 
@@ -157,7 +158,7 @@ def test_each_business_has_a_privacy_notice(client, mx):
 def test_launch_window_free_months_then_paused_until_it_pays(client, monkeypatch):
     monkeypatch.setenv("VO_BILLING", "on")
     monkeypatch.setenv("VO_LAUNCH_MONTHS", "12")
-    h = client.get("/signup", headers={"Accept-Language": "en"}).text
+    h = chose(client, "en").get("/signup", headers={"Accept-Language": "en"}).text
     assert "free for 12 months, then US$39 a month" in h
     biz = _signup(client, "Launch Co", "PH", "launch@example.com")
     now = datetime.now(timezone.utc)
@@ -334,9 +335,9 @@ def test_local_prices_by_country_never_by_chosen_currency(client, monkeypatch):
     assert (q["US"]["currency"], q["US"]["amount_minor"]) == ("USD", 3900) and q["PL"]["currency"] == "USD"
     assert BL.quote({"country": "US", "currency": "PHP"}, "starter")["currency"] == "USD"      # no shopping for a cheaper price
     monkeypatch.setenv("VO_LAUNCH_MONTHS", "12")
-    h = client.get("/signup", headers={"Accept-Language": "en-PH"}).text
+    h = chose(client, "en-PH").get("/signup", headers={"Accept-Language": "en-PH"}).text
     assert "free for 12 months, then ₱799 a month" in h and 'data-usd="US$39"' in h
     assert re.search(r'<option value="IN"[^>]*data-price="₹999"', h) and re.search(r'<option value="MX"[^>]*data-price="\$249 MXN \+ IVA"', h)
     assert not re.search(r'<option value="US"[^>]*data-price', h)
-    hi = client.get("/signup", headers={"Accept-Language": "hi-IN"}).text          # in Hindi, with India's price
+    hi = chose(client, "hi-IN").get("/signup", headers={"Accept-Language": "hi-IN"}).text          # in Hindi, with India's price
     assert 'lang="hi"' in hi and "12 महीने मुफ़्त, फिर ₹999 प्रति माह" in hi

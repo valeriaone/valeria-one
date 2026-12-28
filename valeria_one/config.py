@@ -31,4 +31,5 @@ def get(name: str, default: str | None = None, *, required: bool = False) -> str
 
 DATABASE_URL = lambda: get("VO_DATABASE_URL", required=True)            # noqa: E731
 PUBLIC_URL = lambda: (get("VO_PUBLIC_URL") or "http://localhost:8000").rstrip("/")  # noqa: E731
+DEFAULT_LANG = lambda: get("VO_DEFAULT_LANG", "es")                       # noqa: E731  ltdk01: language before anyone picks (Tad 12-28: Spanish; a self-hosted server may set its own)
 SANDBOX = lambda: get("VO_SANDBOX", "0") == "1"                          # noqa: E731  sandbox instance: fake channels only

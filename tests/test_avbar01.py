@@ -27,27 +27,31 @@ def _lang_bits(html):
     return ('class="hlang"' in body, 'data-autosubmit aria-label="Language"' in body, 'class="vsw" data-mode' in body)
 
 
-def test_her_office_shows_en_es_and_the_half_circle(client):
-    """enes01: EN | ES + the half-circle light/dark (same line as the exit door) — the bulb and the 11-language list are gone."""
+def test_her_office_shows_one_language_button_and_ltdk(client):
+    """ltdk01 (12-28, was enes01's EN | ES + half circle): ONE language button naming the other language + LT/DK — no bulb,
+    no 11-language list."""
     _studio(client)
     st, _ = _sign_in()
     for path in ("/app/projects", "/app", "/studio"):
         page = st.get(path)
         assert page.status_code == 200, path
         assert _lang_bits(page.text) == (True, False, True), path
-        assert 'value="en"' in page.text and 'value="es"' in page.text and 'value="fr"' not in page.text and "bulb" not in page.text, path
+        assert 'value="en"' in page.text and 'value="es"' not in page.text and 'value="fr"' not in page.text and "bulb" not in page.text, path
+        assert '<span class="lt">LT</span><span class="dk">DK</span>' in page.text, path
     login = _client().get("/login").text
     assert _lang_bits(login) == (True, False, True) and "bulb" not in login
 
 
-def test_en_es_switches_her_office_language(client):
+def test_the_language_button_switches_her_office_language(client):
     _studio(client)
     st, _ = _sign_in()
     tok = __import__("re").search(r'name="csrf" value="([^"]+)"', st.get("/app/projects").text).group(1)
     st.post("/lang", data={"csrf": tok, "code": "en"})
-    assert 'class="on" aria-pressed="true">EN' in st.get("/app/projects").text
+    page = st.get("/app/projects").text                                   # in English: the button offers Spanish
+    assert 'lang="en"' in page and 'value="es"' in page and ">ES</button>" in page and 'value="en"' not in page
     st.post("/lang", data={"csrf": tok, "code": "es"})
-    assert 'class="on" aria-pressed="true">ES' in st.get("/app/projects").text
+    page = st.get("/app/projects").text                                   # back in Spanish: it offers English
+    assert 'lang="es"' in page and 'value="en"' in page and ">EN</button>" in page
 
 
 def test_every_business_gets_en_es_and_the_half_circle(client):

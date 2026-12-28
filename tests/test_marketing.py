@@ -35,12 +35,14 @@ def test_every_page_renders_true_prices(client, mk):
     assert [json.loads(x)["@type"] for x in ld] == ["SoftwareApplication", "FAQPage"]
 
 
-def test_home_follows_the_browser_language(client, mk):
+def test_home_opens_in_spanish_until_someone_picks_english(client, mk, monkeypatch):
+    """ltdk01 (Tad 12-28): the browser never picks — no choice = the Spanish home; picking English keeps "/" English."""
     from test_selfhost import do_setup
+    monkeypatch.setenv("VO_DEFAULT_LANG", "es")             # the shipped default
     do_setup(client)
     client.cookies.clear()
-    assert client.get("/", headers={"Accept-Language": "es-MX,es;q=0.9"}, follow_redirects=False).headers["location"] == "/mx"
-    home = client.get("/", headers={"Accept-Language": "en-US"})
+    assert client.get("/", headers={"Accept-Language": "en-US"}, follow_redirects=False).headers["location"] == "/mx"
+    home = client.get("/?hl=en", headers={"Accept-Language": "en-US"})
     assert "The front office you can’t afford to hire." in home.text
     assert client.get("/start").status_code == 200          # start01: /start is the live presentation now
 
@@ -172,7 +174,7 @@ def test_free_server_says_free_on_every_page(client, free_mk):
 def test_free_pricing_page(client, free_mk):
     en = client.get("/pricing", headers={"Accept-Language": "en"})
     assert en.status_code == 200 and "Valeria One is free." in en.text and "No card." in en.text and 'href="/signup"' in en.text
-    es = client.get("/pricing", headers={"Accept-Language": "es"}).text
+    es = client.get("/pricing?hl=es", headers={"Accept-Language": "es"}).text           # ltdk01: a reader who picked Spanish
     assert "Valeria One es gratis." in es and "Regístrate gratis" in es
     for t in (en.text, es):
         assert not re.search(r"\$39|39\.00|249|IVA|12 months|12 meses", t)

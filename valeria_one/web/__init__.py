@@ -226,7 +226,7 @@ def _admin(request: Request) -> dict:
 
 
 def _lang(request: Request, biz: dict | None = None) -> str:
-    """The screen speaks the PERSON's language: their choice, else the business's language, else Spanish — never the browser (ltdk01).
+    """The screen speaks the PERSON's language: their choice, else the business's language, else the server's default (Spanish) — never the browser (ltdk01).
     (The business's language is for what goes out to its customers, not for who reads the screen.)
     glob02: ?hl=<code> (the website's 🌐 picker) is that choice, made on any public page; it is kept for the next pages."""
     world.remember(request)
@@ -237,7 +237,7 @@ def _lang(request: Request, biz: dict | None = None) -> str:
             biz = B.get(conn, request.state.studio_biz)
     if biz and (biz.get("site") or {}).get("lang_fixed"):       # the business asked: every page opens in its language
         return ui_lang(biz.get("language"))
-    return ui_lang((biz or {}).get("language") or "es")   # ltdk01 (Tad 2026-12-28 «default language ES»): never the browser
+    return ui_lang((biz or {}).get("language") or config.DEFAULT_LANG())   # ltdk01 (Tad 12-28 «default language ES»): never the browser
 
 
 def _country_name(code: str, lang: str) -> str:

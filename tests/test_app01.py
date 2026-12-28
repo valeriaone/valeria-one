@@ -1,6 +1,7 @@
 """app01 (v0.15.0): the home page always shows the website (signed in: "Open my app"), the office wears Valeria One's look
 for every business, and a business's own look stays on its own customer-facing pages and its own address."""
 import re
+from conftest import chose  # ltdk01
 
 import pytest
 from fastapi.testclient import TestClient
@@ -33,7 +34,7 @@ def _studio_business(client, host="studio.av.test"):
 # ---------------------------------------------------------------- the home page
 def test_signed_in_home_shows_the_website_with_open_my_app(client, mk):
     signup(client)
-    r = client.get("/", headers={"Accept-Language": "en-US"}, follow_redirects=False)
+    r = chose(client, "en-US").get("/", headers={"Accept-Language": "en-US"}, follow_redirects=False)
     assert r.status_code == 200, r.headers.get("location")                      # no more straight to /app
     t = r.text
     assert "/static/mk.css" in t and 'class="mk-nav"' in t
@@ -44,7 +45,7 @@ def test_signed_in_home_shows_the_website_with_open_my_app(client, mk):
 
 def test_signed_in_mx_home_shows_the_website_with_abrir_mi_app(client, mk):
     signup(client)
-    assert client.get("/", headers={"Accept-Language": "es-MX,es;q=0.9"}, follow_redirects=False).headers["location"] == "/mx"
+    assert chose(client, "es").get("/", headers={"Accept-Language": "es-MX,es;q=0.9"}, follow_redirects=False).headers["location"] == "/mx"
     t = client.get("/mx").text
     assert t.count('href="/app">Abrir mi app') >= 2 and '<a class="si" href="/login">Entrar' not in t
 
@@ -53,7 +54,7 @@ def test_signed_out_home_keeps_sign_in_and_start_free(client, mk):
     from test_selfhost import do_setup
     do_setup(client)
     client.cookies.clear()
-    t = client.get("/", headers={"Accept-Language": "en-US"}).text
+    t = chose(client, "en-US").get("/", headers={"Accept-Language": "en-US"}).text
     assert '<a class="si" href="/login">Sign in</a>' in t and 'href="/signup">Start free' in t and "Open my app" not in t
 
 
@@ -166,7 +167,7 @@ def test_every_menu_link_opens(client, industry):
 
 
 def test_the_theme_switch_is_one_button_with_one_icon(client, mk):
-    """mon01 (v0.16, Tad): one button, not a two-icon pill; thm01 (v0.21.2): one plain half-circle icon like sign-out, no sun/moon.
+    """mon01 (v0.16, Tad): one button, not a two-icon pill; ltdk01 (12-28, was thm01's half circle): LT / DK text naming the other look.
     Same vo-theme key; an accessible name, aria-pressed (= dark), a visible focus ring; nothing direction-dependent (RTL)."""
     from pathlib import Path
     signup(client)
@@ -174,11 +175,11 @@ def test_the_theme_switch_is_one_button_with_one_icon(client, mk):
         t = client.get(path, headers={"Accept-Language": "en-US"}).text
         btns = re.findall(r'<button type="button" class="vsw" data-mode aria-pressed="true" aria-label="[^"]+"[^>]*>(.*?)</button>', t, re.S)
         assert btns, path
-        assert all(b.count("<svg") == 1 and 'class="half"' in b and "sun" not in b and "moon" not in b for b in btns), path   # thm01: one icon
+        assert all(b == '<span class="lt">LT</span><span class="dk">DK</span>' for b in btns), path   # ltdk01: LT / DK names the other look
     static = Path(__file__).resolve().parent.parent / "valeria_one" / "web" / "static"
     for name in ("mk.css", "vo.css"):
         css = (static / name).read_text()
-        assert re.search(r'(\.vo )?\.vsw \.half\{fill:currentColor;stroke:none\}', css) and ".vsw .sun" not in css, name
+        assert re.search(r'(\.vo )?\.vsw \.lt,', css) and ".vsw .half" not in css and ".vsw .sun" not in css, name   # ltdk01
         assert ".vsw:focus-visible{outline:2px" in css and ".vsw::after" not in css and "direction:ltr" not in css.split(".vsw{")[1][:200], name
     js = (static / "app.js").read_text()
     assert "aria-pressed" in js and "localStorage.setItem(KEY,next)" in js and "var KEY='vo-theme'" in js
