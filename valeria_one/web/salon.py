@@ -2189,7 +2189,7 @@ W["es"].update({"piel": "Piel", "piel_title": "Fichas de piel", "piel_intro": "C
                 "piel_noservice": "No hay servicios de facial. Agregue uno en Servicios.", "piel_block": "Hoy no se hace facial",
                 "piel_steps": "Pasos", "piel_products": "Productos", "piel_guide": "Guía, no consejo médico: revise siempre la piel antes de empezar.",
                 "piel_tag": "Piel", "piel_answer_here": "Contestar en este iPad", "piel_back": "Fichas de piel",
-                "piel_safe.sunburn": "Quemadura de sol", "piel_safe.wound": "Herida o infección", "piel_safe.cold_sore": "Herpes labial activo",
+                "piel_safe.cysts": "Granos profundos y dolorosos", "piel_safe.sunburn": "Quemadura de sol", "piel_safe.wound": "Herida o infección", "piel_safe.cold_sore": "Herpes labial activo",
                 "piel_safe.rosacea": "Rosácea", "piel_safe.retinol": "Retinol o ácidos (5 días)", "piel_safe.isotretinoin": "Isotretinoína (6 meses)",
                 "piel_safe.peel": "Peeling o láser reciente", "piel_safe.waxing": "Cera en la cara (3 días)", "piel_safe.aspirin": "Alergia a la aspirina",
                 "piel_safe.fragrance": "Alergia a fragancias", "piel_safe.nuts": "Alergia a nueces", "piel_safe.pregnant": "Embarazo o lactancia",
@@ -2205,12 +2205,12 @@ W["en"].update({"piel": "Skin", "piel_title": "Skin cards", "piel_intro": "Every
                 "piel_noservice": "No facial services yet. Add one in Services.", "piel_block": "No facial today",
                 "piel_steps": "Steps", "piel_products": "Products", "piel_guide": "A guide, not medical advice: always check the skin before you start.",
                 "piel_tag": "Skin", "piel_answer_here": "Answer on this iPad", "piel_back": "Skin cards",
-                "piel_safe.sunburn": "Sunburn", "piel_safe.wound": "Wound or infection", "piel_safe.cold_sore": "Active cold sore",
+                "piel_safe.cysts": "Deep, painful bumps", "piel_safe.sunburn": "Sunburn", "piel_safe.wound": "Wound or infection", "piel_safe.cold_sore": "Active cold sore",
                 "piel_safe.rosacea": "Rosacea", "piel_safe.retinol": "Retinol or acids (5 days)", "piel_safe.isotretinoin": "Isotretinoin (6 months)",
                 "piel_safe.peel": "Recent peel or laser", "piel_safe.waxing": "Facial waxing (3 days)", "piel_safe.aspirin": "Aspirin allergy",
                 "piel_safe.fragrance": "Fragrance allergy", "piel_safe.nuts": "Nut allergy", "piel_safe.pregnant": "Pregnant or breastfeeding",
                 "piel_walkin_bad": "Write her name and pick the facial."})
-PIEL_SAFE = {"sunburn": ("skin_conditions", "sunburn"), "wound": ("skin_conditions", "infection_wound"), "cold_sore": ("skin_conditions", "cold_sore_now"),
+PIEL_SAFE = {"cysts": ("active_breakouts", "cysts"), "sunburn": ("skin_conditions", "sunburn"), "wound": ("skin_conditions", "infection_wound"), "cold_sore": ("skin_conditions", "cold_sore_now"),
              "rosacea": ("skin_conditions", "rosacea"), "retinol": ("medications", "retinoid_acids_5d"), "isotretinoin": ("medications", "isotretinoin_6m"),
              "peel": ("recent_procedures", "peel_laser_microneedling"), "waxing": ("recent_procedures", "facial_waxing_3d"),
              "aspirin": ("allergies", "aspirin"), "fragrance": ("allergies", "fragrance"), "nuts": ("allergies", "nuts"),
@@ -2245,7 +2245,10 @@ def piel_answers(skin: str, concern: str, safe) -> dict | None:
     for s in dict.fromkeys(safe or ()):
         if s in PIEL_SAFE:
             k, v = PIEL_SAFE[s]
-            a[k].append(v)
+            if k == "active_breakouts":                        # a one-answer question: deep, painful bumps
+                a[k] = v
+            else:
+                a[k].append(v)
     for k in ("skin_conditions", "medications", "recent_procedures", "health", "allergies"):
         a[k] = a[k] or ["none"]
     return a

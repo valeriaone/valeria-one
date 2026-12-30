@@ -65,6 +65,8 @@ T = {
     "skip.isotretinoin": ("Saltar: isotretinoína en los últimos 6 meses", "Skip: isotretinoin in the last 6 months"),
     "flag.cold_sore_now": ("Herpes labial activo: no tratar. Reprogramar cuando sane.", "Active cold sore: don't treat. Reschedule after it heals."),
     "flag.infection_wound": ("Infección o herida en la cara: no tratar. Reprogramar cuando sane.", "Infection or open wound: don't treat. Reschedule after it heals."),
+    "flag.cysts": ("Granos profundos y dolorosos: no hacer facial ni extracciones. Sugerir que vea a un dermatólogo primero.",
+                   "Deep, painful bumps: no facial or extractions. Suggest she sees a dermatologist first."),
     "flag.sunburn": ("Quemadura de sol: no tratar. Reprogramar en ~1 semana.", "Sunburn: don't treat. Reschedule in about a week."),
     "flag.peel_laser_microneedling": ("Peeling, láser o microagujas reciente: reprogramar a 2+ semanas del procedimiento.", "Recent peel, laser or microneedling: reschedule to 2+ weeks after it."),
     "flag.isotretinoin_6m": ("Isotretinoína (6 meses): sin exfoliación ni extracción, vapor 3 min sin ozono, mascarilla hidratante o calmante. Piel frágil: considerar un facial suave e hidratante.",
@@ -202,6 +204,8 @@ def build_plan(answers: dict | None, catalog: list[dict], rules: dict | None = N
     for b in BLOCKS:
         if b in fl:
             flag("block", "flag." + b)
+    if a.get("active_breakouts") == "cysts":                    # piel02 (Tad): deep, painful acne = a dermatologist first, not a facial
+        flag("block", "flag.cysts")
     if no_form:
         flag("change", "flag.no_form")
     if pr["sensitive"] and pr["acne"]:

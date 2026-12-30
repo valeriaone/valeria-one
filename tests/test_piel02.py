@@ -164,3 +164,14 @@ def test_english_has_no_spanish(client):
         assert not left, (path, left)
         assert not re.search(r"[¿¡]|ción\b|ñ", text), (path, re.findall(r".{20}(?:[¿¡]|ción\b|ñ).{20}", text)[:3])
     assert "Show protocol" in _main(client.get("/salon/piel").text) and "Walk-in facial" in _main(client.get("/salon/piel").text)
+
+
+def test_deep_painful_acne_means_dermatologist_first(client):
+    a = {"skin_type_self": "oily", "concerns": ["acne"], "active_breakouts": "cysts", "reacts_to_products": "never", "visible_redness": "no",
+         "skin_conditions": ["none"], "medications": ["none"], "recent_procedures": ["none"], "health": ["none"], "allergies": ["none"]}
+    p = FA.build_plan(a, [])                                    # the questionnaire's answer itself blocks (the client's own form too)
+    assert any(f["level"] == "block" and "dermatólogo" in f["es"] and "dermatologist" in f["en"] for f in p["flags"])
+    assert not any(f["level"] == "block" for f in FA.build_plan({**a, "active_breakouts": "few"}, [])["flags"])
+    _on(client)
+    page = _main(client.get("/salon/piel?skin=oily&c=acne&s=cysts").text)
+    assert "Hoy no se hace facial" in page and "dermatólogo" in page and 'id="sf-cysts" value="cysts" checked' in page
