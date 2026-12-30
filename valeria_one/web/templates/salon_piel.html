@@ -1,0 +1,69 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ T.piel_title }}{% endblock %}
+{% block style %}
+.pl-row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 2px;border-top:1px solid var(--line)}
+.pl-row:first-of-type{border-top:0}.pl-row .h{font:300 20px Jost,sans-serif}
+.tag{display:inline-block;border-radius:999px;padding:3px 11px;font-size:13px;background:var(--sage,#C9CBA7);color:var(--ink);margin-top:4px}
+.tag.missing{background:var(--sand);color:var(--muted)}.tag.review{background:#F3D9D0;color:var(--bad,#9b2c2c)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips input{position:absolute;opacity:0;width:1px;height:1px}
+.chips label{margin:0;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);
+  font-size:15px;letter-spacing:0;text-transform:none;color:var(--ink);cursor:pointer}
+.chips input:checked+label{background:var(--ink);color:var(--cream);border-color:var(--ink)}.chips input:focus-visible+label{outline:2px solid var(--acc)}
+.fl{border-radius:14px;padding:11px 14px;margin:0 0 8px;font-size:14px;border:1px solid var(--line)}.fl.block{background:#FBE2E2;border-color:#DDA2A2;color:#5a1414}
+.fl.change,.fl.upgrade{background:#FBEBDD;border-color:#E6B9A2;color:#5a2a12}
+html[data-theme="dark"] .fl.block{background:#3a2020;color:#f3d0d0}html[data-theme="dark"] .fl.change{background:#3a2a1e;color:#f3dcc8}
+.st{display:grid;grid-template-columns:30px minmax(0,1fr) 64px;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.st .n{width:28px;height:28px;border-radius:50%;background:var(--sand);display:grid;place-items:center;font-weight:600;font-size:13px}
+.st.dim{opacity:.55}.st .it{font-size:14px}.prob{color:var(--bad,#9b2c2c)}
+.wk{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end}
+@media (max-width:640px){.pl-row{grid-template-columns:52px minmax(0,1fr)}.pl-row .btn{grid-column:1/-1;justify-self:start}}
+{% endblock %}
+{% block main %}
+<div class="top"><div><div class="k">{{ T.piel_intro }}</div><h1>{{ T.piel_title }}</h1></div></div>
+
+<div class="card" id="hoy">
+  <h2 style="margin:0 0 6px">{{ T.piel_today }}</h2>
+  {% for r in today %}<div class="pl-row">
+    <div class="h">{{ r.hm }}</div>
+    <div><b dir="auto">{{ r.name }}</b> <span class="small muted">· {{ r.title }}</span><br>
+      {% if r.tag %}<span class="tag {{ r.tag.state }}">◐ {{ r.tag.text }}</span>{% if r.tag.flags %} <span class="small prob">⚠️ {{ r.tag.flags }}</span>{% endif %}{% endif %}</div>
+    <a class="btn sm dark" href="/salon/piel/{{ r.id }}">{{ T.piel_open }}</a>
+  </div>{% else %}<p class="muted" style="margin:0">{{ T.piel_none }}</p>{% endfor %}
+</div>
+
+<form class="card" id="protocolo" method="get" action="/salon/piel#protocolo">
+  <h2 style="margin:0 0 4px">{{ T.piel_pick }}</h2><p class="small muted" style="margin:0">{{ T.piel_pick_d }}</p>
+  <div class="k" style="margin:16px 0 8px">{{ T.piel_skin }}</div>
+  <div class="chips">{% for k, lb in skins %}<input type="radio" name="skin" id="sk-{{ k }}" value="{{ k }}" {{ 'checked' if skin == k }}><label for="sk-{{ k }}">{{ lb }}</label>{% endfor %}</div>
+  <div class="k" style="margin:16px 0 8px">{{ T.piel_conc }}</div>
+  <div class="chips">{% for k, lb in concs %}<input type="radio" name="c" id="co-{{ k }}" value="{{ k }}" {{ 'checked' if conc == k }}><label for="co-{{ k }}">{{ lb }}</label>{% endfor %}</div>
+  <div class="k" style="margin:16px 0 8px">{{ T.piel_safe }}</div>
+  <div class="chips">{% for k in safes %}<input type="checkbox" name="s" id="sf-{{ k }}" value="{{ k }}" {{ 'checked' if k in safe }}><label for="sf-{{ k }}">{{ T['piel_safe.' ~ k] }}</label>{% endfor %}</div>
+  <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap"><button class="btn dark">{{ T.piel_show }}</button>{% if skin or conc %}<a class="btn" href="/salon/piel#protocolo">{{ T.piel_clear }}</a>{% endif %}</div>
+</form>
+
+{% if v %}<div class="card" id="plan">
+  <h2 style="margin:0">{{ v.track }}{% if v.concerns %} · {{ v.concerns|join(' · ') }}{% endif %}</h2>
+  {% if blocked %}<p class="fl block" style="margin-top:12px"><b>{{ T.piel_block }}.</b></p>{% endif %}
+  {% for f in v.flags %}<div class="fl {{ f.level }}">{{ f.text }}</div>{% endfor %}
+  {% for s in v.steps %}<div class="st {{ 'dim' if s.skip or blocked }}">
+    <span class="n">{{ s.n }}</span>
+    <div><b>{{ s.name }}</b>{% if s.skip %}<div class="small muted">{{ s.skip }}</div>{% else %}
+      {% for d in s.do %}<div class="small">{{ d }}</div>{% endfor %}
+      {% for it in s.things %}<div class="it"><span class="muted">{{ it.what }}{% if it.product %}:{% endif %}</span>{% if it.product %} <b dir="auto">{{ it.product }}</b>{% if it.brand %} <span class="muted">· {{ it.brand }}</span>{% endif %}{% endif %}</div>{% endfor %}{% endif %}</div>
+    <span class="small muted" style="text-align:right">{{ s.minutes }}{% if s.minutes and s.minutes != '0' %} min{% endif %}</span>
+  </div>{% endfor %}
+  <p class="small muted" style="margin:12px 0 0">{{ T.piel_guide }}</p>
+</div>{% endif %}
+
+<form class="card" id="sincita" method="post" action="/salon/piel/sincita"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2 style="margin:0 0 4px">{{ T.piel_walkin }}</h2><p class="small muted" style="margin:0">{{ T.piel_walkin_d }}</p>
+  {% if svcs %}<div class="wk">
+    <span><label for="wk-n">{{ T.piel_name }}</label><input id="wk-n" name="name" maxlength="120" required autocomplete="off"></span>
+    <span><label for="wk-p">{{ T.piel_phone }}</label><input id="wk-p" name="phone" inputmode="tel" maxlength="30" autocomplete="off"></span>
+    <span><label for="wk-s">{{ T.piel_service }}</label><select id="wk-s" name="service">{% for s in svcs %}<option value="{{ s.id }}">{{ s.name.split(' · ')[-1] }}</option>{% endfor %}</select></span>
+    <span><button class="btn dark" style="width:100%">{{ T.piel_start }}</button></span>
+  </div>{% else %}<p class="muted">{{ T.piel_noservice }}</p>{% endif %}
+</form>
+<script>document.querySelectorAll('#protocolo input').forEach(function(i){i.addEventListener('change',function(){var f=document.getElementById('protocolo');if(f.querySelector('[name=skin]:checked')&&f.querySelector('[name=c]:checked'))f.submit();});});</script>
+{% endblock %}

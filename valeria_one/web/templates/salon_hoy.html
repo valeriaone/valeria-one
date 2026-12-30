@@ -57,7 +57,8 @@
         {% if v.kid.allergies %}<div class="warn">⚠️ {{ T.kid_allergies }}: <span dir="auto">{{ v.kid.allergies }}</span></div>{% endif %}{% endif %}
       <div class="small muted">{{ v.title }}{% if v.stylist %} · {{ v.stylist }}{% endif %} · {{ v.hm }}–{{ v.end }}</div>
       {% for w in v.warnings %}<div class="warn">⚠️ {{ w }}</div>{% endfor %}
-      {% if v.skin_pending %}<div class="warn">● {{ T.skin_pending }}</div>{% endif %}
+      {% if v.skin %}<div class="kidl skin {{ v.skin.state }}">◐ <a href="/salon/piel/{{ v.id }}"><b>{{ v.skin.text }}</b> · {{ T.piel_open }} →</a>{% if v.skin.flags %} <span class="warn" style="display:inline">⚠️ {{ v.skin.flags }}</span>{% endif %}{% if v.skin.state == 'review' %} <span class="warn" style="display:inline">{{ T.piel_review }}</span>{% endif %}</div>
+      {% elif v.skin_pending %}<div class="warn">● {{ T.skin_pending }}</div>{% endif %}
       {% if v.patch and v.patch != 'ok' %}<div class="warn">⚠️ {{ T['patch_' ~ v.patch] }}</div>{% elif v.patch == 'ok' %}<div class="small muted">{{ T.patch_ok }}</div>{% endif %}
       {% if v.home %}<div class="small">🏠 {{ T.home }}: <span dir="auto">{{ v.home }}</span> · <a href="https://www.google.com/maps/search/?api=1&query={{ v.home|urlencode }}" rel="noopener" target="_blank">{{ T.map }}</a>{% if v.travel_minutes %} · {{ v.travel_minutes }} min{% endif %}</div>{% endif %}
       {% if v.trial_for %}<div class="small muted">{{ T.is_trial }} ✓</div>{% endif %}

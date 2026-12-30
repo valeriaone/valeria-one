@@ -153,6 +153,12 @@ async def hoy(request: Request):
             u["hm"] = u["at"].astimezone(tz).strftime("%H:%M")
         for o in chk["off"]:
             o["hm"] = o["starts_at"].astimezone(tz).strftime("%H:%M")
+    from ..services import facial as FAh
+    if FAh.enabled(biz):                                       # piel02: a facial visit shows her skin and opens her card
+        with db.tx() as conn:
+            tags = _piel_tags(conn, biz, [v["id"] for v in board["visits"]], _l(request, biz))
+        for v in board["visits"]:
+            v["skin"] = tags.get(v["id"])
     return _page(request, ctx, "salon_hoy.html", "salon_hoy", b=board, d=d, pend=pend, kids_on=KS.on(biz), chk=chk,
                  gapm=PRL.gap_minutes(biz) if chk else 60)
 
@@ -2166,3 +2172,220 @@ async def caja_foto(request: Request, co: UUID):
     except (Invalid, NotFound) as e:
         _flash(request, "x", "warn", raw=str(e))
     return _go(f"/salon/caja?co={co}")
+
+
+# ---------------------------------------------------------------- piel02: skin cards in the salon office (the facial01 rules, not a second list)
+# /salon/piel              today's facial clients (skin tag, open her card) · the protocol picker (skin type × problem × safety) · a walk-in facial
+# /salon/piel/<appt>       her card in the salon's own look: flags, the 10 steps with the products, the tray, done → her record
+# /salon/piel/sincita      a walk-in facial: name (+ phone) → a visit now → she answers the questionnaire on this device → her card
+W["es"].update({"piel": "Piel", "piel_title": "Fichas de piel", "piel_intro": "Cada facial con su plan: los pasos y los productos según su piel.",
+                "piel_today": "Faciales de hoy", "piel_none": "No hay faciales hoy.", "piel_noform": "Sin cuestionario",
+                "piel_review": "Revisar", "piel_open": "Abrir ficha", "piel_pick": "Protocolo por tipo de piel",
+                "piel_pick_d": "Sin clienta: toque el tipo de piel y lo que más le molesta; los pasos y productos salen abajo.",
+                "piel_skin": "Tipo de piel", "piel_conc": "Lo que más le molesta", "piel_safe": "Seguridad (todo lo que aplique)",
+                "piel_show": "Ver protocolo", "piel_clear": "Limpiar", "piel_walkin": "Facial sin cita",
+                "piel_walkin_d": "Llega sin cita: escriba su nombre, elija el facial y ella contesta su cuestionario en este iPad. Su ficha sale en «Faciales de hoy».",
+                "piel_name": "Nombre", "piel_phone": "WhatsApp (opcional)", "piel_service": "Facial", "piel_start": "Que conteste en este iPad",
+                "piel_noservice": "No hay servicios de facial. Agregue uno en Servicios.", "piel_block": "Hoy no se hace facial",
+                "piel_steps": "Pasos", "piel_products": "Productos", "piel_guide": "Guía, no consejo médico: revise siempre la piel antes de empezar.",
+                "piel_tag": "Piel", "piel_answer_here": "Contestar en este iPad", "piel_back": "Fichas de piel",
+                "piel_safe.sunburn": "Quemadura de sol", "piel_safe.wound": "Herida o infección", "piel_safe.cold_sore": "Herpes labial activo",
+                "piel_safe.rosacea": "Rosácea", "piel_safe.retinol": "Retinol o ácidos (5 días)", "piel_safe.isotretinoin": "Isotretinoína (6 meses)",
+                "piel_safe.peel": "Peeling o láser reciente", "piel_safe.waxing": "Cera en la cara (3 días)", "piel_safe.aspirin": "Alergia a la aspirina",
+                "piel_safe.fragrance": "Alergia a fragancias", "piel_safe.nuts": "Alergia a nueces", "piel_safe.pregnant": "Embarazo o lactancia",
+                "piel_walkin_bad": "Escriba su nombre y elija el facial."})
+W["en"].update({"piel": "Skin", "piel_title": "Skin cards", "piel_intro": "Every facial with its plan: the steps and products for her skin.",
+                "piel_today": "Today's facials", "piel_none": "No facials today.", "piel_noform": "No questionnaire yet",
+                "piel_review": "Review", "piel_open": "Open card", "piel_pick": "Protocol by skin type",
+                "piel_pick_d": "No client: tap the skin type and what bothers her most; the steps and products show below.",
+                "piel_skin": "Skin type", "piel_conc": "What bothers her most", "piel_safe": "Safety (all that apply)",
+                "piel_show": "Show protocol", "piel_clear": "Clear", "piel_walkin": "Walk-in facial",
+                "piel_walkin_d": "No appointment: write her name, pick the facial and she answers her questionnaire on this iPad. Her card shows in «Today's facials».",
+                "piel_name": "Name", "piel_phone": "WhatsApp (optional)", "piel_service": "Facial", "piel_start": "Answer on this iPad",
+                "piel_noservice": "No facial services yet. Add one in Services.", "piel_block": "No facial today",
+                "piel_steps": "Steps", "piel_products": "Products", "piel_guide": "A guide, not medical advice: always check the skin before you start.",
+                "piel_tag": "Skin", "piel_answer_here": "Answer on this iPad", "piel_back": "Skin cards",
+                "piel_safe.sunburn": "Sunburn", "piel_safe.wound": "Wound or infection", "piel_safe.cold_sore": "Active cold sore",
+                "piel_safe.rosacea": "Rosacea", "piel_safe.retinol": "Retinol or acids (5 days)", "piel_safe.isotretinoin": "Isotretinoin (6 months)",
+                "piel_safe.peel": "Recent peel or laser", "piel_safe.waxing": "Facial waxing (3 days)", "piel_safe.aspirin": "Aspirin allergy",
+                "piel_safe.fragrance": "Fragrance allergy", "piel_safe.nuts": "Nut allergy", "piel_safe.pregnant": "Pregnant or breastfeeding",
+                "piel_walkin_bad": "Write her name and pick the facial."})
+PIEL_SAFE = {"sunburn": ("skin_conditions", "sunburn"), "wound": ("skin_conditions", "infection_wound"), "cold_sore": ("skin_conditions", "cold_sore_now"),
+             "rosacea": ("skin_conditions", "rosacea"), "retinol": ("medications", "retinoid_acids_5d"), "isotretinoin": ("medications", "isotretinoin_6m"),
+             "peel": ("recent_procedures", "peel_laser_microneedling"), "waxing": ("recent_procedures", "facial_waxing_3d"),
+             "aspirin": ("allergies", "aspirin"), "fragrance": ("allergies", "fragrance"), "nuts": ("allergies", "nuts"),
+             "pregnant": ("health", "pregnant_breastfeeding")}
+
+
+def _piel_on(ctx: dict) -> None:
+    from ..services import facial as FA
+    if not FA.enabled(ctx["biz"]):
+        raise NotFound("page")
+
+
+def _piel_opts(lang: str) -> tuple[list, list]:
+    """Skin types and problems with the questionnaire's own words (one table: facial01's)."""
+    from ..services import facial as FA
+    q = {k: opts for k, _kind, _q, opts in FA.QUESTIONS}
+    pick = lambda o: o[1] if lang == "es" else o[2]
+    skins = [(o[0], pick(o).split(" (")[0]) for o in q["skin_type_self"]]
+    concs = [(o[0], pick(o)) for o in q["concerns"]]
+    return skins, concs
+
+
+def piel_answers(skin: str, concern: str, safe) -> dict | None:
+    """The picker as questionnaire answers, so the facial01 rules build the plan (health always wins over skin and focus)."""
+    from ..services import facial as FA
+    skins = [o[0] for k, _kind, _q, opts in FA.QUESTIONS if k == "skin_type_self" for o in opts]
+    if skin not in skins or concern not in FA.CONCERNS:
+        return None
+    a = {"skin_type_self": skin, "concerns": [concern], "active_breakouts": "few" if concern == "acne" else "none",
+         "reacts_to_products": "often" if skin == "sensitive" else "never", "visible_redness": "yes" if concern == "redness" else "no",
+         "skin_conditions": [], "medications": [], "recent_procedures": [], "health": [], "allergies": []}
+    for s in dict.fromkeys(safe or ()):
+        if s in PIEL_SAFE:
+            k, v = PIEL_SAFE[s]
+            a[k].append(v)
+    for k in ("skin_conditions", "medications", "recent_procedures", "health", "allergies"):
+        a[k] = a[k] or ["none"]
+    return a
+
+
+def _piel_today(conn, biz: dict, lang: str) -> list[dict]:
+    """Today's facial visits (and the next hours) with her name and skin tag."""
+    from ..services import facial as FA
+    tz = SA.tz(biz)
+    today = SA.today(biz)
+    rows = [r for r in FA.upcoming(conn, biz, days=1) if r["starts_at"].astimezone(tz).date() == today]
+    names = {}
+    ids = [r["contact_id"] for r in rows if r.get("contact_id")]
+    if ids:
+        names = {r.id: r.name for r in conn.execute(select(db.contacts.c.id, db.contacts.c.name).where(db.contacts.c.id.in_(ids)))}
+    tags = _piel_tags(conn, biz, [r["id"] for r in rows], lang)
+    return [{**r, "hm": r["starts_at"].astimezone(tz).strftime("%H:%M"), "name": names.get(r.get("contact_id")) or "—",
+             "tag": tags.get(r["id"])} for r in rows]
+
+
+def _piel_tags(conn, biz: dict, appt_ids: list, lang: str) -> dict:
+    """appt id → {"text": «Grasa · Acné», "state": ready|review|missing, "flags": n} for facial visits."""
+    from .. import crypto
+    from ..services import facial as FA
+    if not appt_ids:
+        return {}
+    PP, SFm, AP = db.prep_plans, db.skin_forms, db.appointments
+    q = (select(AP.c.id, AP.c.title, PP.c.status, PP.c.track, PP.c.plan, SFm.c.submitted_at)
+         .select_from(AP.outerjoin(PP, PP.c.appointment_id == AP.c.id).outerjoin(SFm, SFm.c.appointment_id == AP.c.id))
+         .where(AP.c.business_id == biz["id"], AP.c.id.in_(appt_ids)))
+    _s, concs = _piel_opts(lang)
+    cname = dict(concs)
+    out = {}
+    for r in conn.execute(q).mappings():
+        if not (r["submitted_at"] or r["status"] or FA.is_facial(r["title"])):
+            continue
+        if not r["submitted_at"] or not r["plan"]:
+            out[r["id"]] = {"text": W[lang]["piel_noform"], "state": "missing", "flags": 0}
+            continue
+        p = json.loads(crypto.open_text(r["plan"]))
+        bits = [FA.t("track." + p["track"], lang)] + [cname.get(c, c) for c in p.get("concerns") or []]
+        out[r["id"]] = {"text": " · ".join(bits), "state": "review" if r["status"] == "needs_review" else "ready",
+                        "flags": sum(1 for f in p.get("flags") or [] if f["level"] in ("block", "change"))}
+    return out
+
+
+@router.get("/salon/piel")
+@_guard
+async def piel(request: Request):
+    from ..services import facial as FA
+    from .facial import _card_view
+    ctx = _need(request)
+    _piel_on(ctx)
+    biz = ctx["biz"]
+    lang = _l(request, biz)
+    qp = request.query_params
+    skin, conc, safe = qp.get("skin", ""), qp.get("c", ""), [s for s in qp.getlist("s") if s in PIEL_SAFE]
+    a = piel_answers(skin, conc, safe)
+    with db.tx() as conn:
+        today = _piel_today(conn, biz, lang)
+        v = _card_view({"plan": FA.build_plan(a, FA.catalog(conn, biz["id"])), "answers": a}, lang) if a else None
+        svcs = [dict(r) for r in conn.execute(select(db.booking_services.c.id, db.booking_services.c.name).where(
+            db.booking_services.c.business_id == biz["id"], db.booking_services.c.active.is_(True)).order_by(db.booking_services.c.name)).mappings()
+                if FA.is_facial(r["name"])]
+    skins, concs = _piel_opts(lang)
+    return _page(request, ctx, "salon_piel.html", "salon_piel", today=today, v=v, skins=skins, concs=concs, safes=list(PIEL_SAFE),
+                 skin=skin, conc=conc, safe=set(safe), svcs=svcs, blocked=bool(v and any(f["level"] == "block" for f in v["flags"])))
+
+
+@router.post("/salon/piel/sincita")
+@_guard
+async def piel_walkin(request: Request):
+    from ..services import facial as FA
+    from ..services import staff as SF
+    ctx = _need(request)
+    _piel_on(ctx)
+    biz = ctx["biz"]
+    f = await _form(request)
+    lang = _l(request, biz)
+    name = " ".join((f.get("name") or "").split())[:120]
+    try:
+        if not name or not f.get("service"):
+            raise Invalid(W[lang]["piel_walkin_bad"], "name")
+        with db.tx() as conn:
+            svc = conn.execute(select(db.booking_services.c.name).where(db.booking_services.c.business_id == biz["id"],
+                                                                         db.booking_services.c.id == UUID(f["service"]))).scalar()
+            if not svc or not FA.is_facial(svc):
+                raise Invalid(W[lang]["piel_walkin_bad"], "service")
+            me = SF.for_user(conn, biz["id"], _uid(ctx)) if _uid(ctx) else None
+            now = datetime.now(SA.tz(biz)).replace(second=0, microsecond=0)
+            ap = SA.book(conn, biz, ctx["actor"], service_id=UUID(f["service"]), start=now, staff_id=me["id"] if me else None,
+                         name=name, phone=f.get("phone", ""), note=("Sin cita" if lang == "es" else "Walk-in"))
+            form = FA.form_for(conn, biz, ap)
+    except (Invalid, NotFound, ValueError) as e:
+        _flash(request, "x", "warn", raw=str(e) if isinstance(e, Invalid) else W[lang]["piel_walkin_bad"])
+        return _go("/salon/piel#sincita")
+    return _go(f"/piel/{form['token']}?hl={lang}")
+
+
+@router.get("/salon/piel/{appt_id}")
+@_guard
+async def piel_card(request: Request, appt_id: UUID):
+    from ..services import facial as FA
+    from ..services import servicenotes as SNS
+    from .facial import L as FL, _card_view
+    ctx = _need(request)
+    _piel_on(ctx)
+    biz = ctx["biz"]
+    lang = _l(request, biz)
+    with db.tx() as conn:
+        c = FA.card(conn, biz, appt_id, user_id=_uid(ctx))
+        warn = SNS.reactions(conn, biz["id"], c["appt"].get("contact_id"))
+    link = f"{FA.base_url(biz)}/piel/{c['form']['token']}" if c["form"] else ""
+    v = _card_view(c, lang)
+    return _page(request, ctx, "salon_piel_card.html", "salon_piel", c=c, v=v, L=FL[lang], link=link, warn=warn,
+                 done_tray=set((c["row"] or {}).get("tray_done") or []), completed=(c["row"] or {}).get("completed_at"),
+                 next_date=(c["row"] or {}).get("next_date"), hm=c["appt"]["starts_at"].astimezone(SA.tz(biz)).strftime("%H:%M"),
+                 blocked=any(f["level"] == "block" for f in v["flags"]))
+
+
+@router.post("/salon/piel/{appt_id}")
+@_guard
+async def piel_card_post(request: Request, appt_id: UUID):
+    from ..services import facial as FA
+    ctx = _need(request)
+    _piel_on(ctx)
+    biz = ctx["biz"]
+    f = await _form(request)
+    with db.tx() as conn:
+        if f.get("tick"):
+            FA.tick_tray(conn, biz, appt_id, f["tick"])
+        elif f.get("link"):
+            appt = conn.execute(db.appointments.select().where(db.appointments.c.business_id == biz["id"],
+                                                               db.appointments.c.id == appt_id)).mappings().first()
+            if not appt:
+                raise NotFound("appointment")
+            form = FA.form_for(conn, biz, dict(appt))
+            if f.get("here"):
+                return _go(f"/piel/{form['token']}?hl={_l(request, biz)}")
+        elif f.get("complete"):
+            w = f.get("weeks") or ""
+            FA.complete(conn, biz, appt_id, notes=f.get("notes", ""), weeks=int(w) if w.isdigit() else None, user_id=_uid(ctx))
+    return _go(f"/salon/piel/{appt_id}" + ("#tray" if f.get("tick") else ""))

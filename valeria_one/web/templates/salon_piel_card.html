@@ -1,0 +1,68 @@
+{% extends "salon_base.html" %}
+{% block title %}{{ c.contact.name if c.contact and c.contact.name else c.appt.title }}{% endblock %}
+{% block style %}
+.fl{border-radius:14px;padding:11px 14px;margin:0 0 8px;font-size:14px;border:1px solid var(--line)}.fl.block{background:#FBE2E2;border-color:#DDA2A2;color:#5a1414}
+.fl.change,.fl.upgrade{background:#FBEBDD;border-color:#E6B9A2;color:#5a2a12}
+html[data-theme="dark"] .fl.block{background:#3a2020;color:#f3d0d0}html[data-theme="dark"] .fl.change{background:#3a2a1e;color:#f3dcc8}
+.st{display:grid;grid-template-columns:30px minmax(0,1fr) 64px;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.st .n{width:28px;height:28px;border-radius:50%;background:var(--sand);display:grid;place-items:center;font-weight:600;font-size:13px}
+.st.dim{opacity:.55}.st .it{font-size:14px}.prob{color:var(--bad,#9b2c2c)}
+.tray button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:8px 2px;min-height:44px;color:inherit;font:inherit;cursor:pointer}
+.tray .bx{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--line);flex:none;display:grid;place-items:center}
+.tray .on .bx{background:var(--ink);border-color:var(--ink);color:var(--cream)}.tray .on span{text-decoration:line-through;opacity:.6}
+.cols{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.cols>.a{flex:999 1 480px;min-width:0}.cols>.b{flex:1 1 280px;min-width:0}
+{% endblock %}
+{% block main %}
+<div class="top"><div>
+  <div class="k"><a href="/salon/piel">← {{ T.piel_back }}</a> · {{ hm }}</div>
+  <h1 dir="auto" style="font-size:38px">{{ c.contact.name if c.contact and c.contact.name else c.appt.title }}</h1>
+  <span class="pill">{{ c.appt.title }}</span> <span class="pill">{% if c.visits %}{{ L.returning }} · {{ L.visit }} {{ c.visits + 1 }}{% else %}{{ L.first }}{% endif %}</span>
+</div></div>
+
+{% for w in warn %}<div class="fl block">⚠️ {{ w }}</div>{% endfor %}
+{% if blocked %}<div class="fl block"><b>{{ T.piel_block }}.</b></div>{% endif %}
+{% for f in v.flags %}<div class="fl {{ f.level }}">{{ f.text }}</div>{% endfor %}
+{% if not c.form or not c.form.submitted_at %}<div class="card">
+  <b>{{ L.no_form_yet }}</b>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="link" value="1"><input type="hidden" name="here" value="1"><button class="btn dark">{{ T.piel_answer_here }}</button></form>
+    {% if link %}<a class="btn" href="https://wa.me/{{ (c.contact.phone or '')|replace('+','')|replace(' ','') if c.contact else '' }}?text={{ ((('Hola, para preparar su facial a la medida de su piel, conteste este cuestionario corto (menos de 3 minutos): ' if lang == 'es' else 'Hi, to prepare your facial for your skin, please answer this short questionnaire (under 3 minutes): ') ~ link))|urlencode }}" rel="noopener" target="_blank">{{ L.send_wa }}</a>
+    {% else %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="link" value="1"><button class="btn">{{ L.make_link }}</button></form>{% endif %}
+  </div>
+</div>{% endif %}
+
+<div class="cols">
+<div class="a card">
+  <h2 style="margin:0">{{ v.track }}{% if v.concerns %} · {{ v.concerns|join(' · ') }}{% endif %}</h2>
+  {% for s in v.steps %}<div class="st {{ 'dim' if s.skip }}">
+    <span class="n">{{ s.n }}</span>
+    <div><b>{{ s.name }}</b>{% if s.skip %}<div class="small muted">{{ s.skip }}</div>{% else %}
+      {% for d in s.do %}<div class="small">{{ d }}</div>{% endfor %}
+      {% for it in s.things %}<div class="it"><span class="muted">{{ it.what }}{% if it.product %}:{% endif %}</span>{% if it.product %} <b dir="auto">{{ it.product }}</b>{% if it.brand %} <span class="muted">· {{ it.brand }}</span>{% endif %}{% endif %}</div>{% endfor %}{% endif %}</div>
+    <span class="small muted" style="text-align:right">{{ s.minutes }}{% if s.minutes and s.minutes != '0' %} min{% endif %}</span>
+  </div>{% endfor %}
+  <p class="small muted" style="margin:12px 0 0">{{ T.piel_guide }}</p>
+</div>
+<div class="b">
+  <div class="card"><div class="k">{{ L.profile }}</div>
+    <p class="small" style="margin:6px 0 0">{{ L.route }}: <b>{{ v.track }}</b><br>{% if v.concerns %}{{ L.concerns }}: <b>{{ v.concerns|join(' · ') }}</b><br>{% endif %}
+      {{ L.pressure }}: <b>{{ v.pressure }}</b> · {{ L.massage }}: <b>{{ v.side }}</b></p>
+    {% if v.free %}<p class="small" style="margin:8px 0 0">{% for x in v.free %}<span dir="auto">«{{ x }}»</span><br>{% endfor %}</p>{% endif %}</div>
+  <div class="card tray" id="tray">{% set n = v.tray|selectattr('slot', 'in', done_tray)|list|length %}
+    <div class="k">{{ L.tray }} · {{ L.tray_n.format(n=n, m=v.tray|length) }}</div>
+    {% for r in v.tray %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tick" value="{{ r.slot }}">
+      <button class="{{ 'on' if r.slot in done_tray }}"><span class="bx">{% if r.slot in done_tray %}✓{% endif %}</span>
+        <span>{% if r.product %}<b dir="auto">{{ r.product }}</b> <span class="muted small">· {{ r.what }}</span>{% else %}{{ r.what }}{% endif %}</span></button></form>{% endfor %}</div>
+  <div class="card"><div class="k">{{ L.history }}</div>
+    {% for h in c.history %}<p class="small" style="margin:6px 0 0"><b>{{ day(h.when) }}</b> · {{ h.title }}<br><span class="muted" dir="auto" style="white-space:pre-line">{{ h.notes }}</span></p>
+    {% else %}<p class="small muted" style="margin:6px 0 0">{{ L.no_history }}</p>{% endfor %}</div>
+</div>
+</div>
+
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="complete" value="1">
+  {% if completed %}<p style="margin:0 0 8px"><b>{{ L.completed.format(d=day(next_date) if next_date else '') }}</b></p>{% endif %}
+  <label for="pc-notes">{{ L.notes }}</label><textarea id="pc-notes" name="notes" maxlength="2000" rows="3" dir="auto">{{ c.visit_notes }}</textarea>
+  <label for="pc-w">{{ L.weeks }}</label><input id="pc-w" name="weeks" inputmode="numeric" value="{{ (c.row.interval_weeks if c.row and c.row.interval_weeks else v.weeks) }}" style="max-width:120px">
+  <button class="btn dark" style="margin-top:12px">{{ L.save if completed else L.done }}</button>
+</form>
+{% endblock %}

@@ -46,10 +46,11 @@ _PATHS = (("/salon/caja/corte", "corte"), ("/salon/caja/terminal", "corte"), ("/
           ("/salon/clientas", "clientas"), ("/salon/clienta", "clientas"), ("/salon/foto", "clientas"),
           ("/salon/consentimiento", "clientas"), ("/salon/productos", "productos"), ("/salon/gastos", "gastos"),
           ("/salon/gasto", "gastos"), ("/salon/paquetes", "paquetes"), ("/salon/resenas", "resenas"),
-          ("/salon/whatsapp", "whatsapp"), ("/salon/documentos", "docs"), ("/salon/documento", "docs"))
+          ("/salon/whatsapp", "whatsapp"), ("/salon/documentos", "docs"), ("/salon/documento", "docs"),
+          ("/salon/piel", None))                       # piel02: skin cards — every stylist who does facials
 NAV_PERM = {"salon_hoy": "hoy", "salon_agenda": "agenda", "salon_clientas": "clientas", "salon_productos": "productos",
             "salon_gastos": "gastos", "salon_paquetes": "paquetes", "salon_resenas": "resenas", "salon_whatsapp": "whatsapp",
-            "salon_docs": "docs", "salon_caja": None, "salon_turnos": None, "salon_midia": None, "salon_espera": None}
+            "salon_docs": "docs", "salon_caja": None, "salon_turnos": None, "salon_midia": None, "salon_espera": None, "salon_piel": None}
 
 
 def need_for(path: str) -> tuple[bool, str | None]:
