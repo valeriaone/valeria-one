@@ -94,7 +94,8 @@ def test_hoy_shows_skin_tag_and_card_link(client):
     assert f'href="/salon/piel/{ap["id"]}"' in t and "Sin cuestionario" in t       # booked, not answered yet
     _answer(client, biz, ap)
     t = _main(client.get("/salon").text)
-    assert f'href="/salon/piel/{ap["id"]}"' in t and FA.t("track.acne", "es") in t and "Acné o granitos" in t
+    assert f'href="/salon/piel/{ap["id"]}"' in t and FA.t("track.acne", "es") in t
+    assert "Acné · Acné o granitos" not in t                                     # the problem that repeats the track is dropped
     p = _main(client.get("/salon/piel").text)
     assert "Mariana López" in p and f'href="/salon/piel/{ap["id"]}"' in p and FA.t("track.acne", "es") in p
     nails = _main(client.get("/salon").text)                                     # a nails visit gets no skin tag

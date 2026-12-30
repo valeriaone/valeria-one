@@ -2286,10 +2286,19 @@ def _piel_tags(conn, biz: dict, appt_ids: list, lang: str) -> dict:
             out[r["id"]] = {"text": W[lang]["piel_noform"], "state": "missing", "flags": 0}
             continue
         p = json.loads(crypto.open_text(r["plan"]))
-        bits = [FA.t("track." + p["track"], lang)] + [cname.get(c, c) for c in p.get("concerns") or []]
+        bits = [FA.t("track." + p["track"], lang)] + [cname.get(c, c) for c in p.get("concerns") or [] if c != p["track"]]   # «Acné», not «Acné · Acné o granitos»
         out[r["id"]] = {"text": " · ".join(bits), "state": "review" if r["status"] == "needs_review" else "ready",
                         "flags": sum(1 for f in p.get("flags") or [] if f["level"] in ("block", "change"))}
     return out
+
+
+def _piel_view(c: dict, lang: str) -> dict:
+    """facial01's card view, minus a problem that only repeats the track («Acné · Acné o granitos» → «Acné»)."""
+    from .facial import _card_view
+    v = _card_view(c, lang)
+    t = v["track"].lower()
+    v["concerns"] = [x for x in v["concerns"] if not x.lower().startswith(t)]
+    return v
 
 
 @router.get("/salon/piel")
@@ -2306,7 +2315,7 @@ async def piel(request: Request):
     a = piel_answers(skin, conc, safe)
     with db.tx() as conn:
         today = _piel_today(conn, biz, lang)
-        v = _card_view({"plan": FA.build_plan(a, FA.catalog(conn, biz["id"])), "answers": a}, lang) if a else None
+        v = _piel_view({"plan": FA.build_plan(a, FA.catalog(conn, biz["id"])), "answers": a}, lang) if a else None
         svcs = [dict(r) for r in conn.execute(select(db.booking_services.c.id, db.booking_services.c.name).where(
             db.booking_services.c.business_id == biz["id"], db.booking_services.c.active.is_(True)).order_by(db.booking_services.c.name)).mappings()
                 if FA.is_facial(r["name"])]
@@ -2359,7 +2368,7 @@ async def piel_card(request: Request, appt_id: UUID):
         c = FA.card(conn, biz, appt_id, user_id=_uid(ctx))
         warn = SNS.reactions(conn, biz["id"], c["appt"].get("contact_id"))
     link = f"{FA.base_url(biz)}/piel/{c['form']['token']}" if c["form"] else ""
-    v = _card_view(c, lang)
+    v = _piel_view(c, lang)
     return _page(request, ctx, "salon_piel_card.html", "salon_piel", c=c, v=v, L=FL[lang], link=link, warn=warn,
                  done_tray=set((c["row"] or {}).get("tray_done") or []), completed=(c["row"] or {}).get("completed_at"),
                  next_date=(c["row"] or {}).get("next_date"), hm=c["appt"]["starts_at"].astimezone(SA.tz(biz)).strftime("%H:%M"),
